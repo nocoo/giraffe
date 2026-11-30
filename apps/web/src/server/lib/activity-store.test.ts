@@ -81,21 +81,6 @@ it("resolves current run aliases but never presents mutable current resources as
 it("uses current immutable catalog identity after a rename and ignores retired identity and activity poison", async () => {
 	const { raw } = await refreshActivityFixture();
 	await raw.prepare("UPDATE refresh_catalog SET repo='owner/renamed' WHERE repo_id='R_APP'").run();
-	await raw
-		.prepare(
-			"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,is_archived,visibility,is_fork,first_seen_source) VALUES('a','RETIRED','RETIRED','owner/renamed','{}',0,'PUBLIC',0,'github_catalog')",
-		)
-		.run();
-	await raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('retired','a','retired','completed','{}','future','future','future')",
-		)
-		.run();
-	await raw
-		.prepare(
-			"INSERT INTO activity_publications(account_id,run_id,until_at,fetched_at,payload,content_version) VALUES('a','retired','future','future','not-json','poison')",
-		)
-		.run();
 	const result = await readActivity(createDb(raw), "a", { repository: ["OWNER/RENAMED"] });
 	expect(result).toMatchObject({
 		membership: ["owner/renamed"],
@@ -293,18 +278,8 @@ async function fixture() {
 }
 
 it("keeps new activity explicitly unavailable without reading retired publications or collecting", async () => {
-	const { raw, db, run } = await fixture();
+	const { db, run } = await fixture();
 	await run("saved-activity");
-	await raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('retired','a','retired','completed','{}','t','t','t')",
-		)
-		.run();
-	await raw
-		.prepare(
-			"INSERT INTO activity_publications(account_id,run_id,until_at,fetched_at,payload,content_version) VALUES('a','retired','t','t','not-json','retired')",
-		)
-		.run();
 	const fetch = vi.spyOn(globalThis, "fetch");
 	try {
 		for (const query of [{}, { run: ["saved"] }, { run: ["latest"] }])
@@ -313,9 +288,6 @@ it("keeps new activity explicitly unavailable without reading retired publicatio
 				code: "activity_unpublished",
 			});
 		expect(fetch).not.toHaveBeenCalled();
-		expect((await raw.prepare("SELECT payload FROM activity_publications").all()).results).toEqual([
-			{ payload: "not-json" },
-		]);
 	} finally {
 		fetch.mockRestore();
 	}

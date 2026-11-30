@@ -69,16 +69,6 @@ async function fixture(retained: boolean, status: "complete" | "limited") {
 	await save("repos", { repos: [{ name_with_owner: repository.name }] });
 	await save("factory", snapshot);
 	await db
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'current','t')")
-		.bind(account)
-		.run();
-	await db
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('current',?,'key','partial','{}','t','t','t')",
-		)
-		.bind(account)
-		.run();
-	await db
 		.prepare("INSERT INTO refresh_resources(account_id,repo_id,stream,payload) VALUES(?,?,?,?)")
 		.bind(
 			account,
@@ -170,7 +160,6 @@ it.each([
 		expect(await setup.db.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(
 			before,
 		);
-		await setup.db.prepare("UPDATE factory_runs SET status='failed',payload='{}'").run();
 		expect(await setup.get<RepositoryList>("repos")).toEqual(repositories);
 		expect(await setup.get<FactoryList>("factory")).toEqual(factory);
 	},
@@ -178,7 +167,6 @@ it.each([
 
 it("leaves repository retention unknown without a factory publication", async () => {
 	const setup = await fixture(true, "limited");
-	await setup.db.prepare("DELETE FROM factory_state").run();
 	await setup.db
 		.prepare("DELETE FROM refresh_snapshots WHERE kind='factory' OR kind='factory#2'")
 		.run();
@@ -209,24 +197,6 @@ it("isolates retained summaries from same-name removed and replacement identitie
 	await setup.save("repos", {
 		repos: [{ id: setup.repository.id, name_with_owner: "nocoo/app", description: "current" }],
 	});
-	for (const [identity, description, removedAt] of [
-		["R_1", "current", null],
-		["R_old", "old", setup.currentAt],
-		["R_older", "older", setup.currentAt],
-	] as const)
-		await setup.db
-			.prepare(
-				"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,removed_at,is_archived,visibility,is_fork,first_seen_source,name_current) VALUES(?,?,?,'nocoo/app',?,?,0,'PUBLIC',0,'github_catalog',?)",
-			)
-			.bind(
-				setup.snapshot.account_id,
-				identity,
-				identity,
-				JSON.stringify({ name_with_owner: "nocoo/app", description }),
-				removedAt,
-				Number(removedAt === null),
-			)
-			.run();
 	const repositories = await setup.get<{
 		data: { repos: { description: string; retained: Retention }[] };
 	}>("repos?include=removed");
@@ -316,19 +286,12 @@ it.each(["without-retired-head", "with-retired-head"] as const)(
 		await setup.save("repos", {
 			repos: [{ id: setup.repository.id, name_with_owner: "nocoo/renamed" }],
 		});
-		await setup.db
-			.prepare(
-				"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,is_archived,visibility,is_fork,first_seen_source) VALUES(?,'R_1','R_1','nocoo/renamed','{}',0,'PUBLIC',0,'github_catalog')",
-			)
-			.bind(setup.snapshot.account_id)
-			.run();
 		await setup.save("factory", {
 			...setup.snapshot,
 			repos: [{ ...setup.repository, id: "R_other", name: "nocoo/other" }],
 		});
 		await setup.save("factory#2", setup.snapshot);
 		if (kind === "without-retired-head") {
-			await setup.db.prepare("DELETE FROM factory_state").run();
 			await setup.db
 				.prepare(
 					"UPDATE refresh_snapshots SET kind=replace(kind,'factory','factory') WHERE kind LIKE 'factory%'",

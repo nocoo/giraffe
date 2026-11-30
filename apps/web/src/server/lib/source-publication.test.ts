@@ -66,16 +66,6 @@ async function fixture() {
 	for (const stream of FACTORY_STREAMS)
 		repo.coverage[stream] = { ...repo.coverage[stream], status: "complete", fetchedAt: collected };
 	await save("factory", snapshot);
-	await raw
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'R1',?)")
-		.bind(account, collected)
-		.run();
-	await raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('R1',?,'R1','completed','{}',?,?,?)",
-		)
-		.bind(account, collected, collected, collected)
-		.run();
 	const stored = async () =>
 		(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).results;
 	const read = async (query: Record<string, string> = {}) => {
@@ -170,34 +160,25 @@ it("R9 retained R1 streams keep their persisted publication time under a newer p
 	for (const stream of FACTORY_STREAMS)
 		s.repo.coverage[stream] = { ...s.repo.coverage[stream], retained: true };
 	await s.save("factory", s.snapshot);
-	await s.raw
-		.prepare("UPDATE factory_state SET published_id='R2' WHERE account_id=?")
-		.bind(account)
-		.run();
-	for (const retained of [true, false]) {
-		if (!retained) await s.raw.prepare("DELETE FROM factory_runs WHERE id='R1'").run();
-		const { data } = await s.read({ since: between });
-		for (const stream of FACTORY_STREAMS)
-			expect(
-				data.sources.find((source) => source.resource === `factory:${repository}:${stream}`),
-			).toMatchObject({
-				version: "R1",
-				runId: "R1",
-				fetchedAt: published,
-				observedAt: collected,
-			});
-		expect(data.sources.find((source) => source.resource === "account:factory")).toMatchObject({
-			runId: "R2",
-			fetchedAt: later,
-		});
-		const afterR1 = await s.read({ since: "2026-10-22T05:30:00.000Z" });
-		expect(afterR1.data.sources.some((source) => source.resource.startsWith("factory:"))).toBe(
-			false,
-		);
+	const { data } = await s.read({ since: between });
+	for (const stream of FACTORY_STREAMS)
 		expect(
-			afterR1.data.sources.find((source) => source.resource === "account:factory"),
-		).toBeDefined();
-	}
+			data.sources.find((source) => source.resource === `factory:${repository}:${stream}`),
+		).toMatchObject({
+			version: "R1",
+			runId: "R1",
+			fetchedAt: published,
+			observedAt: collected,
+		});
+	expect(data.sources.find((source) => source.resource === "account:factory")).toMatchObject({
+		runId: "R2",
+		fetchedAt: later,
+	});
+	const afterR1 = await s.read({ since: "2026-10-22T05:30:00.000Z" });
+	expect(afterR1.data.sources.some((source) => source.resource.startsWith("factory:"))).toBe(false);
+	expect(
+		afterR1.data.sources.find((source) => source.resource === "account:factory"),
+	).toBeDefined();
 });
 
 it("R9 legacy observations without publication provenance keep their original observed time", async () => {

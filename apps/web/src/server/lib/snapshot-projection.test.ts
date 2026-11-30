@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
@@ -140,11 +138,8 @@ it("keeps legacy and absent dependencies distinct and catalog flags in projected
 	const first = storedContent(initial)?.hash;
 	await save("repos", catalog, "2026-10-19T00:00:00Z");
 	expect(storedContent(await project("repos"))?.hash).toBe(first);
-	await db.prepare("INSERT INTO repo_statistics VALUES('a','owner/app',0)").run();
-	const disabled = storedContent(await project("repos"))?.hash;
-	expect(disabled).toBe(first);
 	await db.prepare("INSERT INTO repo_stars(account_id,repo) VALUES('a','owner/app')").run();
-	expect(storedContent(await project("repos"))?.hash).not.toBe(disabled);
+	expect(storedContent(await project("repos"))?.hash).not.toBe(first);
 	expect(JSON.stringify(initial)).toBe(initialJson);
 	expect(initial).not.toHaveProperty("content_meta");
 });
@@ -167,7 +162,6 @@ it("uses saved catalog membership for all selectors and never revives removed re
 		),
 	);
 	await db.prepare("INSERT INTO repo_stars(account_id,repo) VALUES('a','owner/removed')").run();
-	await db.prepare("INSERT INTO repo_statistics VALUES('a','owner/removed',1)").run();
 	const all = await repoPolicy(db, "a");
 	expect(all.includes("OWNER/APP")).toBe(true);
 	expect(all.includes("owner/removed")).toBe(false);
@@ -303,10 +297,6 @@ it.each(["pending", "complete", "unavailable"] as const)(
 			.prepare("INSERT INTO repo_stars(account_id,repo) VALUES(?,'NOCOO/APP')")
 			.bind(account)
 			.run();
-		await db
-			.prepare("INSERT INTO repo_statistics VALUES(?,'nocoo/disabled',0)")
-			.bind(account)
-			.run();
 		snapshot.repos.push({ ...repo, name: "nocoo/disabled" }, { ...repo, name: "nocoo/removed" });
 		snapshot.inventory.excluded = [{ name: "nocoo/removed", reason: "archived" }];
 		const counts = [48, 350, 329, 209, 298, 375];
@@ -416,19 +406,6 @@ it("handles first-day baselines and incomplete source metadata without invented 
 	});
 });
 
-it("applies the additive migration repeatedly without losing existing rows", () => {
-	const db = new DatabaseSync(":memory:");
-	db.exec(readFileSync("apps/web/src/server/lib/db/schema.sql", "utf8"));
-	db.exec(
-		"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','o','encrypted','fake','t','t'); INSERT INTO repo_statistics VALUES('a','o/r',0)",
-	);
-	const migration = readFileSync("migrations/0004_repo_statistics.sql", "utf8");
-	db.exec(migration);
-	db.exec(migration);
-	expect(db.prepare("SELECT enabled FROM repo_statistics").get()).toMatchObject({ enabled: 0 });
-	db.close();
-});
-
 it("deduplicates legacy dependency summaries per repo in first-seen order without inventing ids", async () => {
 	const publication = factoryFixture();
 	const repo = publication.repos[0];
@@ -476,38 +453,28 @@ it("deduplicates legacy dependency summaries per repo in first-seen order withou
 	expect(publication).toEqual(before);
 });
 
-it.each(["without-retired-head", "with-retired-head"])(
-	"normalizes %s summary reads without extra queries or stored changes",
-	async (kind) => {
-		const raw = sqliteFixture();
-		const db = createDb(raw);
-		const publication = factoryFixture();
-		const account = publication.account_id;
-		const now = publication.fetched_at;
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(account)
-			.run();
-		const repo = publication.repos[0];
-		if (!repo) throw new Error("fixture");
-		const dependency = { name: "external", version: "^1", path: "package.json", url: "saved" };
-		repo.dependencies = [dependency, { ...dependency }];
-		await db.batch(await replaceSnapshotStmts(db, account, "factory", publication, now));
-		if (kind === "with-retired-head")
-			await db
-				.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'r1','t')")
-				.bind(account)
-				.run();
-		const before = await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
-		const policy = await repoPolicy(db, account, { repos: [{ name_with_owner: repo.name }] });
-		const reader = createDb(raw);
-		const result = await readObservation(reader, account, "factory", "all", policy);
-		expect(result.data.repos).toMatchObject([{ dependencies: [dependency] }]);
-		expect(reader.statements).toBe(1);
-		expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(
-			before,
-		);
-	},
-);
+it("normalizes summary reads without extra queries or stored changes", async () => {
+	const raw = sqliteFixture();
+	const db = createDb(raw);
+	const publication = factoryFixture();
+	const account = publication.account_id;
+	const now = publication.fetched_at;
+	await db
+		.prepare(
+			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
+		)
+		.bind(account)
+		.run();
+	const repo = publication.repos[0];
+	if (!repo) throw new Error("fixture");
+	const dependency = { name: "external", version: "^1", path: "package.json", url: "saved" };
+	repo.dependencies = [dependency, { ...dependency }];
+	await db.batch(await replaceSnapshotStmts(db, account, "factory", publication, now));
+	const before = await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
+	const policy = await repoPolicy(db, account, { repos: [{ name_with_owner: repo.name }] });
+	const reader = createDb(raw);
+	const result = await readObservation(reader, account, "factory", "all", policy);
+	expect(result.data.repos).toMatchObject([{ dependencies: [dependency] }]);
+	expect(reader.statements).toBe(1);
+	expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(before);
+});

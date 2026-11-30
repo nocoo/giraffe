@@ -51,18 +51,6 @@ async function fixture(source: "run" | "legacy" = "run") {
 	for (const stream of FACTORY_STREAMS)
 		repo.coverage[stream] = { ...repo.coverage[stream], status: "complete", fetchedAt: at };
 	await save("factory", snap);
-	await raw
-		.prepare(
-			"INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'publication','t')",
-		)
-		.bind(account)
-		.run();
-	await raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('evidence',?,'evidence','completed','{}','t','t','t')",
-		)
-		.bind(account)
-		.run();
 	for (const stream of FACTORY_STREAMS) {
 		const data = {
 			runId: "evidence",
@@ -293,11 +281,6 @@ it("never substitutes another account or a newer immutable resource", async () =
 	await s.raw
 		.prepare(
 			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('other','other','fake','fake','t','t')",
-		)
-		.run();
-	await s.raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('foreign','other','foreign','completed','{}','t','t','t')",
 		)
 		.run();
 	await s.raw

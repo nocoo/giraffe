@@ -42,7 +42,7 @@ it("shares saved CI evidence between browser and machine and never assumes a def
 	}
 	await save("repo:OWNER/APP:details", { default_branch: "main" });
 	await save("repo:owner/empty-branch:details", { default_branch: "" });
-	const before = await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all();
+	const before = await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
 	const response = await createApp().request("http://localhost/api/ci?scope=all", {}, {
 		DB: raw,
 		ENVIRONMENT: "development",
@@ -63,7 +63,7 @@ it("shares saved CI evidence between browser and machine and never assumes a def
 			nonDefaultBranchFailures: 2,
 		},
 	});
-	expect(await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all()).toEqual(before);
+	expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(before);
 });
 
 it("counts unpublished catalog members as missing and preserves original factory source windows", async () => {
@@ -97,12 +97,7 @@ it("counts unpublished catalog members as missing and preserves original factory
 	snap.repos.push({ ...first, name: "nocoo/removed" }, unobserved);
 	snap.inventory.excluded.push({ name: "nocoo/removed", reason: "fork" });
 	await save("factory", snap);
-	for (const repo of ["NOCOO/APP", "nocoo/missing", "nocoo/no-observation", "nocoo/removed"])
-		await db
-			.prepare("INSERT INTO factory_repo_state(account_id,repo,payload) VALUES(?,?,?)")
-			.bind(account, repo, JSON.stringify({ repo, status: "success", refreshedAt: null }))
-			.run();
-	const before = await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all();
+	const before = await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
 	const env = { DB: raw, ENVIRONMENT: "development", GITHUB_API_BASE: "http://fixture" } as Env;
 	const app = createApp();
 	const browser = (await (
@@ -129,5 +124,5 @@ it("counts unpublished catalog members as missing and preserves original factory
 		})),
 		account_id: account,
 	});
-	expect(await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all()).toEqual(before);
+	expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(before);
 });

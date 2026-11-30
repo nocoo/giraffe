@@ -48,12 +48,6 @@ it("rejects invalid, expired and undated observations without falling back to ol
 		expect(await readFactoryRate(db, "a", candidate, now)).toBeNull();
 	expect(await readFactoryRate(db, "a", rate, now)).toEqual(rate);
 	const stale = { ...rate, observedAt: "2026-10-21T05:59:30Z", resetAt: "2026-10-21T05:59:59Z" };
-	await db
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('r','a','k','paused',?,'t','t','t')",
-		)
-		.bind(JSON.stringify({ checkpoint: { rate: stale } }))
-		.run();
 	const before = db.statements;
 	expect(await readFactoryRate(db, "a", rate, now)).toEqual(rate);
 	expect(db.statements - before).toBe(1);

@@ -107,8 +107,14 @@ it("verifies legacy and migrated exports repeatedly and rejects a partial proven
 	const directory = mkdtempSync(join(tmpdir(), "giraffe-star-verifier-"));
 	try {
 		const file = join(directory, "backup.sql");
-		for (const initial of [oldSchema, schema]) {
-			writeFileSync(file, initial + seed);
+		const activeSeed = `
+CREATE TABLE _test_marker(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+INSERT INTO _test_marker VALUES('env','test');
+INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','old','2026-10-21T12:34:56Z'),('b','other','fake','fake','old','invalid');
+INSERT INTO repo_stars(account_id,repo,starred,source,updated_at) VALUES('a','Owner/App',1,'owner','2026-10-21T12:34:56.000Z');
+`;
+		for (const initial of [oldSchema + seed, schema + activeSeed]) {
+			writeFileSync(file, initial);
 			const result = JSON.parse(
 				execFileSync("bun", ["scripts/verify-factory-migration.ts", file], { encoding: "utf8" }),
 			);

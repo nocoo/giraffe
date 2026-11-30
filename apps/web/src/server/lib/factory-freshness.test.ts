@@ -124,12 +124,6 @@ it("ignores legacy overrides and includes selected star identities in content ha
 	const { raw, db, account, publication } = await fixture();
 	const first = await readObservation(db, account, "factory", "all");
 	expect(first.contentVersion).toMatch(/^sha256:/);
-	await db
-		.prepare(
-			"INSERT INTO repo_statistics(account_id,repo,enabled) VALUES(?,'nocoo/app',0),(?,'nocoo/archived',1)",
-		)
-		.bind(account, account)
-		.run();
 	const second = await readObservation(db, account, "factory", "all");
 	expect(first.freshness).toMatchObject({ total: 3, missing: 0 });
 	expect(second.freshness).toMatchObject({ total: 3, missing: 0 });

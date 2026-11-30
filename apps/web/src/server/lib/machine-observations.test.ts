@@ -411,10 +411,6 @@ it("exposes saved unfiltered sources without writes or upstream fetches", async 
 		status: 404,
 	});
 	await save("factory", snap);
-	await db
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'pub','t')")
-		.bind(a)
-		.run();
 	expect((await readObservation(db, a, "factory", "all")).source.kind).toBe("factory");
 	const name = snap.repos[0]?.name as string;
 	await expect(readFactoryResource(db, a, name, "commits")).rejects.toMatchObject({ status: 409 });
@@ -460,16 +456,6 @@ it("preserves immutable run resources, missing coverage and mixed source flags",
 		refreshedAt: snap.fetched_at,
 	};
 	await save("factory", snap);
-	await db
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'pub','t')")
-		.bind(a)
-		.run();
-	await db
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('r',?,'k','completed','{}','t','t','t')",
-		)
-		.bind(a)
-		.run();
 	await expect(readFactoryResource(db, a, repo.name, "commits")).rejects.toMatchObject({
 		status: 409,
 	});
@@ -628,96 +614,76 @@ it.each(["run", "legacy"] as const)(
 	},
 );
 
-it.each(["running", "completed"])(
-	"projects the latest saved catalog rate over an older publication (%s)",
-	async (status) => {
-		const raw = sqliteFixture();
-		const db = createDb(raw);
-		const snap = factoryFixture();
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(snap.account_id)
-			.run();
-		await db.prepare("UPDATE accounts SET is_active=1").run();
-		const read = async () =>
-			(
-				await createApp().request("http://localhost/api/factory", {}, {
-					DB: raw,
-					ENVIRONMENT: "development",
-					GITHUB_API_BASE: "http://127.0.0.1:17046",
-				} as Env)
-			).json();
-		await db.batch(
-			await replaceSnapshotStmts(
-				db,
-				snap.account_id,
-				"repos",
-				{ repos: snap.repos.map((repo) => ({ name_with_owner: repo.name })) },
-				snap.fetched_at,
-			),
-		);
-		const older = {
-			remaining: 700,
-			resetAt: new Date(Date.now() + 3_600_000).toISOString(),
-			resource: "core",
-			observedAt: new Date(Date.now() - 120_000).toISOString(),
-		};
-		const latest = {
-			...older,
-			remaining: 600,
-			resource: "graphql",
-			observedAt: new Date(Date.now() - 60_000).toISOString(),
-		};
-		await db.batch(
-			await replaceSnapshotStmts(
-				db,
-				snap.account_id,
-				"factory",
-				{ ...snap, rate: older },
-				snap.fetched_at,
-			),
-		);
-		await db
-			.prepare(
-				"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('catalog',?,'k',?,?,'t','t','2999-01-01')",
-			)
-			.bind(
-				snap.account_id,
-				status,
-				JSON.stringify({ mode: "catalog", checkpoint: { rate: latest } }),
-			)
-			.run();
-		const before = (await db.prepare("SELECT * FROM factory_runs").all()).results;
-		const saved = (
-			await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all()
-		).results;
-		expect(await read()).toMatchObject({ runId: snap.runId, rate: older });
-		await db
-			.prepare(
-				"UPDATE refresh_publications SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=?",
-			)
-			.bind(JSON.stringify(latest), snap.account_id)
-			.run();
-		expect(await read()).toMatchObject({ runId: snap.runId, rate: latest });
-		await db
-			.prepare(
-				"UPDATE refresh_publications SET payload=json_set(payload,'$.rate.resetAt',?) WHERE account_id=?",
-			)
-			.bind(new Date(Date.now() - 1_000).toISOString(), snap.account_id)
-			.run();
-		expect(await read()).toMatchObject({ rate: null });
-		await db
-			.prepare("UPDATE factory_runs SET payload=? WHERE id='catalog'")
-			.bind(before[0]?.payload)
-			.run();
-		expect((await db.prepare("SELECT * FROM factory_runs").all()).results).toEqual(before);
-		expect(
-			(await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all()).results,
-		).toEqual(saved);
-	},
-);
+it("projects the latest saved publication rate over an older publication", async () => {
+	const raw = sqliteFixture();
+	const db = createDb(raw);
+	const snap = factoryFixture();
+	await db
+		.prepare(
+			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
+		)
+		.bind(snap.account_id)
+		.run();
+	await db.prepare("UPDATE accounts SET is_active=1").run();
+	const read = async () =>
+		(
+			await createApp().request("http://localhost/api/factory", {}, {
+				DB: raw,
+				ENVIRONMENT: "development",
+				GITHUB_API_BASE: "http://127.0.0.1:17046",
+			} as Env)
+		).json();
+	await db.batch(
+		await replaceSnapshotStmts(
+			db,
+			snap.account_id,
+			"repos",
+			{ repos: snap.repos.map((repo) => ({ name_with_owner: repo.name })) },
+			snap.fetched_at,
+		),
+	);
+	const older = {
+		remaining: 700,
+		resetAt: new Date(Date.now() + 3_600_000).toISOString(),
+		resource: "core",
+		observedAt: new Date(Date.now() - 120_000).toISOString(),
+	};
+	const latest = {
+		...older,
+		remaining: 600,
+		resource: "graphql",
+		observedAt: new Date(Date.now() - 60_000).toISOString(),
+	};
+	await db.batch(
+		await replaceSnapshotStmts(
+			db,
+			snap.account_id,
+			"factory",
+			{ ...snap, rate: older },
+			snap.fetched_at,
+		),
+	);
+	const saved = (await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all())
+		.results;
+	expect(await read()).toMatchObject({ runId: snap.runId, rate: older });
+	await db
+		.prepare(
+			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=?",
+		)
+		.bind(JSON.stringify(latest), snap.account_id)
+		.run();
+	expect(await read()).toMatchObject({ runId: snap.runId, rate: latest });
+	await db
+		.prepare(
+			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate.resetAt',?) WHERE account_id=?",
+		)
+		.bind(new Date(Date.now() - 1_000).toISOString(), snap.account_id)
+		.run();
+	expect(await read()).toMatchObject({ rate: null });
+	expect(
+		(await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all()).results,
+	).toEqual(saved);
+});
 
 it.each([
 	{ remaining: 100, resetAt: "2999-01-01T00:00:00Z", resource: "core" },

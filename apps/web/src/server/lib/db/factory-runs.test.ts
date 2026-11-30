@@ -21,11 +21,7 @@ it("reads the current refresh publication independently of retired factory heads
 		.prepare("SELECT payload FROM refresh_publications WHERE account_id='a'")
 		.first<{ payload: string }>();
 	expect(JSON.parse(publication?.payload ?? "null")).toEqual(await publishedFactory(db, "a"));
-	await db
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES('a','retired','t')")
-		.run();
 	const version = { ...snapshot, runId: "saved-version" };
 	await db.batch(await savedObservationStmts(db, "a", "factory", version, snapshot.fetched_at));
 	expect(await publishedFactory(db, "a")).toMatchObject({ runId: "saved-version" });
-	expect((await raw.prepare("SELECT id FROM factory_runs").all()).results).toEqual([]);
 });

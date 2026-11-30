@@ -185,8 +185,6 @@ export async function sourcesFixture() {
 				.prepare("INSERT INTO repo_stars(account_id,repo) VALUES(?,?)")
 				.bind(account, name)
 				.run();
-		if (i % 11 === 0)
-			await raw.prepare("INSERT INTO repo_statistics VALUES(?,?,0)").bind(account, name).run();
 	}
 	await save("issues", { issues: allIssues, repository_fetched_at: recorded }, old);
 	await save("prs", { pull_requests: allPrs, repository_fetched_at: recorded }, old);

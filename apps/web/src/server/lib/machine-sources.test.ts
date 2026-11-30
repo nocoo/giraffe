@@ -536,12 +536,6 @@ it.each(["run", "legacy"] as const)(
 		const baseline = profileDb(raw);
 		await readSources(createDb(baseline.raw), account, query);
 		const baselineBytes = baseline.queries.reduce((sum, row) => sum + row.payloadBytes, 0);
-		await raw
-			.prepare(
-				"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('original',?,'original','completed','{}','t','t','t')",
-			)
-			.bind(account)
-			.run();
 		for (const [name, stream] of [
 			[kept.name, "issues"],
 			[kept.name, "commits"],
@@ -757,15 +751,6 @@ it("omits absent sources and ignores retired immutable heads", async () => {
 	expect(
 		(await readSources(createDb(raw), account, {})).sources.some(
 			(row) => row.resource === "account:factory",
-		),
-	).toBe(true);
-	await raw
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'missing','t')")
-		.bind(account)
-		.run();
-	expect(
-		(await readSources(createDb(raw), account, {})).sources.some((row) =>
-			row.resource.includes("factory"),
 		),
 	).toBe(true);
 });

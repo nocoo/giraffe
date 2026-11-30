@@ -54,16 +54,16 @@ it.each(["all", "starred"])(
 	async (scope) => {
 		const fixture = await setup();
 		await fixture.save("alerts", mixed);
-		const before = await fixture.raw.prepare("SELECT * FROM snapshots ORDER BY kind").all();
+		const before = await fixture.raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
 		expect(await fixture.request("insights", scope)).toMatchObject({ alerts_incomplete: true });
 		expect(await fixture.request("alerts", scope)).toMatchObject({
 			dependabot_open: 0,
 			code_scanning_open: null,
 			features: mixed.features,
 		});
-		expect(await fixture.raw.prepare("SELECT * FROM snapshots ORDER BY kind").all()).toEqual(
-			before,
-		);
+		expect(
+			await fixture.raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all(),
+		).toEqual(before);
 	},
 );
 

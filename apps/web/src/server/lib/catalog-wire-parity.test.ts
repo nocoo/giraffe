@@ -50,7 +50,7 @@ it.each(["all", "starred"] as const)(
 			)
 			.bind(at)
 			.run();
-		const saved = await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all();
+		const saved = await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
 		const old = baseline.observations[scope];
 		const current = await readObservation(db, "a", "repos", scope);
 		const currentRepos = current.data.repos as Record<string, unknown>[];
@@ -72,6 +72,6 @@ it.each(["all", "starred"] as const)(
 				expect(repo).toHaveProperty(field);
 				expect(repo[field] === null || typeof repo[field] === "string").toBe(true);
 			}
-		expect(await raw.prepare("SELECT * FROM snapshots ORDER BY kind").all()).toEqual(saved);
+		expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(saved);
 	},
 );

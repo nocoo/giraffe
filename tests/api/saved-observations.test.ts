@@ -850,7 +850,7 @@ it("serves saved windows and never falls back to legacy rows for missing or repl
 	const countBefore = await (await fetch("http://127.0.0.1:17046/_count")).text();
 	try {
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_remove(payload,'$.repos[0].observation') WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)} INSERT INTO snapshots(account_id,kind,payload,fetched_at,content_meta) SELECT account_id,kind,payload,fetched_at,content_meta FROM refresh_snapshots WHERE account_id=${quote(account)} AND kind='factory:nocoo/recovered:commits';`,
+			`UPDATE refresh_snapshots SET payload=json_remove(payload,'$.repos[0].observation') WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
 		);
 		const path = "factory/repos/nocoo/recovered/commits";
 		expect(await (await machine(path)).json()).toMatchObject({
@@ -879,9 +879,6 @@ it("serves saved windows and never falls back to legacy rows for missing or repl
 		}
 		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(countBefore);
 	} finally {
-		sql(
-			`DELETE FROM snapshots WHERE account_id=${quote(account)} AND kind='factory:nocoo/recovered:commits';`,
-		);
 		restoreSnapshots(rows);
 	}
 });
@@ -902,9 +899,6 @@ it("reads only the canonical publication rate and hides expired or untimestamped
 		resetAt: new Date(Date.now() - 1_000).toISOString(),
 		observedAt: new Date(Date.now() - 30_000).toISOString(),
 	};
-	sql(
-		`INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('batch3-rate',${quote(account)},'batch3-rate','running',${quote(JSON.stringify({ mode: "catalog", checkpoint: { rate: stale } }))},'t','t','2999-01-01');`,
-	);
 	const original = sql(
 		`SELECT payload FROM refresh_snapshots WHERE account_id=${quote(account)} AND kind='factory'`,
 	)[0]?.results[0]?.payload;
@@ -913,19 +907,11 @@ it("reads only the canonical publication rate and hides expired or untimestamped
 		sql(
 			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify(fresh))})) WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
 		);
-		const before = sql(`SELECT payload FROM factory_runs WHERE id='batch3-rate'`).map(
-			(statement) => statement.results,
-		);
 		const snapshots = sql(
 			`SELECT kind,payload FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind`,
 		).map((statement) => statement.results);
 		expect(await (await machine("factory")).json()).toMatchObject({ data: { rate: fresh } });
 		expect(await (await browser("factory")).json()).toMatchObject({ rate: fresh });
-		expect(
-			sql(`SELECT payload FROM factory_runs WHERE id='batch3-rate'`).map(
-				(statement) => statement.results,
-			),
-		).toEqual(before);
 		expect(
 			sql(
 				`SELECT kind,payload FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind`,
@@ -944,7 +930,7 @@ it("reads only the canonical publication rate and hides expired or untimestamped
 	} finally {
 		assertMarker();
 		sql(
-			`DELETE FROM factory_runs WHERE id='batch3-rate'; UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
 		);
 	}
 });

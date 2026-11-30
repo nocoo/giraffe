@@ -81,7 +81,7 @@ describe("GET /api/ci", () => {
 			{ runs: [run("CI", "failure", at), run("CI", "failure", old)] },
 			old,
 		);
-		const before = await fixture.raw.prepare("SELECT * FROM snapshots ORDER BY kind").all();
+		const before = await fixture.raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all();
 		const response = await fixture.call("/api/ci?scope=starred");
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as CiReportResponse;
@@ -100,9 +100,9 @@ describe("GET /api/ci", () => {
 			now: recent,
 			freshness: { oldestAt: old, latestAt: recent, total: 3, missing: 2 },
 		});
-		expect(await fixture.raw.prepare("SELECT * FROM snapshots ORDER BY kind").all()).toEqual(
-			before,
-		);
+		expect(
+			await fixture.raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all(),
+		).toEqual(before);
 	});
 
 	it("returns an empty successful report for no stars and rejects invalid scope", async () => {
@@ -190,7 +190,7 @@ describe("GET /api/ci", () => {
 		const fetchSpy = vi.fn();
 		vi.stubGlobal("fetch", fetchSpy);
 		const before = (
-			await s.raw.prepare("SELECT COUNT(*) AS n FROM snapshots").first<{ n: number }>()
+			await s.raw.prepare("SELECT COUNT(*) AS n FROM refresh_snapshots").first<{ n: number }>()
 		)?.n;
 		const res = await s.call();
 		vi.unstubAllGlobals();
@@ -199,7 +199,8 @@ describe("GET /api/ci", () => {
 		const body = (await res.json()) as CiReportResponse;
 		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(
-			(await s.raw.prepare("SELECT COUNT(*) AS n FROM snapshots").first<{ n: number }>())?.n,
+			(await s.raw.prepare("SELECT COUNT(*) AS n FROM refresh_snapshots").first<{ n: number }>())
+				?.n,
 		).toBe(before);
 		expect(body.account_id).toBe(id);
 		expect(body.repos.map((r) => [r.repo, r.verdict])).toEqual([

@@ -358,21 +358,10 @@ it("R5 enriches both /repos responses without changing source versions, content 
 	expect(await readSources(createDb(s.raw), "a", {})).toEqual(sources);
 });
 
-it("R5 excludes retired same-name identities from /repos and keeps current identity state distinct", async () => {
+it("R5 keeps current identity state distinct after replacement on /repos", async () => {
 	const s = await fixture();
 	const removed = "2026-10-23T00:00:00.000Z";
 	await s.call("PUT", { payload: { summary: "first identity", status: "ok" } });
-	await s.raw
-		.prepare(
-			"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,removed_at,is_archived,visibility,is_fork,first_seen_source) VALUES('a','R_app','R_app','owner/app',?,?,0,'PUBLIC',0,'github_catalog')",
-		)
-		.bind(JSON.stringify({ name_with_owner: "owner/app", description: "first" }), removed)
-		.run();
-	await s.raw
-		.prepare(
-			"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,is_archived,visibility,is_fork,first_seen_source) VALUES('a','R_second','R_second','owner/app','{\"name_with_owner\":\"owner/app\",\"description\":\"second\"}',0,'PUBLIC',0,'github_catalog')",
-		)
-		.run();
 	const db = createDb(s.raw);
 	await db.batch(
 		await replaceSnapshotStmts(
@@ -384,10 +373,6 @@ it("R5 excludes retired same-name identities from /repos and keeps current ident
 		),
 	);
 	await s.call("PUT", { payload: { summary: "second identity", status: "blocked" } });
-	await s.raw
-		.prepare("UPDATE catalog_repositories SET removed_at=? WHERE identity_key='R_second'")
-		.bind(removed)
-		.run();
 	for (const browser of [true, false]) {
 		const response = await s.app.request(
 			`http://localhost${browser ? "/api/repos" : "/api/v1/accounts/a/repos"}?include=removed`,

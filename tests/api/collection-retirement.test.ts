@@ -41,10 +41,6 @@ beforeAll(() => {
 			mint(observer, ["observations:read", "agent:read", "agent:write"], "observer", expiry),
 			mint(expired, ["app:read", "app:write"], "expired", "2025-01-01T00:00:00.000Z"),
 			mint(revoked, ["app:read", "app:write"], "revoked", expiry, now),
-			`INSERT INTO factory_runs(id,account_id,request_key,status,payload,lease_token,lease_until,next_at,created_at,updated_at) VALUES(${quote(`old-${account}`)},${quote(account)},'old-request','paused','{"status":"paused"}','old-lease',${quote(expiry)},${quote(now)},${quote(now)},${quote(now)});`,
-			`INSERT INTO refresh_schedules(account_id,kind,enabled,time,weekday,scope,next_at) VALUES(${quote(account)},'daily',1,'08:00',0,'all',${quote(now)});`,
-			`UPDATE refresh_schedule_times SET times='["08:00","19:00"]' WHERE account_id=${quote(account)} AND kind='daily';`,
-			`INSERT INTO snapshots(account_id,kind,payload,fetched_at) VALUES(${quote(account)},'repos','{"repos":[],"truncated":false}',${quote(now)});`,
 		].join("\n"),
 	);
 	seeded = true;
@@ -56,29 +52,7 @@ afterAll(() => {
 
 const savedState = () =>
 	rows(
-		[
-			"api_tokens",
-			"factory_runs",
-			"factory_state",
-			"factory_resources",
-			"factory_repo_state",
-			"factory_repo_versions",
-			"factory_version_refs",
-			"factory_budget",
-			"factory_storage",
-			"factory_run_journal",
-			"refresh_schedules",
-			"catalog_refresh_schedules",
-			"refresh_schedule_times",
-			"snapshots",
-			"agent_resources",
-			"activity_publications",
-			"activity_pages",
-			"catalog_repositories",
-			"catalog_changes",
-			"catalog_state",
-			"accounts",
-		]
+		["api_tokens", "agent_resources", "refresh_runs", "refresh_snapshots", "accounts"]
 			.map((table) => `SELECT * FROM ${table} ORDER BY rowid;`)
 			.join("\n"),
 	);

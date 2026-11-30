@@ -69,10 +69,6 @@ it("ignores orphan canonical publication pages and retired heads", async () => {
 	await fixture.raw.prepare("DELETE FROM refresh_snapshots WHERE kind='factory'").run();
 	const publication = factoryFixture();
 	await fixture.save("factory#2", publication);
-	await fixture.raw
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,'retired','t')")
-		.bind(fixture.account)
-		.run();
 	const result = await readSources(createDb(fixture.raw), fixture.account, {});
 	expect(result.sources.some((source) => source.resource.includes("factory"))).toBe(false);
 });

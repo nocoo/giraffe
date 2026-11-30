@@ -141,17 +141,14 @@ describe("owned catalog and local star selection", () => {
 		expect((await get("issues?scope=starred")).issues).toHaveLength(1);
 	});
 
-	it("rejects deprecated statistics writes without reading or changing legacy overrides", async () => {
-		const { request, raw } = await setup();
-		await raw.prepare("INSERT INTO repo_statistics VALUES(?, 'nocoo/fork', 0)").bind(id).run();
-		const before = await raw.prepare("SELECT * FROM repo_statistics").all();
+	it("rejects deprecated statistics writes", async () => {
+		const { request } = await setup();
 		for (const name of ["nocoo/fork", "nocoo/missing"])
 			for (const enabled of [true, false, "invalid"]) {
 				const response = await request(`repos/${name}/statistics`, { account_id: id, enabled });
 				expect(response.status).toBe(410);
 				expect(await response.json()).toMatchObject({ error: { code: "deprecated" } });
 			}
-		expect(await raw.prepare("SELECT * FROM repo_statistics").all()).toEqual(before);
 	});
 
 	it("validates stars against the whole saved catalog with account and Origin fences", async () => {

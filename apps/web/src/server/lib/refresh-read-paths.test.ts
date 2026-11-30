@@ -31,22 +31,8 @@ async function fixture() {
 	return { raw, db: createDb(raw) };
 }
 
-it("rejects all retired snapshot, publication, run and catalog sources", async () => {
-	const { raw, db } = await fixture();
-	for (const [kind, data] of [
-		["repos", { repos: [{ name_with_owner: "nocoo/app" }] }],
-		["repo:nocoo/app:issues", { issues: [] }],
-		["factory", factoryFixture()],
-	] as const)
-		await raw
-			.prepare("INSERT INTO snapshots(account_id,kind,payload,fetched_at) VALUES('a',?,?,'t')")
-			.bind(kind, JSON.stringify(data))
-			.run();
-	await raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('retired','a','retired','completed','{}','t','t','t')",
-		)
-		.run();
+it("returns empty saved reads when no refresh observations exist", async () => {
+	const { db } = await fixture();
 	expect(await readSnapshot(db, "a", "repos")).toBeNull();
 	expect(await readRepositorySnapshot(db, "a", "repo:nocoo/app:issues")).toBeNull();
 	expect(await publishedFactory(db, "a")).toBeNull();
@@ -129,11 +115,6 @@ it("uses current refresh catalog identity and ignores conflicting retired histor
 			"INSERT INTO refresh_catalog(account_id,repo_id,repo,discovered_day,timezone,payload,fetched_at) VALUES('a','R_CURRENT','nocoo/renamed','2026-10-29','Asia/Shanghai','{}','t')",
 		)
 		.run();
-	await raw
-		.prepare(
-			"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,is_archived,visibility,is_fork,first_seen_source) VALUES('a','R_RETIRED','R_RETIRED','nocoo/renamed','{}',0,'PUBLIC',0,'github_catalog')",
-		)
-		.run();
 	const template = factoryFixture().repos[0];
 	if (!template) throw new Error("missing fixture repository");
 	const policy = await repoPolicy(db, "a");
@@ -214,7 +195,6 @@ it("uses newly collected catalog-only identities for mutable metadata and agent 
 	} finally {
 		fetch.mockRestore();
 	}
-	expect((await raw.prepare("SELECT * FROM catalog_repositories").all()).results).toEqual([]);
 	expect(await readRepoAgentState(db, "a", "NOCOO/NEW")).toMatchObject({
 		payload: null,
 		revision: null,
@@ -249,13 +229,8 @@ it("uses newly collected catalog-only identities for mutable metadata and agent 
 		]);
 });
 
-it("never lets a retired same-name catalog identity inject local state or provide a fallback target", async () => {
+it("isolates current identity local state from stale unreferenced identity keys", async () => {
 	const { raw, db } = await fixture();
-	await raw
-		.prepare(
-			"INSERT INTO catalog_repositories(account_id,identity_key,github_id,repo,row_payload,is_archived,visibility,is_fork,first_seen_source) VALUES('a','R_OLD','R_OLD','nocoo/app','{}',0,'PUBLIC',0,'github_catalog')",
-		)
-		.run();
 	await raw
 		.prepare(
 			"INSERT INTO repo_agent_state(account_id,identity_key,payload,revision,updated_at,updated_by) VALUES('a','R_OLD','{\"summary\":\"retired\"}',1,'t','retired')",
@@ -295,13 +270,8 @@ it("never lets a retired same-name catalog identity inject local state or provid
 	});
 });
 
-it("does not expose retired catalog events as current refresh history", async () => {
-	const { raw, db } = await fixture();
-	await raw
-		.prepare(
-			"INSERT INTO catalog_state(account_id,history_since,checked_at,revision) VALUES('a','2026-10-29T00:00:00.000Z','2026-10-29T00:00:00.000Z',1)",
-		)
-		.run();
+it("reports catalog_unpublished when no refresh catalog exists", async () => {
+	const { db } = await fixture();
 	await expect(
 		readCatalogChanges(db, "a", { since: ["2026-10-29T00:00:00.000Z"] }),
 	).rejects.toMatchObject({ status: 409, code: "catalog_unpublished" });

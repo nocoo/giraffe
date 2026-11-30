@@ -1,7 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { ActivitySnapshot } from "../../apps/web/src/lib/activity-types";
 import { activityFixture, activityPr, activityRun } from "../e2e/activity-fixtures";
 import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
 import { savedSnapshotSql } from "./saved-fixture";
@@ -99,31 +98,6 @@ beforeAll(() => {
 	const now = new Date().toISOString();
 	const mint = (token: string, scopes: string[], suffix: string, expiresAt: string) =>
 		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${suffix}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'activity L2',${quote(JSON.stringify(scopes))},'local test',${quote(suffix === "expired" ? "2024-12-31T00:00:00.000Z" : now)},${quote(expiresAt)});`;
-	const runRow = (id: string, at: string, status: "running" | "completed") => {
-		const run = {
-			id,
-			account_id: account,
-			status,
-			startedAt: at,
-			finishedAt: status === "completed" ? at : null,
-		};
-		return `INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES(${quote(id)},${quote(account)},${quote(id)},${quote(status)},${quote(JSON.stringify(run))},${quote(at)},${quote(at)},${quote(at)});`;
-	};
-	const publication = (data: ActivitySnapshot) =>
-		`INSERT INTO activity_publications(account_id,run_id,previous_run_id,until_at,fetched_at,payload,content_version) VALUES(${quote(account)},${quote(data.runId)},${data.previousRunId ? quote(data.previousRunId) : "NULL"},${quote(data.window.until)},${quote(data.fetchedAt)},${quote(JSON.stringify({ ...data, repos: [] }))},${quote(`sha256:${createHash("sha256").update(JSON.stringify(data)).digest("hex")}`)}); INSERT INTO activity_pages(account_id,run_id,page,payload) VALUES(${quote(account)},${quote(data.runId)},0,${quote(JSON.stringify(data.repos))});`;
-	const previous = {
-		...structuredClone(snapshot),
-		runId: previousId,
-		previousRunId: null,
-		fetchedAt: snapshot.window.since,
-		window: {
-			...snapshot.window,
-			since: "2026-10-20T21:00:00.000Z",
-			until: snapshot.window.since,
-			first: true,
-			gap: true,
-		},
-	};
 	seeded = true;
 	rows(
 		[
@@ -131,7 +105,6 @@ beforeAll(() => {
 			mint(bearer, ["observations:read"], "reader", new Date(Date.now() + 86400_000).toISOString()),
 			mint(wrongScope, ["agent:read"], "agent", new Date(Date.now() + 86400_000).toISOString()),
 			mint(expired, ["observations:read"], "expired", "2025-01-01T00:00:00.000Z"),
-			`INSERT INTO snapshots(account_id,kind,payload,fetched_at) VALUES(${quote(account)},'repos',${quote(JSON.stringify({ repos: [{ name_with_owner: repo.repo, owner_login: owner }], fetched_at: snapshot.fetchedAt, truncated: false }))},${quote(snapshot.fetchedAt)});`,
 			savedSnapshotSql(
 				account,
 				"repos",
@@ -142,11 +115,6 @@ beforeAll(() => {
 				},
 				snapshot.fetchedAt,
 			),
-			runRow(previousId, previous.window.until, "completed"),
-			runRow(currentId, snapshot.window.until, "completed"),
-			runRow(pendingId, "2026-10-24T21:00:00.000Z", "running"),
-			publication(previous),
-			publication(snapshot),
 		].join("\n"),
 	);
 });
@@ -157,10 +125,10 @@ afterAll(() => {
 	rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
-it("R4 HTTP leaves legacy author-specific activity unavailable without writes or upstream traffic", async () => {
+it("R4 HTTP leaves activity unavailable without writes or upstream traffic", async () => {
 	const saved = () =>
 		rows(
-			`SELECT * FROM activity_publications WHERE account_id=${quote(account)} ORDER BY run_id; SELECT * FROM activity_pages WHERE account_id=${quote(account)} ORDER BY run_id,page; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM factory_runs WHERE account_id=${quote(account)} ORDER BY id;`,
+			`SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind;`,
 		);
 	const before = saved();
 	const calls = await (await fetch("http://127.0.0.1:17046/_count")).text();

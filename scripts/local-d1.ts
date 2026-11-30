@@ -14,7 +14,9 @@ function d1(args: string[]): string {
 	});
 }
 
-function ensureBaseSchema(): void {
+const DROP_RETIRED_MIGRATION = "0032_drop_retired_tables.sql";
+
+function ensureBaseSchema(): boolean {
 	const stdout = d1([
 		"--command",
 		"SELECT name FROM sqlite_master WHERE type='table' AND name='accounts'",
@@ -23,21 +25,38 @@ function ensureBaseSchema(): void {
 	const start = stdout.indexOf("[");
 	if (start < 0) {
 		d1([`--file=${schema}`]);
-		return;
+		return true;
 	}
 	const parsed = JSON.parse(stdout.slice(start)) as Array<{ results?: Array<{ name?: string }> }>;
 	const rows = parsed[0]?.results ?? [];
 	if (!rows.some((row) => row.name === "accounts")) {
 		d1([`--file=${schema}`]);
+		return true;
 	}
+	return false;
+}
+
+function retiredTablesDropped(): boolean {
+	const stdout = d1([
+		"--command",
+		"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('snapshots','dashboard_warm_responses')",
+		"--json",
+	]);
+	const parsed = JSON.parse(stdout.slice(stdout.indexOf("["))) as Array<{
+		results?: Array<{ name?: string }>;
+	}>;
+	const names = new Set((parsed[0]?.results ?? []).map((row) => row.name));
+	return names.has("dashboard_warm_responses") && !names.has("snapshots");
 }
 
 export function ensureLocalSchema(): void {
-	ensureBaseSchema();
+	if (ensureBaseSchema()) return;
+	const skipLegacy = retiredTablesDropped();
 	const migrations = join(root, "migrations");
 	for (const file of readdirSync(migrations)
 		.filter((name) => name.endsWith(".sql"))
 		.sort()) {
+		if (skipLegacy && file <= DROP_RETIRED_MIGRATION) continue;
 		if (file === "0014_source_content.sql") {
 			const stdout = d1([
 				"--command",

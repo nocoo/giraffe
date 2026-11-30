@@ -91,22 +91,9 @@ it("R7 catalog changes enforces account-bound observation credentials and observ
 	expect((await managementOnly.request()).status).toBe(403);
 });
 
-it("R7 catalog changes rejects retired event history even with a current refresh catalog and conditional headers", async () => {
+it("R7 catalog changes returns catalog_unpublished even with a current refresh catalog and conditional headers", async () => {
 	const context = await fixture();
 	const at = "2026-10-22T00:00:00.000Z";
-	await context.raw
-		.prepare(
-			"INSERT INTO catalog_state(account_id,history_since,checked_at,revision) VALUES('a',?,?,1)",
-		)
-		.bind(at, at)
-		.run();
-	for (const repo of ["nocoo/z", "nocoo/a"])
-		await context.raw
-			.prepare(
-				"INSERT INTO catalog_changes(account_id,event_id,kind,repo,github_id,at,source_kind,source_run_id,details) VALUES('a',?,'added',?,?,?,'factory','catalog-run','{}')",
-			)
-			.bind(repo, repo, `R_${repo}`, at)
-			.run();
 	await context.raw
 		.prepare(
 			"INSERT INTO refresh_catalog(account_id,repo_id,repo,discovered_day,timezone,payload,fetched_at) VALUES('a','R_CURRENT','nocoo/current','2026-10-22','Asia/Shanghai','{}',?)",
@@ -114,9 +101,6 @@ it("R7 catalog changes rejects retired event history even with a current refresh
 		.bind(at)
 		.run();
 	const before = await context.raw.prepare("SELECT * FROM api_tokens").all();
-	const eventsBefore = await context.raw
-		.prepare("SELECT * FROM catalog_changes ORDER BY event_id")
-		.all();
 	const response = await context.request(
 		`since=${encodeURIComponent("2026-10-22T08:00:00+08:00")}`,
 	);
@@ -131,8 +115,5 @@ it("R7 catalog changes rejects retired event history even with a current refresh
 	expect(conditional.headers.get("cache-control")).toBe("private, no-store");
 	expect(conditional.headers.get("vary")).toBe("Authorization");
 	expect(await context.raw.prepare("SELECT * FROM api_tokens").all()).toEqual(before);
-	expect(
-		await context.raw.prepare("SELECT * FROM catalog_changes ORDER BY event_id").all(),
-	).toEqual(eventsBefore);
 	expect((await context.request("since=invalid", { tag: "*" })).status).toBe(400);
 });

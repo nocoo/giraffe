@@ -72,10 +72,6 @@ async function fixture() {
 	snapshot.publication = { runId: snapshot.runId, mixed: true, publishedAt: at };
 	await save(`factory`, snapshot);
 	await raw
-		.prepare("INSERT INTO factory_state(account_id,published_id,next_at) VALUES(?,?,'t')")
-		.bind(account, snapshot.runId)
-		.run();
-	await raw
 		.prepare(
 			"INSERT INTO refresh_snapshots(account_id,kind,payload,fetched_at) VALUES(?,'repo:nocoo/orphan:actions#2','invalid-json',?)",
 		)
@@ -234,24 +230,18 @@ it("composes account inputs with caller-owned statements in one batch", async ()
 	expect(() => plan.decode(results.slice(0, 1))).toThrow("incomplete observation batch");
 });
 
-it.each(["absent", "retired"])(
-	"reads only canonical factory pages with a %s legacy head in one statement",
-	async (head) => {
-		const s = await fixture();
-		if (head === "absent") {
-			await s.raw.prepare("DELETE FROM factory_state").run();
-		}
-		await s.save("factory:v:unreferenced", { ignored: true });
-		const expected = await publishedFactory(createDb(s.raw), account);
-		const profile = profileDb(s.raw);
-		const db = createDb(profile.raw);
-		const rows = await db.batch<PublicationPage>([publicationSnapshotStatement(db, account)]);
-		expect(decodePublication(rows[0]?.results ?? [])).toEqual(expected);
-		expect(profile.trips).toHaveLength(1);
-		expect(profile.queries).toHaveLength(1);
-		expect(profile.queries[0]?.rows).toBe(1);
-	},
-);
+it("reads only canonical factory pages in one statement", async () => {
+	const s = await fixture();
+	await s.save("factory:v:unreferenced", { ignored: true });
+	const expected = await publishedFactory(createDb(s.raw), account);
+	const profile = profileDb(s.raw);
+	const db = createDb(profile.raw);
+	const rows = await db.batch<PublicationPage>([publicationSnapshotStatement(db, account)]);
+	expect(decodePublication(rows[0]?.results ?? [])).toEqual(expected);
+	expect(profile.trips).toHaveLength(1);
+	expect(profile.queries).toHaveLength(1);
+	expect(profile.queries[0]?.rows).toBe(1);
+});
 
 it("does not decode unused corrupt repository pages for empty scopes or non-list payloads", async () => {
 	const s = await fixture();
@@ -286,12 +276,6 @@ it.each(resources)("serves complete machine %s with bounded saved-input reads", 
 	};
 	await s.raw
 		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('rate',?,'rate','completed',?,'t','t','t')",
-		)
-		.bind(account, JSON.stringify({ checkpoint: { rate } }))
-		.run();
-	await s.raw
-		.prepare(
 			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=?",
 		)
 		.bind(JSON.stringify(rate), account)
@@ -320,12 +304,6 @@ it.each(resources)("serves complete machine %s with bounded saved-input reads", 
 
 it("defers speculative malformed-rate errors until the original rate overlay stage", async () => {
 	const s = await fixture();
-	await s.raw
-		.prepare(
-			"INSERT INTO factory_runs(id,account_id,request_key,status,payload,next_at,created_at,updated_at) VALUES('bad-rate',?,'bad-rate','completed','invalid-json','t','t','t')",
-		)
-		.bind(account)
-		.run();
 	await s.raw.prepare("DELETE FROM refresh_snapshots WHERE kind IN ('factory','factory#2')").run();
 	await s.raw.prepare("DELETE FROM refresh_publications").run();
 	const request = () =>
