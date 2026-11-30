@@ -4,13 +4,18 @@ import type {
 	RefreshMetricGuardEvent,
 	RefreshRun,
 } from "../lib/refresh-types";
-import { type Env, encryptionKey } from "./env";
+import { type Env, encryptionKey, envMode } from "./env";
+import { warmDashboardResponsesAfterPublishSafely } from "./lib/dashboard-warm";
 import { getAccount } from "./lib/db/accounts";
 import { createDb, type Db } from "./lib/db/d1";
 import { ApiError, jsonError } from "./lib/errors";
 import { savedAnnualCalendarCoverage } from "./lib/refresh-calendar";
 import { collectAccount, collectRepository } from "./lib/refresh-collection";
-import { catalogRepository, savedAccountPublication } from "./lib/refresh-collection/store";
+import {
+	catalogRepository,
+	publish as publishAccountSnapshot,
+	savedAccountPublication,
+} from "./lib/refresh-collection/store";
 import { transportFailure } from "./lib/refresh-collection/transport";
 import type { AccountCollectionResult, CollectionResult } from "./lib/refresh-collection-contract";
 import { parseRefreshParams, refreshDays } from "./lib/refresh-params";
@@ -235,6 +240,12 @@ async function dispatch(
 	return response;
 }
 
+type Finalization = { accountId: string; run: RefreshRun; needsPublish: boolean };
+type SettleResult = {
+	continuation: { accountId: string; run: RefreshRun } | null;
+	finalized: Finalization | null;
+};
+
 export class RefreshRunner implements DurableObject {
 	constructor(
 		private readonly state: DurableObjectState,
@@ -321,6 +332,7 @@ export class RefreshRunner implements DurableObject {
 		let continuation: { accountId: string; run: RefreshRun } | null = null;
 		for (let steps = 0; steps < MAX_STEPS_PER_ALARM; steps++) {
 			const db = createDb(this.env.DB);
+			let earlyFinalized: Finalization | null = null;
 			const step: { accountId: string; run: RefreshRun } | null =
 				await this.state.blockConcurrencyWhile(async () => {
 					const accountId = await this.state.storage.get<string>("accountId");
@@ -352,10 +364,23 @@ export class RefreshRunner implements DurableObject {
 						else if (!terminal(resolved) && resolved.completedRepos >= resolved.repos.length)
 							resolved = finish(resolved, failure.at);
 						await this.persist(db, accountId, resolved);
+						if (terminal(resolved))
+							earlyFinalized = {
+								accountId,
+								run: resolved,
+								needsPublish: resolved.completedRepos > 0,
+							};
 						return null;
 					}
 					if (cancelling) {
-						await this.persist(db, accountId, this.attributedCancellation(active, retry));
+						const cancelled = this.attributedCancellation(active, retry);
+						await this.persist(db, accountId, cancelled);
+						if (terminal(cancelled))
+							earlyFinalized = {
+								accountId,
+								run: cancelled,
+								needsPublish: cancelled.completedRepos > 0,
+							};
 						return null;
 					}
 					if (sameStep && retry.notBefore > Date.now()) {
@@ -384,6 +409,12 @@ export class RefreshRunner implements DurableObject {
 						if (!terminal(resolved) && resolved.completedRepos >= resolved.repos.length)
 							resolved = finish(resolved, failedAt);
 						await this.persist(db, accountId, resolved);
+						if (terminal(resolved))
+							earlyFinalized = {
+								accountId,
+								run: resolved,
+								needsPublish: resolved.completedRepos > 0,
+							};
 						return null;
 					}
 					if (continuation?.run.id === active.id) return { accountId, run: active };
@@ -395,11 +426,19 @@ export class RefreshRunner implements DurableObject {
 					await saveRefreshRun(db, run);
 					return { accountId, run };
 				});
-			if (!step) return;
+			if (!step) {
+				if (earlyFinalized) await this.finalizeRun(earlyFinalized);
+				return;
+			}
 			const outcome = await this.collect(step.run);
-			continuation = await this.state.blockConcurrencyWhile(() =>
+			const settled = await this.state.blockConcurrencyWhile(() =>
 				this.settle(db, step, outcome, steps + 1 < MAX_STEPS_PER_ALARM),
 			);
+			if (settled.finalized) {
+				await this.finalizeRun(settled.finalized);
+				return;
+			}
+			continuation = settled.continuation;
 			if (!continuation) return;
 		}
 	}
@@ -434,7 +473,7 @@ export class RefreshRunner implements DurableObject {
 				run,
 				days: refreshDays(run.params),
 				now: run.updatedAt,
-				publishFactorySnapshot: run.phase !== "account",
+				publishFactorySnapshot: run.phase === "repos" && run.completedRepos + 1 >= run.repos.length,
 			};
 			if (run.phase === "account")
 				return {
@@ -461,7 +500,7 @@ export class RefreshRunner implements DurableObject {
 		step: { accountId: string; run: RefreshRun },
 		outcome: StepOutcome,
 		canContinue: boolean,
-	): Promise<{ accountId: string; run: RefreshRun } | null> {
+	): Promise<SettleResult> {
 		const at = new Date().toISOString();
 		const stored = await getRefreshRun(db, step.accountId, step.run.id);
 		const cancellationRequested =
@@ -567,7 +606,57 @@ export class RefreshRunner implements DurableObject {
 			await this.state.storage.setAlarm(Date.now() + RECOVERY_MS);
 		}
 		await this.persist(db, step.accountId, run, retryAt, continuing);
-		return continuing ? { accountId: step.accountId, run } : null;
+		if (terminal(run)) {
+			const publishedInStep =
+				outcome.ok &&
+				outcome.phase === "repos" &&
+				step.run.completedRepos + 1 >= step.run.repos.length;
+			const hasOutput =
+				run.completedRepos > 0 ||
+				(outcome.ok && outcome.phase === "account" && run.repos.length === 0);
+			return {
+				continuation: null,
+				finalized: {
+					accountId: step.accountId,
+					run,
+					needsPublish: hasOutput && !publishedInStep,
+				},
+			};
+		}
+		return {
+			continuation: continuing ? { accountId: step.accountId, run } : null,
+			finalized: null,
+		};
+	}
+	private async finalizeRun({ accountId, run, needsPublish }: Finalization): Promise<void> {
+		if (needsPublish) {
+			try {
+				const db = createDb(this.env.DB, undefined, 600);
+				const account = await getAccount(db, accountId);
+				if (account && (await savedAccountPublication(db, accountId))) {
+					await publishAccountSnapshot(db, {
+						env: this.env,
+						account,
+						token: "",
+						run,
+						days: refreshDays(run.params),
+						now: run.finishedAt ?? run.updatedAt,
+					});
+				}
+			} catch (error) {
+				const detail = error instanceof Error ? error.message : String(error);
+				console.warn(`final publish after refresh failed for ${accountId}: ${detail}`);
+			}
+		}
+		if (
+			envMode(this.env.ENVIRONMENT) !== "test" &&
+			(run.status === "completed" || run.status === "partial")
+		) {
+			await warmDashboardResponsesAfterPublishSafely(
+				createDb(this.env.DB, undefined, 10_000),
+				accountId,
+			);
+		}
 	}
 	private attributedCancellation(
 		run: RefreshRun,

@@ -681,4 +681,60 @@ describe("unified refresh collection - issues and pull requests", () => {
 			context.now,
 		]);
 	});
+	it("writes only changed refresh_items and deletes stale open items from D1", async () => {
+		const context = await fixture();
+		context.run.params.dimensions = ["issues"];
+		const i1 = item("I1");
+		const i2 = item("I2");
+		const i1Updated = { ...i1, title: "I1 updated", updatedAt: "2026-10-29T02:00:00Z" };
+		upstream([
+			accountPage(),
+			{ node: { ...repo(), openIssues: { totalCount: 2 }, issues: connection([i1, i2]) } },
+			{ node: { ...repo(), openIssues: { totalCount: 2 }, issues: connection([i1, i2]) } },
+			{ node: { ...repo(), openIssues: { totalCount: 1 }, issues: connection([i1Updated]) } },
+		]);
+		await collectAccount(context);
+		await collectRepository(context, "owner/project");
+
+		const recorded: { sql: string; values: unknown[] }[] = [];
+		const baseDb = context.env.DB;
+		const wrap = (sql: string, stmt: D1PreparedStatement): D1PreparedStatement =>
+			({
+				...stmt,
+				bind: (...values: unknown[]) => {
+					if (sql.includes("refresh_items")) recorded.push({ sql, values });
+					return stmt.bind(...values);
+				},
+			}) as unknown as D1PreparedStatement;
+		context.env = {
+			...context.env,
+			DB: {
+				prepare: (sql: string) => wrap(sql, baseDb.prepare(sql)),
+				batch: (stmts: D1PreparedStatement[]) => baseDb.batch(stmts),
+				dump: () => baseDb.dump(),
+				exec: (sql: string) => baseDb.exec(sql),
+			} as unknown as D1Database,
+		};
+
+		context.run.params.force = true;
+		await collectRepository(context, "owner/project");
+		expect(recorded.some((entry) => entry.sql.includes("INSERT INTO refresh_items"))).toBe(false);
+		expect(recorded.some((entry) => entry.sql.includes("DELETE FROM refresh_items"))).toBe(false);
+
+		recorded.length = 0;
+		await collectRepository(context, "owner/project");
+		const inserts = recorded.filter((entry) => entry.sql.includes("INSERT INTO refresh_items"));
+		const deletes = recorded.filter((entry) => entry.sql.includes("DELETE FROM refresh_items"));
+		expect(inserts).toHaveLength(1);
+		expect(JSON.parse(String(inserts[0]?.values[3]))).toHaveLength(1);
+		expect(deletes).toHaveLength(1);
+		expect(JSON.parse(String(deletes[0]?.values[3]))).toEqual(["I2"]);
+		const remaining = (
+			await baseDb
+				.prepare("SELECT item_id, payload FROM refresh_items ORDER BY item_id")
+				.all<{ item_id: string; payload: string }>()
+		).results;
+		expect(remaining.map((row) => row.item_id)).toEqual(["I1"]);
+		expect(JSON.parse(remaining[0]?.payload ?? "{}")).toMatchObject({ title: "I1 updated" });
+	});
 });

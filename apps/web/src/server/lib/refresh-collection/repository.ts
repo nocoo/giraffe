@@ -336,9 +336,13 @@ export async function collectRepository(
 						.bind(context.account.id, saved.repo_id, dimension)
 						.all<{ item_id: string; payload: string }>()
 				).results;
-				const merged = new Map(
-					cached.map((item) => [item.item_id, JSON.parse(item.payload) as Node]),
-				);
+				const cachedNormalized = new Map<string, string>();
+				const merged = new Map<string, Node>();
+				for (const item of cached) {
+					const parsed = JSON.parse(item.payload) as Node;
+					cachedNormalized.set(item.item_id, JSON.stringify(parsed));
+					merged.set(item.item_id, parsed);
+				}
 				const completeThrough = previous
 					.filter(
 						(row) =>
@@ -412,18 +416,32 @@ export async function collectRepository(
 						reason: result.reason ?? "lifecycle_search_truncated",
 					};
 				}
-				writes.push(
-					db
-						.prepare(
-							`INSERT INTO refresh_items(account_id,repo_id,stream,item_id,payload) SELECT ?,?,?,json_extract(value,'$.id'),value FROM json_each(?) WHERE 1 ON CONFLICT(account_id,repo_id,stream,item_id) DO UPDATE SET payload=excluded.payload`,
-						)
-						.bind(
-							context.account.id,
-							saved.repo_id,
-							dimension,
-							JSON.stringify([...merged.values()]),
-						),
-				);
+				const changed: Node[] = [];
+				for (const [itemId, value] of merged) {
+					if (cachedNormalized.get(itemId) !== JSON.stringify(value)) changed.push(value);
+				}
+				const removedIds: string[] = [];
+				for (const itemId of cachedNormalized.keys()) {
+					if (!merged.has(itemId)) removedIds.push(itemId);
+				}
+				if (removedIds.length) {
+					writes.push(
+						db
+							.prepare(
+								"DELETE FROM refresh_items WHERE account_id=? AND repo_id=? AND stream=? AND item_id IN (SELECT value FROM json_each(?))",
+							)
+							.bind(context.account.id, saved.repo_id, dimension, JSON.stringify(removedIds)),
+					);
+				}
+				if (changed.length) {
+					writes.push(
+						db
+							.prepare(
+								`INSERT INTO refresh_items(account_id,repo_id,stream,item_id,payload) SELECT ?,?,?,json_extract(value,'$.id'),value FROM json_each(?) WHERE 1 ON CONFLICT(account_id,repo_id,stream,item_id) DO UPDATE SET payload=excluded.payload`,
+							)
+							.bind(context.account.id, saved.repo_id, dimension, JSON.stringify(changed)),
+					);
+				}
 				result = {
 					...result,
 					lifecycle,
@@ -751,7 +769,9 @@ export async function collectRepository(
 				context.now,
 			)),
 		);
-	await publish(db, context, writes, { updateFactorySnapshot: pendingError === undefined });
+	await publish(db, context, writes, {
+		updateFactorySnapshot: pendingError === undefined && context.publishFactorySnapshot !== false,
+	});
 	const reasons = context.run.params.dimensions.flatMap((dimension) => {
 		const { coverage, settled } = dayCoverage(
 			context,

@@ -42,37 +42,24 @@ export async function warmDashboardResponsesAfterPublish(db: Db, accountId: stri
 			}
 			const machineKey = dashboardCacheKey(`machine:/accounts/${resource}`, scopeKey);
 			keys.push(machineKey);
-			const machineVersion = await accountObservationDataVersion(
-				db,
-				accountId,
-				resource,
-				scope,
-				false,
-			);
 			try {
 				const built = await buildMachineAccountObservation(db, accountId, resource, scope, false);
-				await storeWarmDashboardBody(db, accountId, machineKey, machineVersion, built.stored);
+				await storeWarmDashboardBody(db, accountId, machineKey, version, built.stored);
 			} catch {
 				// Skip unreadable machine observations during partial publish.
 			}
 		}
 	}
 	const activityKey = dashboardCacheKey("browser:/api/activity", {});
-	keys.push(activityKey);
+	const machineActivityKey = dashboardCacheKey("machine:/accounts/activity", {});
+	keys.push(activityKey, machineActivityKey);
 	const activityVersion = await activityDataVersion(db, accountId, "");
 	try {
 		const built = await buildBrowserActivity(db, accountId, {});
 		await storeWarmDashboardBody(db, accountId, activityKey, activityVersion, built.stored);
-	} catch {
-		// Activity may remain unavailable until a compatible publication exists.
-	}
-	const machineActivityKey = dashboardCacheKey("machine:/accounts/activity", {});
-	keys.push(machineActivityKey);
-	try {
-		const built = await buildBrowserActivity(db, accountId, {});
 		await storeWarmDashboardBody(db, accountId, machineActivityKey, activityVersion, built.stored);
 	} catch {
-		// Same as browser activity warm-up.
+		// Activity may remain unavailable until a compatible publication exists.
 	}
 	await pruneWarmRows(db, accountId, keys);
 }

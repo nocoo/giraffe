@@ -4,9 +4,7 @@ import {
 	type FactorySnapshot,
 	type FactoryStreamData,
 } from "../../../lib/factory-types";
-import { envMode } from "../../env";
 import { savedContentMeta } from "../content-version";
-import { warmDashboardResponsesAfterPublishSafely } from "../dashboard-warm";
 import { createDb, type Db } from "../db/d1";
 import { ApiError } from "../errors";
 import { savedAnnualCalendarCoverage } from "../refresh-calendar";
@@ -177,16 +175,23 @@ export async function publish(
 ) {
 	const updateFactorySnapshot = options.updateFactorySnapshot !== false;
 	const id = context.account.id;
-	let priorFactory: FactorySnapshot | null = null;
-	if (updateFactorySnapshot) {
-		const priorFactoryRow = await db
-			.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
-			.bind(id)
-			.first<{ payload: string }>();
-		priorFactory = priorFactoryRow
-			? (JSON.parse(priorFactoryRow.payload) as FactorySnapshot)
-			: null;
+	if (!updateFactorySnapshot) {
+		const [saved] = (
+			await db.batch([
+				...pending,
+				db.prepare("SELECT payload FROM refresh_accounts WHERE account_id=?").bind(id),
+			])
+		).slice(-1) as [D1Result<{ payload: string }>];
+		if (!saved?.results[0]) throw new ApiError(500, "db_error", "Account observation required");
+		return;
 	}
+	const priorFactoryRow = await db
+		.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
+		.bind(id)
+		.first<{ payload: string }>();
+	const priorFactory = priorFactoryRow
+		? (JSON.parse(priorFactoryRow.payload) as FactorySnapshot)
+		: null;
 	const [saved, sourceRows, catalogRows] = (
 		await db.batch([
 			...pending,
@@ -209,7 +214,6 @@ export async function publish(
 	];
 	const row = saved.results[0];
 	if (!row) throw new ApiError(500, "db_error", "Account observation required");
-	if (!updateFactorySnapshot) return;
 	const account = JSON.parse(row.payload) as FactorySnapshot;
 	const retainedContribution =
 		account.contribution ??
@@ -360,10 +364,4 @@ export async function publish(
 				context.now,
 			),
 	]);
-	if (envMode(context.env.ENVIRONMENT) !== "test") {
-		await warmDashboardResponsesAfterPublishSafely(
-			createDb(context.env.DB, undefined, 10_000),
-			context.account.id,
-		);
-	}
 }

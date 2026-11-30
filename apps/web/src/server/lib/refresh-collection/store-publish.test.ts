@@ -835,42 +835,40 @@ it("publishes each observation step with two round trips end to end", async () =
 	);
 });
 
-it("completes publish when dashboard warm fails safely", async () => {
+it("does not trigger dashboard warm inside per-repository publish", async () => {
 	const raw = sqliteFixture();
 	const base = await prepared(raw, fixtures);
 	const context = {
 		...base,
 		env: { ...base.env, ENVIRONMENT: "production" },
 	} as typeof base;
-	const warmSpy = vi
-		.spyOn(warmRun, "warmDashboardResponsesAfterPublish")
-		.mockRejectedValue(new Error("warm failed"));
-	const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const warmSpy = vi.spyOn(warmRun, "warmDashboardResponsesAfterPublish");
 	try {
 		await publish(createDb(raw), context);
 		expect(goldenShape(await publishedRows(raw))).toEqual(golden);
-		expect(warmSpy.mock.calls.length).toBeGreaterThan(0);
-		expect(
-			warnSpy.mock.calls.some(([message]) =>
-				String(message).includes("dashboard warm after publish failed"),
-			),
-		).toBe(true);
+		expect(warmSpy).not.toHaveBeenCalled();
 	} finally {
 		warmSpy.mockRestore();
-		warnSpy.mockRestore();
 	}
 });
 
-it("writes dashboard warm rows after publish outside test environment", async () => {
+it("skips full catalog snapshot reads when updateFactorySnapshot is false", async () => {
 	const raw = sqliteFixture();
 	const base = await prepared(raw, fixtures);
-	const context = {
-		...base,
-		env: { ...base.env, ENVIRONMENT: "production" },
-	} as typeof base;
-	await publish(createDb(raw), context);
-	const rows = await raw
-		.prepare("SELECT COUNT(*) AS count FROM dashboard_warm_responses WHERE account_id='a'")
-		.first<{ count: number }>();
-	expect(rows?.count ?? 0).toBeGreaterThan(0);
+	const counted = countTrips(raw);
+	const db = createDb(counted.raw);
+	await publish(
+		db,
+		base,
+		[
+			db
+				.prepare(
+					"INSERT INTO refresh_repository_publications(account_id,repo_id,payload,fetched_at) VALUES('a','R_1',?,?) ON CONFLICT(account_id,repo_id) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at",
+				)
+				.bind(JSON.stringify(publication("R_1", "owner/alpha", "complete")), now),
+		],
+		{ updateFactorySnapshot: false },
+	);
+	expect(counted.trips).toEqual([{ rpc: 2, reads: 1, writes: 1 }]);
+	expect(counted.sqls.some((sql) => sql.includes("refresh_snapshots"))).toBe(false);
 });

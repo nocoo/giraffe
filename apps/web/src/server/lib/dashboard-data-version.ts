@@ -173,20 +173,28 @@ export async function activityDataVersion(
 				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched FROM refresh_catalog WHERE account_id=? AND active=1",
 			)
 			.bind(account),
-		db.prepare("SELECT COUNT(*) AS count FROM refresh_resources WHERE account_id=?").bind(account),
+		db
+			.prepare(
+				"SELECT IFNULL(published_at,'') AS published FROM refresh_publications WHERE account_id=?",
+			)
+			.bind(account),
+		db
+			.prepare(
+				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched FROM refresh_repository_publications WHERE account_id=?",
+			)
+			.bind(account),
 		db
 			.prepare(
 				"SELECT kind, IFNULL(content_meta,'') AS content_meta FROM refresh_snapshots WHERE account_id=? AND kind LIKE '%:actions' ORDER BY kind",
 			)
 			.bind(account),
-		db.prepare("SELECT COUNT(*) AS count FROM refresh_items WHERE account_id=?").bind(account),
 		observationStarsStatement(db, account),
 	]);
 	const publicationPayload = (results[0]?.results[0] as { payload?: string } | undefined)?.payload;
 	const catalog = results[1]?.results[0] as { count: number; fetched: string } | undefined;
-	const resources = results[2]?.results[0] as { count: number } | undefined;
-	const pages = (results[3]?.results ?? []) as { kind: string; content_meta: string }[];
-	const items = results[4]?.results[0] as { count: number } | undefined;
+	const published = (results[2]?.results[0] as { published?: string } | undefined)?.published ?? "";
+	const repoPubs = results[3]?.results[0] as { count: number; fetched: string } | undefined;
+	const pages = (results[4]?.results ?? []) as { kind: string; content_meta: string }[];
 	return JSON.stringify({
 		app: APP_VERSION,
 		kind: "activity",
@@ -194,8 +202,8 @@ export async function activityDataVersion(
 		query: queryKey,
 		publication: publicationIdentityFromPayload(publicationPayload),
 		catalog: `${catalog?.count ?? 0}:${catalog?.fetched ?? ""}`,
-		resources: resources?.count ?? 0,
-		items: items?.count ?? 0,
+		published,
+		repos: `${repoPubs?.count ?? 0}:${repoPubs?.fetched ?? ""}`,
 		pages: pages.map((row) => `${row.kind}:${row.content_meta}`).join("|"),
 		stars: starsRevision(
 			results[5]?.results as { repo: string; starred: number; updated_at: string }[],
