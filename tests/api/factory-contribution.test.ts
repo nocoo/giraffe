@@ -91,7 +91,6 @@ beforeAll(() => {
 			}),
 			snapshot(`factory:v:${publication.runId}`, publication),
 			`INSERT INTO repo_stars(account_id,repo) VALUES(${quote(account)},'NOCOO/APP'),(${quote(account)},'nocoo/removed');`,
-			`INSERT INTO repo_statistics VALUES(${quote(account)},'nocoo/disabled',0);`,
 		].join("\n"),
 	);
 });
