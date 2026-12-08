@@ -104,6 +104,22 @@ export function formatDays(value: number): string {
 	return `${formatCount(value)} 天`;
 }
 
+export function formatExpiryCountdown(
+	value: string | null | undefined,
+	now: number,
+): { label: string; expired: boolean; days: number | null } {
+	const target = value ? Date.parse(value) : Number.NaN;
+	if (!Number.isFinite(target) || !Number.isFinite(now)) {
+		return { label: "到期时间未知", expired: false, days: null };
+	}
+	const remainingMs = target - now;
+	if (remainingMs <= 0) {
+		return { label: "已过期", expired: true, days: 0 };
+	}
+	const days = Math.ceil(remainingMs / 86_400_000);
+	return { label: `还有 ${formatDays(days)}到期`, expired: false, days };
+}
+
 export function initials(name: string): string {
 	const trimmed = name.trim();
 	if (trimmed === "") {

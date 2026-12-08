@@ -9,6 +9,7 @@ import {
 	formatDate,
 	formatDayRange,
 	formatDays,
+	formatExpiryCountdown,
 	formatHealth,
 	formatPreciseDate,
 	formatReview,
@@ -189,5 +190,41 @@ describe("format", () => {
 		expect(churnFilled(0, 0)).toEqual({ adds: 0, dels: 0 });
 		expect(churnFilled(8, 0)).toEqual({ adds: 8, dels: 0 });
 		expect(churnFilled(1, 1)).toEqual({ adds: 4, dels: 4 });
+	});
+
+	it("formats token expiry as remaining days with expired and invalid fallbacks", () => {
+		const now = Date.parse("2026-12-08T13:00:00.000Z");
+		expect(formatExpiryCountdown("2027-01-07T13:00:00.000Z", now)).toEqual({
+			label: "还有 30 天到期",
+			expired: false,
+			days: 30,
+		});
+		expect(formatExpiryCountdown("2026-12-09T12:59:59.000Z", now)).toEqual({
+			label: "还有 1 天到期",
+			expired: false,
+			days: 1,
+		});
+		expect(formatExpiryCountdown("2026-12-08T13:00:00.000Z", now)).toEqual({
+			label: "已过期",
+			expired: true,
+			days: 0,
+		});
+		expect(formatExpiryCountdown("2026-12-01T00:00:00.000Z", now)).toEqual({
+			label: "已过期",
+			expired: true,
+			days: 0,
+		});
+		for (const value of [null, undefined, "", "invalid"]) {
+			expect(formatExpiryCountdown(value, now)).toEqual({
+				label: "到期时间未知",
+				expired: false,
+				days: null,
+			});
+		}
+		expect(formatExpiryCountdown("2026-12-09T00:00:00.000Z", Number.NaN)).toEqual({
+			label: "到期时间未知",
+			expired: false,
+			days: null,
+		});
 	});
 });

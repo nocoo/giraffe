@@ -1,9 +1,30 @@
-import { Button, Checkbox, Field, Input, Link } from "@nocoo/basalt";
+import {
+	Button,
+	Checkbox,
+	Field,
+	Input,
+	Link,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+	toast,
+} from "@nocoo/basalt";
+import { InputGroup } from "@nocoo/basalt/components/input-group";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { Ban, Clock3, KeyRound, ListChecks, ShieldCheck, UserRound } from "@nocoo/basalt/icons";
-import { useEffect, useRef, useState } from "react";
-import { formatPreciseDate } from "../lib/format";
+import {
+	Ban,
+	Check,
+	CircleAlert,
+	Clock3,
+	Copy,
+	KeyRound,
+	ListChecks,
+	ShieldCheck,
+	UserRound,
+} from "@nocoo/basalt/icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatExpiryCountdown, formatPreciseDate } from "../lib/format";
 import type { PublicAccount } from "../viewmodels/accounts";
 import {
 	type ApiTokenRow,
@@ -31,13 +52,51 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 	]);
 	const [days, setDays] = useState("30");
 	const [secret, setSecret] = useState("");
+	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
 	const [error, setError] = useState("");
 	const [listError, setListError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const listRequest = useRef(0);
+	const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const clearCopyTimer = useCallback(() => {
+		if (copyTimer.current !== null) {
+			clearTimeout(copyTimer.current);
+			copyTimer.current = null;
+		}
+	}, []);
+
+	const clearCopyFeedback = useCallback(() => {
+		clearCopyTimer();
+		setCopyStatus("idle");
+	}, [clearCopyTimer]);
+
+	async function handleCopy() {
+		if (!secret) return;
+		clearCopyTimer();
+		try {
+			if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+				throw new Error("clipboard_unavailable");
+			}
+			await navigator.clipboard.writeText(secret);
+			setCopyStatus("copied");
+			toast.success("已复制令牌");
+		} catch {
+			setCopyStatus("error");
+			toast.danger("复制失败，请手动复制");
+		}
+		copyTimer.current = setTimeout(() => {
+			setCopyStatus("idle");
+			copyTimer.current = null;
+		}, 2000);
+	}
+
+	useEffect(() => clearCopyTimer, [clearCopyTimer]);
+
 	useEffect(() => {
 		let cancelled = false;
 		const request = ++listRequest.current;
+		clearCopyFeedback();
 		setSecret("");
 		setError("");
 		setListError("");
@@ -53,7 +112,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [selected]);
+	}, [selected, clearCopyFeedback]);
 	async function perform(action: () => Promise<void>) {
 		setBusy(true);
 		setError("");
@@ -110,6 +169,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 								event.preventDefault();
 								void perform(async () => {
 									const value = await createToken(selected, label, scopes, Number(days));
+									clearCopyFeedback();
 									setSecret(value.token);
 								});
 							}}
@@ -140,14 +200,9 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 									/>
 									权限
 								</Checkbox.Legend>
-								<div className="grid gap-basalt-space-lg sm:grid-cols-2">
+								<div className="flex flex-col gap-basalt-field-gap">
 									{TOKEN_SCOPES.map((scope) => (
-										<Checkbox.Item
-											key={scope}
-											id={`new-token-${scope}`}
-											value={scope}
-											className="text-basalt-xs"
-										>
+										<Checkbox.Item key={scope} id={`new-token-${scope}`} value={scope}>
 											{tokenScopesLabel[scope]}
 										</Checkbox.Item>
 									))}
@@ -165,20 +220,57 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 						{secret ? (
 							<div className="mt-basalt-layout rounded-basalt-md bg-basalt-control p-basalt-space-lg">
 								<p className="text-basalt-sm font-medium">请立即复制保存，关闭后无法再次查看。</p>
-								<Input
-									className="mt-basalt-space-md font-mono text-basalt-xs"
-									aria-label="新 API 令牌（仅显示一次）"
-									readOnly
-									value={secret}
-								/>
-								<Button
-									className="mt-basalt-space-md"
-									size="sm"
-									variant="secondary"
-									onClick={() => setSecret("")}
-								>
-									已保存，隐藏令牌
-								</Button>
+								<InputGroup className="mt-basalt-space-md">
+									<InputGroup.Input
+										className="font-mono text-basalt-xs"
+										aria-label="新 API 令牌（仅显示一次）"
+										readOnly
+										value={secret}
+									/>
+									<InputGroup.Addon align="end">
+										<InputGroup.Button
+											type="button"
+											size="sm"
+											icon={
+												copyStatus === "copied" ? (
+													<Check className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+												) : copyStatus === "error" ? (
+													<CircleAlert className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+												) : (
+													<Copy className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+												)
+											}
+											onClick={() => void handleCopy()}
+										>
+											{copyStatus === "copied"
+												? "已复制"
+												: copyStatus === "error"
+													? "复制失败"
+													: "复制"}
+										</InputGroup.Button>
+									</InputGroup.Addon>
+								</InputGroup>
+								<div className="mt-basalt-space-md flex flex-wrap items-center gap-basalt-space-lg">
+									<Button
+										size="sm"
+										variant="secondary"
+										onClick={() => {
+											clearCopyFeedback();
+											setSecret("");
+										}}
+									>
+										已保存，隐藏令牌
+									</Button>
+									{copyStatus === "copied" ? (
+										<span role="status" className="text-basalt-xs text-basalt-success">
+											已复制到剪贴板
+										</span>
+									) : copyStatus === "error" ? (
+										<span role="status" className="text-basalt-xs text-basalt-danger">
+											复制失败，请手动复制
+										</span>
+									) : null}
+								</div>
 							</div>
 						) : null}
 						{error ? (
@@ -267,6 +359,13 @@ function TokenRow({
 	const [label, setLabel] = useState(row.label);
 	const [scopes, setScopes] = useState(row.scopes);
 	const revoked = !!row.revoked_at;
+	const expiry = formatExpiryCountdown(row.expires_at, Date.now());
+	const exactExpiry = formatPreciseDate(row.expires_at);
+	const expiryTone = expiry.expired
+		? "red"
+		: expiry.days !== null && expiry.days <= 3
+			? "amber"
+			: "green";
 	return (
 		<li className="flex flex-col gap-basalt-layout-sm py-basalt-layout-sm first:pt-0 last:pb-0">
 			<div className="flex flex-wrap items-center gap-basalt-space-lg">
@@ -282,9 +381,22 @@ function TokenRow({
 						已撤销
 					</CandyBadge>
 				) : (
-					<CandyBadge tone="green" icon={Clock3}>
-						到期 {formatPreciseDate(row.expires_at)}
-					</CandyBadge>
+					<Tooltip delayDuration={150}>
+						<TooltipTrigger asChild>
+							<CandyBadge
+								tone={expiryTone}
+								icon={Clock3}
+								tabIndex={0}
+								className="cursor-default"
+								aria-label={`${expiry.label}，具体日期 ${exactExpiry}`}
+							>
+								{expiry.label}
+							</CandyBadge>
+						</TooltipTrigger>
+						<TooltipContent>
+							到期时间：<time dateTime={row.expires_at}>{exactExpiry}</time>
+						</TooltipContent>
+					</Tooltip>
 				)}
 				<div className="ml-auto flex flex-wrap items-center gap-basalt-space-md">
 					<Button
