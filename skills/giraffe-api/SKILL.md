@@ -1,7 +1,7 @@
 ---
 
 name: giraffe-api
-description: use this when reading Giraffe's saved GitHub refresh results or publishing external analysis through its scoped machine API, including bot run status, token rotation, and explicitly authorized refresh management; not for live GitHub writes or model execution.
+description: "Read Giraffe saved GitHub observations, publish analysis reports, or manage authorized refreshes via /api/v1."
 ---
 
 # Giraffe API
