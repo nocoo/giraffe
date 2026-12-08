@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.29.5 - 2026-12-08
+
+### Changed
+
+- Improved the External Bot API Token UI in Settings: stacked scope checkboxes vertically to prevent
+  wrapping, added a one-click copy button with inline and toast feedback for newly created tokens,
+  and displayed relative remaining-days expiry badges with exact-date hover tooltips.
+- Deferred refresh warm cache and item diffing, dropped retired Phase-1 D1 tables, and migrated CI/CD
+  to the unified `pipeline.yml` workflow (`nocoo/base-ci` v2026.25).
+- Upgraded dependencies: `@nocoo/basalt` `3.6.3`, `wrangler` `4.171.1`, `@cloudflare/workers-types`
+  `5.20261207.1`, `oxc-parser` `0.162.0`, `@octokit/graphql-schema` `16.0.0`, `vite` `8.4.1`,
+  `vitest` `5.1.2`, `@playwright/test` `1.65.2`, `@biomejs/biome` `2.6.10`, `hono` `4.13.23`,
+  `recharts` `3.11.3`, `sharp` `0.35.6`, and `ws` `^8.23.0` override (#225, #236, #238, #239).
+
+### Fixed
+
+- Bound local Vite and Wrangler development servers explicitly to `127.0.0.1` so Caddy reverse
+  proxying works reliably when `localhost` resolves to `::1` on macOS.
+- Removed duplicate close button in `SidebarDrawer`.
+
 ## v0.29.4 - 2026-11-23
 
 ### Changed
