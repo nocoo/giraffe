@@ -11,6 +11,7 @@ export default defineConfig({
 		emptyOutDir: true,
 	},
 	server: {
+		host: "127.0.0.1",
 		port: 7045,
 		strictPort: true,
 		allowedHosts: ["giraffe.dev.hexly.ai"],

@@ -12,12 +12,15 @@ ensureDevVars(root);
 ensureLocalSchema();
 seedLocalDemoIfEmpty();
 
-const wrangler = Bun.spawn([wranglerBin, "dev", "--local", "--port", "37045"], {
-	cwd: root,
-	stdin: "inherit",
-	stdout: "inherit",
-	stderr: "inherit",
-});
+const wrangler = Bun.spawn(
+	[wranglerBin, "dev", "--local", "--ip", "127.0.0.1", "--port", "37045"],
+	{
+		cwd: root,
+		stdin: "inherit",
+		stdout: "inherit",
+		stderr: "inherit",
+	},
+);
 const vite = Bun.spawn([viteBin, "--port", "7045", "--strictPort"], {
 	cwd: root,
 	stdin: "inherit",

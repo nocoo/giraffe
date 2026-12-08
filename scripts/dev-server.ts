@@ -14,7 +14,7 @@ ensureDevVars(root);
 ensureLocalSchema();
 seedLocalDemoIfEmpty();
 
-const proc = Bun.spawn([wranglerBin, "dev", "--local", "--port", "7045"], {
+const proc = Bun.spawn([wranglerBin, "dev", "--local", "--ip", "127.0.0.1", "--port", "7045"], {
 	cwd: root,
 	stdin: "inherit",
 	stdout: "inherit",
