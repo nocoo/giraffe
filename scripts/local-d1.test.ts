@@ -1,7 +1,24 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
 import { ensureLocalSchema } from "./local-d1";
+
+const LEGACY_BASE = `
+CREATE TABLE accounts (id TEXT PRIMARY KEY, login TEXT NOT NULL, avatar_url TEXT NOT NULL DEFAULT '', token_ciphertext TEXT NOT NULL, token_last4 TEXT NOT NULL, key_version INTEGER NOT NULL DEFAULT 1, scopes TEXT NOT NULL DEFAULT '', capabilities TEXT NOT NULL DEFAULT '{}', is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_used_at TEXT);
+CREATE UNIQUE INDEX accounts_login ON accounts (login);
+CREATE UNIQUE INDEX accounts_one_active ON accounts (is_active) WHERE is_active = 1;
+CREATE TABLE snapshots (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, kind TEXT NOT NULL, payload TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (account_id, kind));
+CREATE TABLE snapshot_days (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, day TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (account_id, day));
+`;
+
+function applyMigrationsBefore(db: DatabaseSync, before: string) {
+	db.exec(LEGACY_BASE);
+	for (const file of readdirSync("migrations")
+		.filter((name) => name.endsWith(".sql") && name < before)
+		.sort()) {
+		db.exec(readFileSync(`migrations/${file}`, "utf8"));
+	}
+}
 
 const execute = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ execFileSync: execute }));
@@ -10,8 +27,7 @@ it.each([false, true])("prepares active schema on startup with existing data: %s
 	const db = new DatabaseSync(":memory:");
 	try {
 		if (existing) {
-			const schema = readFileSync("apps/web/src/server/lib/db/schema.sql", "utf8");
-			db.exec(schema.slice(0, schema.indexOf("CREATE TABLE IF NOT EXISTS repo_stars")));
+			applyMigrationsBefore(db, "0007_refresh_schedules.sql");
 			db.exec(`
 				INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at)
 				VALUES('fixture','fixture','noncredential','fake','2000','2000');
@@ -58,9 +74,7 @@ it.each([false, true])("prepares active schema on startup with existing data: %s
 it("rejects a partially applied star provenance migration", () => {
 	const db = new DatabaseSync(":memory:");
 	try {
-		const schema = readFileSync("apps/web/src/server/lib/db/schema.sql", "utf8");
-		const migration = readFileSync("migrations/0017_star_provenance.sql", "utf8");
-		db.exec(schema.slice(0, schema.indexOf(migration)));
+		applyMigrationsBefore(db, "0017_star_provenance.sql");
 		db.exec("ALTER TABLE repo_stars ADD COLUMN starred INTEGER NOT NULL DEFAULT 1");
 		execute.mockImplementation((_bin: string, args: string[]) => {
 			const file = args.find((arg) => arg.startsWith("--file="));

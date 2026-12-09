@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { APP_VERSION } from "../../lib/version";
 import type { Env } from "../env";
 import { createDb } from "../lib/db/d1";
-import { openSqliteD1 } from "../lib/db/sqlite-d1";
 import { liveResponse } from "./live";
 
 describe("liveResponse", () => {
 	it("checks D1 while keeping the test marker optional", async () => {
 		const env = {
-			DB: openSqliteD1(true),
+			DB: sqliteFixture(true),
 			ASSETS: { fetch: () => Promise.reject(new Error("no")) } as unknown as Fetcher,
 			TOKEN_ENCRYPTION_KEY_CURRENT: "1",
 			ENVIRONMENT: "development",
@@ -23,14 +23,14 @@ describe("liveResponse", () => {
 			database: { connected: true },
 		});
 		expect(res.headers.get("cache-control")).toBe("no-store");
-		const empty = await liveResponse(env, createDb(openSqliteD1(false)));
+		const empty = await liveResponse(env, createDb(sqliteFixture(false)));
 		expect(empty.status).toBe(200);
 		expect(await empty.json()).toMatchObject({
 			status: "ok",
 			database: { connected: true },
 			d1_marker: null,
 		});
-		const missingMarkerDb = createDb(openSqliteD1(false));
+		const missingMarkerDb = createDb(sqliteFixture(false));
 		const prepare = missingMarkerDb.prepare;
 		missingMarkerDb.prepare = (sql) => {
 			if (sql.includes("_test_marker")) throw new Error("no such table: _test_marker");
@@ -65,7 +65,7 @@ describe("liveResponse", () => {
 
 	it.each([null, { n: 0 }])("rejects an invalid D1 probe result: %s", async (row) => {
 		const env = {
-			DB: openSqliteD1(false),
+			DB: sqliteFixture(false),
 			ASSETS: { fetch: () => Promise.reject(new Error("no")) } as unknown as Fetcher,
 			TOKEN_ENCRYPTION_KEY_CURRENT: "1",
 			ENVIRONMENT: "development",

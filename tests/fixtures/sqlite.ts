@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 /** Real SQLite adapter for D1 transaction/concurrency unit tests. No remote resources. */
-export function sqliteFixture(): D1Database {
+export function sqliteFixture(marker = false): D1Database {
 	const db = new DatabaseSync(":memory:");
 	db.exec("PRAGMA foreign_keys=ON");
 	const runners = new WeakMap<D1PreparedStatement, () => D1Result>();
 	db.exec(readFileSync("apps/web/src/server/lib/db/schema.sql", "utf8"));
+	if (marker) {
+		db.exec(
+			"CREATE TABLE _test_marker (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO _test_marker (key, value) VALUES ('env', 'test');",
+		);
+	}
 	function statement(sql: string, values: SQLInputValue[] = []): D1PreparedStatement {
 		const run = () => db.prepare(sql);
 		const execute = () => {
@@ -18,7 +23,10 @@ export function sqliteFixture(): D1Database {
 		};
 		const prepared = {
 			bind: (...v: unknown[]) => statement(sql, v as SQLInputValue[]),
-			first: async () => run().get(...values) ?? null,
+			first: async (col?: string) => {
+				const row = run().get(...values) as Record<string, unknown> | undefined;
+				return !row ? null : col ? (row[col] ?? null) : row;
+			},
 			all: async () => ({ success: true, results: run().all(...values), meta: {} }),
 			run: async () => execute(),
 		} as unknown as D1PreparedStatement;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import {
 	activateStmt,
 	countAccounts,
@@ -13,7 +14,6 @@ import {
 	upsertAccountStmt,
 } from "./accounts";
 import { createDb } from "./d1";
-import { openSqliteD1 } from "./sqlite-d1";
 
 function row(id: string, login: string, active: number) {
 	return {
@@ -34,7 +34,7 @@ function row(id: string, login: string, active: number) {
 
 describe("accounts store", () => {
 	it("inserts, lists, activates in one batch, and deletes", async () => {
-		const db = createDb(openSqliteD1());
+		const db = createDb(sqliteFixture());
 		await db.batch([insertAccountStmt(db, row("1", "octo", 1))]);
 		expect(await countAccounts(db)).toBe(1);
 		expect((await getAccount(db, "1"))?.login).toBe("octo");

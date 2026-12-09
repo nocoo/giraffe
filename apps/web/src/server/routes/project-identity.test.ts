@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { Env } from "../env";
 import { createApp } from "../index";
-import { openSqliteD1 } from "../lib/db/sqlite-d1";
 import { projectApiBase } from "../lib/project-identity";
 
 const env: Env = {
-	DB: openSqliteD1(true),
+	DB: sqliteFixture(true),
 	ASSETS: { fetch: async () => new Response("asset") } as unknown as Fetcher,
 	TOKEN_ENCRYPTION_KEY_CURRENT: "1",
 	ENVIRONMENT: "development",

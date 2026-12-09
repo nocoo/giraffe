@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import type { Env } from "./env";
 import worker, { createApp } from "./index";
-import { openSqliteD1 } from "./lib/db/sqlite-d1";
 
 function env(): Env {
 	return {
-		DB: openSqliteD1(true),
+		DB: sqliteFixture(true),
 		ASSETS: {
 			fetch: async () => new Response("asset"),
 		} as unknown as Fetcher,

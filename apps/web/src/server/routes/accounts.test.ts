@@ -4,7 +4,6 @@ import type { Env } from "../env";
 import { createApp } from "../index";
 import { insertAccountStmt } from "../lib/db/accounts";
 import { createDb } from "../lib/db/d1";
-import { openSqliteD1 } from "../lib/db/sqlite-d1";
 
 const PAT = `ghp_${"A".repeat(36)}`;
 
@@ -188,7 +187,7 @@ describe("accounts routes", () => {
 				headers: { "X-OAuth-Scopes": "repo, read:org, read:user, notifications" },
 			});
 		});
-		const raw = openSqliteD1(true);
+		const raw = sqliteFixture(true);
 		let blows = 1;
 		const e = {
 			...env(),
@@ -214,7 +213,7 @@ describe("accounts routes", () => {
 				)
 			).status,
 		).toBe(201);
-		const empty = openSqliteD1(true);
+		const empty = sqliteFixture(true);
 		const e2 = {
 			...env(),
 			DB: {
@@ -245,7 +244,7 @@ describe("accounts routes", () => {
 				headers: { "X-OAuth-Scopes": "repo, read:org, read:user, notifications" },
 			});
 		});
-		const raw = openSqliteD1(true);
+		const raw = sqliteFixture(true);
 		const seed = createDb(raw);
 		await seed.batch([
 			insertAccountStmt(seed, {
