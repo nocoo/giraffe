@@ -78,6 +78,9 @@ describe("canonical schema.sql", () => {
 			expect(tables).not.toContain("factory_runs");
 			expect(tables).not.toContain("ai_reviews");
 			expect(tables).not.toContain("catalog_repositories");
+			expect(tables).not.toContain("api_authorization_codes");
+			expect(tables).not.toContain("dashboard_warm_responses");
+			expect(tables).not.toContain("refresh_publications");
 		} finally {
 			canonical.close();
 			replayed.close();

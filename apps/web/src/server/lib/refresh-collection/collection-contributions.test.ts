@@ -377,14 +377,21 @@ describe("unified refresh collection - contributions and publication", () => {
 			code: "db_error",
 		});
 	});
-	it("keeps canonical schema and repeatable migration identical", () => {
+	it("keeps refresh observation migrations repeatable across drop migration", () => {
 		const db = new DatabaseSync(":memory:");
 		const schema = readFileSync("apps/web/src/server/lib/db/schema.sql", "utf8");
 		const migration = readFileSync("migrations/0028_refresh_observations.sql", "utf8");
+		const dropUnused = readFileSync("migrations/0033_drop_unused_tables.sql", "utf8");
 		db.exec(schema);
 		db.exec(migration);
 		db.exec(migration);
-		expect(schema).toContain(migration.trim());
+		db.exec(dropUnused);
+		db.exec(dropUnused);
+		const tables = (
+			db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+		).map((row) => row.name);
+		expect(tables).toContain("refresh_snapshots");
+		expect(tables).not.toContain("refresh_publications");
 		db.close();
 	});
 	it("publishes account inboxes as well as repository sources for browser and machine readers", async () => {

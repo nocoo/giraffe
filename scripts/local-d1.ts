@@ -39,14 +39,14 @@ function ensureBaseSchema(): boolean {
 function retiredTablesDropped(): boolean {
 	const stdout = d1([
 		"--command",
-		"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('snapshots','dashboard_warm_responses')",
+		"SELECT name FROM sqlite_master WHERE type='table' AND name IN ('snapshots','refresh_snapshots')",
 		"--json",
 	]);
 	const parsed = JSON.parse(stdout.slice(stdout.indexOf("["))) as Array<{
 		results?: Array<{ name?: string }>;
 	}>;
 	const names = new Set((parsed[0]?.results ?? []).map((row) => row.name));
-	return names.has("dashboard_warm_responses") && !names.has("snapshots");
+	return names.has("refresh_snapshots") && !names.has("snapshots");
 }
 
 export function ensureLocalSchema(): void {

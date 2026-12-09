@@ -49,9 +49,7 @@ try {
 	}
 	const retiredTablesDropped = () =>
 		Boolean(
-			db
-				.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dashboard_warm_responses'")
-				.get(),
+			db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='refresh_snapshots'").get(),
 		) && !db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='snapshots'").get();
 	for (let pass = 0; pass < 2; pass++) {
 		const skipLegacy = retiredTablesDropped();
@@ -93,14 +91,11 @@ try {
 	const required = [
 		"accounts",
 		"agent_resources",
-		"api_authorization_codes",
 		"api_tokens",
-		"dashboard_warm_responses",
 		"refresh_accounts",
 		"refresh_catalog",
 		"refresh_day_observations",
 		"refresh_items",
-		"refresh_publications",
 		"refresh_repository_publications",
 		"refresh_resources",
 		"refresh_runs",
@@ -112,7 +107,15 @@ try {
 	for (const table of required)
 		if (!db.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table))
 			throw new Error(`Missing active table: ${table}`);
-	for (const retired of ["snapshots", "factory_resources", "factory_runs", "activity_publications"])
+	for (const retired of [
+		"snapshots",
+		"factory_resources",
+		"factory_runs",
+		"activity_publications",
+		"api_authorization_codes",
+		"dashboard_warm_responses",
+		"refresh_publications",
+	])
 		if (db.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(retired))
 			throw new Error(`Retired table still present: ${retired}`);
 	if (db.query("PRAGMA foreign_key_check").all().length) throw new Error("Foreign-key violations");

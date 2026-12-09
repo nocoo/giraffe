@@ -25,21 +25,9 @@ async function setup() {
 	const challenge = createHash("sha256").update(verifier).digest("base64url");
 	const code = `giraffe_code_${"h".repeat(43)}`;
 	const redirectUri = "http://localhost:23456/callback";
-	for (const [hash, expiresAt] of [
-		[createHash("sha256").update(code).digest("hex"), "2050-01-01T00:00:00Z"],
-		["e".repeat(64), "2020-01-02T00:00:00Z"],
-	])
-		await raw
-			.prepare(
-				"INSERT INTO api_authorization_codes(code_hash,account_id,label,scopes,creator,expires_in_days,redirect_uri,code_challenge,created_at,expires_at) VALUES(?,?,?,'[\"agent:read\"]','fixture@local',30,?,?,'2020-01-01T00:00:00Z',?)",
-			)
-			.bind(hash, accountId, "Historical consent", redirectUri, challenge, expiresAt)
-			.run();
 	const app = createApp();
 	const env = { DB: raw, ENVIRONMENT: "development", GITHUB_API_BASE: "http://fixture" } as Env;
 	const snapshot = async () => ({
-		codes: (await raw.prepare("SELECT * FROM api_authorization_codes ORDER BY code_hash").all())
-			.results,
 		tokens: (await raw.prepare("SELECT * FROM api_tokens ORDER BY id").all()).results,
 		changes: await raw.prepare("SELECT total_changes() AS count").first(),
 	});
