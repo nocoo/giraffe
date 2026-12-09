@@ -4,7 +4,6 @@ import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { factoryGraphqlStub, factoryRepoStub, factoryRestStub } from "./factory-stub";
 import { refreshGraphqlStub } from "./refresh-stub";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -219,11 +218,6 @@ const github = await listen(githubPort, (req, res) => {
 				sendJson(res, 200, refresh);
 				return;
 			}
-			const factoryResponse = factoryGraphqlStub(query, request.variables ?? {});
-			if (factoryResponse) {
-				sendJson(res, 200, factoryResponse);
-				return;
-			}
 			if (query.includes("viewer")) {
 				sendJson(res, 200, {
 					data: {
@@ -231,7 +225,7 @@ const github = await listen(githubPort, (req, res) => {
 							repositories: {
 								nodes: [
 									{
-										id: factoryRepoStub.id,
+										id: "R_factory_fixture",
 										nameWithOwner: "octocat/hello-world",
 										name: "hello-world",
 										owner: { login: "octocat" },
@@ -276,11 +270,6 @@ const github = await listen(githubPort, (req, res) => {
 			return;
 		}
 		if (url.pathname.startsWith("/repos/octocat/hello-world/")) {
-			const history = factoryRestStub(url);
-			if (history !== null) {
-				sendJson(res, 200, history);
-				return;
-			}
 			if (url.pathname.includes("/traffic/")) {
 				sendJson(res, 200, { count: 0, uniques: 0, views: [], clones: [] });
 				return;

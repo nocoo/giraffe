@@ -5,10 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hexlyProjectFixture } from "../tests/fixtures/project-identity";
-import { factoryGraphqlStub, factoryRepoStub, factoryRestStub } from "./factory-stub";
-import { hasApiRoutes } from "./has-api-routes";
 import { refreshGraphqlStub, refreshRestStub } from "./refresh-stub";
-import { securityFixture } from "./security-stub";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const persist = join(root, ".wrangler/e2e");
@@ -16,11 +13,6 @@ const schema = join(root, "apps/web/src/server/lib/db/schema.sql");
 const wranglerBin = join(root, "node_modules/.bin/wrangler");
 const ZERO_KEY = "0".repeat(64);
 const tokens = { jwt: "", jwtBadAud: "", jwtBadSig: "" };
-
-if (!(await hasApiRoutes())) {
-	console.log("L2 N/A: no /api routes yet");
-	process.exit(0);
-}
 
 function listen(
 	port: number,
@@ -329,17 +321,7 @@ const github = await listen(17046, (req, res) => {
 			else sendJson(res, 200, refreshRest);
 			return;
 		}
-		const security = securityFixture(auth);
 		if (url.pathname === "/user") {
-			if (security) {
-				sendJson(
-					res,
-					200,
-					{ login: security.owner, avatar_url: "" },
-					{ "X-OAuth-Scopes": "repo, read:org, read:user, notifications" },
-				);
-				return;
-			}
 			if (auth.includes("B".repeat(8))) {
 				sendJson(res, 401, {});
 				return;
@@ -372,15 +354,6 @@ const github = await listen(17046, (req, res) => {
 				sendJson(res, 200, refresh);
 				return;
 			}
-			if (security) {
-				sendJson(res, 200, security.graphql(query, variables));
-				return;
-			}
-			const factoryResponse = factoryGraphqlStub(query, variables);
-			if (factoryResponse) {
-				sendJson(res, 200, factoryResponse);
-				return;
-			}
 			if (query.includes("viewer")) {
 				sendJson(res, 200, {
 					data: {
@@ -388,7 +361,7 @@ const github = await listen(17046, (req, res) => {
 							repositories: {
 								nodes: [
 									{
-										id: factoryRepoStub.id,
+										id: "R_factory_fixture",
 										nameWithOwner: "octocat/hello-world",
 										name: "hello-world",
 										owner: { login: "octocat" },
@@ -484,11 +457,6 @@ const github = await listen(17046, (req, res) => {
 			});
 			return;
 		}
-		if (security) {
-			const response = security.rest(url.pathname, url.search);
-			sendJson(res, response.status, response.body, response.headers);
-			return;
-		}
 		if (req.method === "PATCH" && url.pathname.startsWith("/notifications/threads/")) {
 			res.statusCode = 205;
 			res.end();
@@ -551,11 +519,6 @@ const github = await listen(17046, (req, res) => {
 					},
 				],
 			});
-			return;
-		}
-		const history = factoryRestStub(url);
-		if (history !== null) {
-			sendJson(res, 200, history);
 			return;
 		}
 		if (url.pathname.includes("/traffic/")) {
