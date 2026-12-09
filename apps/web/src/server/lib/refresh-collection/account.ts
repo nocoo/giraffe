@@ -1,6 +1,5 @@
 import type { FactorySnapshot } from "../../../lib/factory-types";
 import type { RefreshFailureDetail } from "../../../lib/refresh-types";
-import { publishedFactory } from "../db/factory-runs";
 import { ApiError } from "../errors";
 import { MAX_FETCHES, TruncatedError } from "../github-client";
 import { mapRepos } from "../github-map";
@@ -13,6 +12,7 @@ import {
 } from "../refresh-calendar";
 import type { AccountCollectionResult, CollectionContext } from "../refresh-collection-contract";
 import { collectContributionCalendar } from "../refresh-contribution-calendar";
+import { publishedFactory } from "../saved-read";
 import {
 	catalogPayload,
 	count,
@@ -100,20 +100,16 @@ export async function collectAccount(context: CollectionContext): Promise<Accoun
 		day: "2-digit",
 	}).format(new Date(context.now));
 	const priorAccount = await savedAccountPublication(db, context.account.id);
-	const priorFactoryRow = await db
-		.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
-		.bind(context.account.id)
-		.first<{ payload: string }>();
-	const priorFactoryFromRow = priorFactoryRow
-		? (JSON.parse(priorFactoryRow.payload) as FactorySnapshot)
-		: null;
-	const priorFactoryPublished = await publishedFactory(db, context.account.id).catch(() => null);
-	const priorFactory = priorFactoryPublished ?? priorFactoryFromRow;
+	const priorFactory = await publishedFactory(db, context.account.id).catch(async () => {
+		const row = await db
+			.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
+			.bind(context.account.id)
+			.first<{ payload: string }>();
+		return row ? (JSON.parse(row.payload) as FactorySnapshot) : null;
+	});
 	const retainedContribution = priorAccount?.contribution?.days?.length
 		? priorAccount.contribution
-		: priorFactoryFromRow?.contribution?.days?.length
-			? priorFactoryFromRow.contribution
-			: priorFactory?.contribution;
+		: priorFactory?.contribution;
 	const priorCalendarDays = retainedContribution?.days?.map((day) => ({
 		date: day.date,
 		count: day.count,

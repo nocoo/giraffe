@@ -199,9 +199,9 @@ describe("unified refresh collection - contributions and publication", () => {
 		);
 	});
 	it("falls back to the factory snapshot row when paginated factory load fails", async () => {
-		const factoryRuns = await import("../db/factory-runs");
+		const savedRead = await import("../saved-read");
 		const publishedFactory = vi
-			.spyOn(factoryRuns, "publishedFactory")
+			.spyOn(savedRead, "publishedFactory")
 			.mockRejectedValueOnce(new Error("missing factory pages"));
 		const context = await fixture();
 		const calendar = {

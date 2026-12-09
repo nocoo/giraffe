@@ -24,7 +24,7 @@ import {
 } from "../lib/machine-observations";
 import { readSources } from "../lib/machine-sources";
 import { assertMachineQuery, readJson } from "../lib/read-body";
-import type { AccountObservationResource } from "../lib/saved-observation-statements";
+import type { AccountObservationResource } from "../lib/saved-read";
 import { snapshotScope } from "../lib/snapshot-scope";
 import { SourceTiming } from "../lib/source-timing";
 import { activityHeaders, getActivity } from "./activity";

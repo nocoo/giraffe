@@ -9,8 +9,7 @@ import type {
 import { FACTORY_STREAMS } from "../../lib/factory-types";
 import { prLifecycleState, prSnapshot, prState } from "../../lib/pull-request";
 import { factoryStreamFreshness, snapshotFreshness } from "../../lib/snapshot-freshness";
-import { catalogRowIdentity, identifyCatalogRow } from "./catalog-identity";
-import { catalogFactoryRepo } from "./catalog-read";
+import { catalogFactoryRepo, catalogRowIdentity, identifyCatalogRow } from "./catalog-read";
 import {
 	composeContent,
 	factoryStreamContent,
@@ -19,26 +18,22 @@ import {
 	storedContent,
 } from "./content-version";
 import type { Db } from "./db/d1";
-import { publishedFactory } from "./db/factory-runs";
 import { readRepositorySnapshot, readSnapshot, snapshotFromRows } from "./db/snapshots";
 import { ApiError } from "./errors";
 import {
-	accountReadPlan,
-	decodePublication,
-	type PublicationPage,
-	type SavedAccountRead,
-	savedAccountPolicy,
-} from "./saved-observation-read";
-import {
 	type AccountObservationResource,
-	publicationRetentionStatement,
-} from "./saved-observation-statements";
-import {
+	accountReadPlan,
 	decodeFactoryResource,
+	decodePublication,
 	factoryStreamReadPlan,
+	type PublicationPage,
+	publicationRetentionStatement,
+	publishedFactory,
 	repositoryReadPlan,
+	type SavedAccountRead,
 	type SavedFactoryStream,
-} from "./saved-repository-read";
+	savedAccountPolicy,
+} from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshotGroups, type SnapshotPage } from "./snapshot-pages";
 import {
 	factoryFreshness,
@@ -309,12 +304,7 @@ export async function readMachineAccountObservation(
 		const published = new Map<string, RetentionRepo>();
 		if (names.size) {
 			const identities = saved.catalogHistory.flatMap((row) =>
-				row.github_id &&
-				!row.removed_at &&
-				row.name_current !== 0 &&
-				names.has(row.repo.toLowerCase())
-					? [row.github_id]
-					: [],
+				row.repo_id && names.has(row.repo.toLowerCase()) ? [row.repo_id] : [],
 			);
 			const rows = await publicationRetentionStatement(db, account, [...names], identities).all<{
 				payload: string;

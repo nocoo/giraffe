@@ -3,13 +3,19 @@ import { factoryEvidenceFreshness } from "../../lib/factory-freshness";
 import type { FactorySnapshot, FactoryViewSnapshot } from "../../lib/factory-types";
 import { type SecurityFeatures, securityCount, securityIncomplete } from "../../lib/security";
 import { snapshotFreshness } from "../../lib/snapshot-freshness";
-import { catalogRowIdentity, identifyCatalogRow } from "./catalog-identity";
-import { type CatalogRow, catalogFactoryRepo, catalogView } from "./catalog-read";
+import {
+	type CatalogRow,
+	catalogFactoryRepo,
+	catalogRowIdentity,
+	catalogView,
+	identifyCatalogRow,
+} from "./catalog-read";
 import { composeContent, snapshotContentInput, withContent } from "./content-version";
 import { getAccount } from "./db/accounts";
 import type { Db } from "./db/d1";
 import { readSnapshot } from "./db/snapshots";
 import { buildInsights, type InsightAlert } from "./insights";
+import { activeCatalogStatement } from "./saved-read";
 import {
 	assemblePages,
 	assembleSnapshotGroups,
@@ -29,12 +35,7 @@ export async function repoPolicy(
 	const snapshot = source === undefined ? await readSnapshot(db, account, "repos") : source;
 	const selection = await snapshotSelection(db, account, scope);
 	const owner = await getAccount(db, account);
-	const history = await db
-		.prepare(
-			"SELECT repo_id AS github_id,repo_id AS identity_key,repo,payload AS row_payload,fetched_at AS last_seen_at,NULL AS first_seen_at,NULL AS removed_at,NULL AS archived_changed_at,1 AS name_current FROM refresh_catalog WHERE account_id=? AND active=1 ORDER BY repo,repo_id",
-		)
-		.bind(account)
-		.all<CatalogRow>();
+	const history = await activeCatalogStatement(db, account).all<CatalogRow>();
 	return policyFromSaved(
 		catalogView(snapshot, history.results),
 		selection,

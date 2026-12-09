@@ -7,7 +7,7 @@ import { respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getActiveAccount } from "../lib/db/accounts";
 import { readRepositorySnapshot, readSnapshot } from "../lib/db/snapshots";
 import { ApiError, jsonOk } from "../lib/errors";
-import type { AccountObservationResource } from "../lib/saved-observation-statements";
+import type { AccountObservationResource } from "../lib/saved-read";
 import { repoPolicy, scopedSnapshot } from "../lib/snapshot-projection";
 import { snapshotScope } from "../lib/snapshot-scope";
 

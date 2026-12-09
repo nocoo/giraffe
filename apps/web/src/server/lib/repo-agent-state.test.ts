@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 
-import { identifyCatalogRow } from "./catalog-identity";
+import { identifyCatalogRow } from "./catalog-read";
 import { createDb } from "./db/d1";
 import { enrichRepoAgentStates, readRepoAgentState, writeRepoAgentState } from "./repo-agent-state";
 

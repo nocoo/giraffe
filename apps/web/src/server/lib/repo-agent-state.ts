@@ -6,7 +6,7 @@ import {
 	type RepoAgentStateWrite,
 	repoAgentStateWriteSchema,
 } from "../../lib/repo-agent-state";
-import { catalogRowIdentityFromRecord, identifyCatalogRow } from "./catalog-identity";
+import { catalogRowIdentityFromRecord, identifyCatalogRow } from "./catalog-read";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
 

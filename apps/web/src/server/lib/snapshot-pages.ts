@@ -143,12 +143,7 @@ export function splitPages(
 	const pages: SnapshotPage[] = [];
 	for (let i = 0; i < pageItems.length; i += 1) {
 		const slot = pageItems[i];
-		if (!slot || (slot.length === 0 && i > 0)) {
-			continue;
-		}
-		if (i === 0 && slot.length === 0) {
-			continue;
-		}
+		if (!slot?.length) continue;
 		const kind = i === 0 ? logical : `${logical}#${i + 1}`;
 		pages.push({ kind, payload: pageJson(payload, key, slot, truncated) });
 	}
@@ -186,56 +181,28 @@ export function physicalKinds(logical: string): [string, string] {
 	return [logical, `${logical}#2`];
 }
 
+const EMPTY_BY_KIND: Record<string, () => Record<string, unknown>> = {
+	repos: () => ({ repos: [] }),
+	issues: () => ({ issues: [] }),
+	prs: () => ({ pull_requests: [] }),
+	alerts: () => ({ unavailable: true, items: [], dependabot_open: null, code_scanning_open: null }),
+	notifications: () => ({ notifications: [] }),
+	details: () => mapRepoDetails({}),
+	actions: () => ({ runs: [] }),
+	traffic: () => ({
+		forbidden: false,
+		views: { count: 0, uniques: 0, points: [] },
+		clones: { count: 0, uniques: 0, points: [] },
+	}),
+	security: () => ({ unavailable: true, dependabot_open: null, code_scanning_open: null }),
+	releases: () => ({ releases: [] }),
+	languages: () => ({ languages: {} }),
+	contributors: () => ({ contributors: [] }),
+};
+
 function emptySnapshot(kind: string, fetchedAt: string): Record<string, unknown> {
 	const base = { fetched_at: fetchedAt, truncated: true };
-	if (kind === "repos") {
-		return { ...base, repos: [] };
-	}
-	if (kind === "issues") {
-		return { ...base, issues: [] };
-	}
-	if (kind === "prs") {
-		return { ...base, pull_requests: [] };
-	}
-	if (kind === "alerts") {
-		return {
-			...base,
-			unavailable: true,
-			items: [],
-			dependabot_open: null,
-			code_scanning_open: null,
-		};
-	}
-	if (kind === "notifications") {
-		return { ...base, notifications: [] };
-	}
-	if (kind.endsWith(":details")) {
-		return { ...base, ...mapRepoDetails({}) };
-	}
-	if (kind.endsWith(":actions")) {
-		return { ...base, runs: [] };
-	}
-	if (kind.endsWith(":traffic")) {
-		const empty = { count: 0, uniques: 0, points: [] };
-		return { ...base, forbidden: false, views: empty, clones: { ...empty } };
-	}
-	if (kind.endsWith(":security")) {
-		return { ...base, unavailable: true, dependabot_open: null, code_scanning_open: null };
-	}
-	if (kind.endsWith(":issues")) {
-		return { ...base, issues: [] };
-	}
-	if (kind.endsWith(":prs")) {
-		return { ...base, pull_requests: [] };
-	}
-	if (kind.endsWith(":releases")) {
-		return { ...base, releases: [] };
-	}
-	if (kind.endsWith(":languages")) {
-		return { ...base, languages: {} };
-	}
-	if (kind.endsWith(":contributors")) {
-		return { ...base, contributors: [] };
-	}
-	return base;
+	const suffix = kind.includes(":") ? kind.slice(kind.lastIndexOf(":") + 1) : kind;
+	const extra = EMPTY_BY_KIND[suffix];
+	return extra ? { ...base, ...extra() } : base;
 }

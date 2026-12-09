@@ -8,8 +8,8 @@ import {
 import { type ActivityInputs, projectActivityRepo } from "./activity-projection";
 import { readActivityTotals } from "./activity-totals";
 import type { Db } from "./db/d1";
-import { normalizePublication, resolveFactoryRunReference } from "./db/factory-runs";
 import { ApiError } from "./errors";
+import { normalizePublication } from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshotGroups, type SnapshotPage } from "./snapshot-pages";
 
 const querySchema = z
@@ -48,6 +48,22 @@ export function activityCoverageSummary(publication: FactorySnapshot, truncated:
 		},
 		contributions: activityContributionsCoverage(publication),
 	};
+}
+
+export async function resolveFactoryRunReference(db: Db, account: string, reference: string) {
+	if (reference === "latest") return reference;
+	const rows = await db
+		.prepare(
+			"SELECT id FROM refresh_runs WHERE account_id=? AND (id=? OR (length(?)<36 AND substr(id,1,length(?))=?)) ORDER BY created_at DESC,id DESC",
+		)
+		.bind(account, reference, reference, reference, reference)
+		.all<{ id: string }>();
+	if (!rows.results.length) throw new ApiError(404, "not_found", "Unknown activity run");
+	if (rows.results.length > 1)
+		throw new ApiError(400, "validation_failed", "Ambiguous run reference");
+	const match = rows.results[0];
+	if (!match) throw new ApiError(404, "not_found", "Unknown activity run");
+	return match.id;
 }
 
 export async function readActivity(

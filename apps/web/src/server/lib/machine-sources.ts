@@ -28,6 +28,7 @@ import {
 	projectFactoryObservation,
 } from "./machine-observations";
 import type { StarRow } from "./repo-stars";
+import { activeCatalogStatement } from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshots, type SnapshotPage } from "./snapshot-pages";
 import { factoryObserved, policyFromSaved, projectSnapshot } from "./snapshot-projection";
 import { selectionFromStars } from "./snapshot-scope";
@@ -117,11 +118,7 @@ export async function readSources(
 					"SELECT 'stream:' || c.repo || ':' || r.stream AS kind,r.content_meta,c.repo_id AS repo_id,r.stream AS stream,CASE WHEN json_valid(r.payload) THEN json_extract(r.payload,'$.runId') END AS run_id,CASE WHEN json_valid(r.payload) THEN json_extract(r.payload,'$.coverage') END AS coverage,CASE WHEN json_valid(r.payload) THEN json_extract(r.payload,'$.ranges') END AS ranges,CASE WHEN json_valid(r.payload) THEN json_extract(r.payload,'$.next') END AS next,CASE WHEN json_valid(r.payload) THEN json_type(r.payload,'$.next') IS NOT NULL END AS has_next FROM refresh_resources r JOIN refresh_catalog c ON c.account_id=r.account_id AND c.repo_id=r.repo_id WHERE r.account_id=? AND c.active=1",
 				)
 				.bind(account),
-			db
-				.prepare(
-					"SELECT repo_id AS github_id,repo_id AS identity_key,repo,payload AS row_payload,fetched_at AS last_seen_at,NULL AS first_seen_at,NULL AS removed_at,NULL AS archived_changed_at,1 AS name_current FROM refresh_catalog WHERE account_id=? AND active=1 ORDER BY repo,repo_id",
-				)
-				.bind(account),
+			activeCatalogStatement(db, account),
 		]);
 	if (
 		!catalogRows ||
@@ -245,7 +242,7 @@ export async function readSources(
 				const slash = row.repo.indexOf("/");
 				return slash > 0 && row.repo.slice(0, slash).toLowerCase() === login.toLowerCase();
 			})
-			.map((row) => ({ id: row.github_id, name: row.repo }))
+			.map((row) => ({ id: row.repo_id, name: row.repo }))
 			.sort((left, right) => {
 				const leftName = left.name.toLowerCase();
 				const rightName = right.name.toLowerCase();

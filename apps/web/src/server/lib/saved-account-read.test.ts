@@ -6,7 +6,6 @@ import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { Env } from "../env";
 import { createApp } from "../index";
 import { createDb } from "./db/d1";
-import { publishedFactory } from "./db/factory-runs";
 import { readSnapshot } from "./db/snapshots";
 import {
 	readCiObservation,
@@ -19,9 +18,10 @@ import {
 	accountReadPlan,
 	decodePublication,
 	type PublicationPage,
+	publicationSnapshotStatement,
+	publishedFactory,
 	savedAccountPolicy,
-} from "./saved-observation-read";
-import { publicationSnapshotStatement } from "./saved-observation-statements";
+} from "./saved-read";
 import {
 	factoryFreshness,
 	projectFactory,

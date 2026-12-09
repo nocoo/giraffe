@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 
-import { catalogRowIdentity, identifyCatalogRow } from "./catalog-identity";
+import { catalogRowIdentity, identifyCatalogRow } from "./catalog-read";
 
 import { createDb } from "./db/d1";
 import { enrichRepoAgentStates, writeRepoAgentState } from "./repo-agent-state";

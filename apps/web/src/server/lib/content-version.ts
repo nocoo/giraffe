@@ -27,10 +27,7 @@ export async function savedContentMeta(
 	data: Record<string, unknown>,
 	window?: FactoryWindow,
 ) {
-	const kind =
-		resource.startsWith("factory:v:") || resource.startsWith("factory:catalog:")
-			? "factory"
-			: resource;
+	const kind = resource.startsWith("factory:v:") ? "factory" : resource;
 	const normalized = prSnapshot(data);
 	return JSON.stringify({
 		hash: await contentVersion(kind, window ? { ...normalized, ranges: [window] } : normalized),
@@ -68,18 +65,23 @@ function omit(value: unknown, keys: string[]): Record<string, unknown> {
 	);
 }
 
+const OBSERVATION_OMIT = ["version", "refreshedAt", "publishedAt", "metadataAt", "source", "repo"];
+const FACTORY_OMIT = [
+	"runId",
+	"revision",
+	"leaseUntil",
+	"startedAt",
+	"requests",
+	"rate",
+	"rateLimits",
+	"cursor",
+	"publication",
+	"next",
+];
+
 function coverage(value: unknown) {
 	const data = omit(value, ["fetchedAt", "sourceFetchedAt", "pages", "strategy", "source"]);
-	if (data.observation)
-		data.observation = omit(data.observation, [
-			"version",
-			"refreshedAt",
-			"publishedAt",
-			"metadataAt",
-			"source",
-			"repo",
-			"head",
-		]);
+	if (data.observation) data.observation = omit(data.observation, [...OBSERVATION_OMIT, "head"]);
 	return data;
 }
 
@@ -101,42 +103,14 @@ export function contentData(resource: string, value: Record<string, unknown>) {
 	if (data.freshness && typeof data.freshness === "object")
 		data.freshness = omit(data.freshness, ["oldestAt", "latestAt"]);
 	if (resource === "factory" || resource.startsWith("factory:")) {
-		for (const key of [
-			"runId",
-			"revision",
-			"leaseUntil",
-			"startedAt",
-			"requests",
-			"rate",
-			"rateLimits",
-			"cursor",
-			"publication",
-			"next",
-		])
-			delete data[key];
+		for (const key of FACTORY_OMIT) delete data[key];
 		if (data.coverage) data.coverage = coverage(data.coverage);
-		if (data.observation)
-			data.observation = omit(data.observation, [
-				"version",
-				"refreshedAt",
-				"publishedAt",
-				"metadataAt",
-				"source",
-				"repo",
-			]);
+		if (data.observation) data.observation = omit(data.observation, OBSERVATION_OMIT);
 		if (data.inventory) data.inventory = omit(data.inventory, ["pages", "after"]);
 		if (Array.isArray(data.repos))
 			data.repos = data.repos.map((value) => {
 				const repo = omit(value, ["metadataAt"]);
-				if (repo.observation)
-					repo.observation = omit(repo.observation, [
-						"version",
-						"refreshedAt",
-						"publishedAt",
-						"metadataAt",
-						"source",
-						"repo",
-					]);
+				if (repo.observation) repo.observation = omit(repo.observation, OBSERVATION_OMIT);
 				repo.coverage = Object.fromEntries(
 					Object.entries(repo.coverage as Record<string, unknown>).map(([stream, value]) => [
 						stream,

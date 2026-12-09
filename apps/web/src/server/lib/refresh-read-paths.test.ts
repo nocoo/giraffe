@@ -7,18 +7,18 @@ import {
 } from "../../../../../tests/fixtures/refresh-upstream";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { Env } from "../env";
-import { readActivity } from "./activity-store";
+import { readActivity, resolveFactoryRunReference } from "./activity-store";
 import { readCatalogChanges } from "./catalog-read";
 import { storedContent } from "./content-version";
 import { getAccount } from "./db/accounts";
 import { createDb } from "./db/d1";
-import { publishedFactory, resolveFactoryRunReference } from "./db/factory-runs";
 import { readRepositorySnapshot, readSnapshot } from "./db/snapshots";
 import { readObservation } from "./machine-observations";
 import { readSources } from "./machine-sources";
 import { collectAccount } from "./refresh-collection";
 import { readRepoAgentState, writeRepoAgentState } from "./repo-agent-state";
 import { readRepoMeta, writeRepoMeta } from "./repo-meta";
+import { publishedFactory } from "./saved-read";
 import { repoPolicy } from "./snapshot-projection";
 
 async function fixture() {

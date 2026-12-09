@@ -5,12 +5,12 @@ import { projectCiObservation, readMachineAccountObservation } from "./machine-o
 import { enrichRepoAgentStates } from "./repo-agent-state";
 import { enrichRepoMeta } from "./repo-meta";
 import {
+	type AccountObservationResource,
 	accountReadPlan,
 	decodePublication,
 	type PublicationPage,
 	savedAccountPolicy,
-} from "./saved-observation-read";
-import type { AccountObservationResource } from "./saved-observation-statements";
+} from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshotGroups } from "./snapshot-pages";
 import {
 	factoryFreshness,

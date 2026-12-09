@@ -14,7 +14,7 @@ import {
 	readMachineRepositoryObservation,
 	readObservation,
 } from "./machine-observations";
-import { factoryStreamReadPlan, repositoryReadPlan } from "./saved-repository-read";
+import { factoryStreamReadPlan, repositoryReadPlan } from "./saved-read";
 
 const account = "a".repeat(21);
 const at = "2026-10-20T12:00:00.000Z";

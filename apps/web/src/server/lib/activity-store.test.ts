@@ -2,9 +2,8 @@ import { expect, it, vi } from "vitest";
 import { refreshActivityFixture } from "../../../../../tests/fixtures/refresh-activity";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { FactorySnapshot, FactoryStreamData } from "../../lib/factory-types";
-import { readActivity } from "./activity-store";
+import { readActivity, resolveFactoryRunReference } from "./activity-store";
 import { createDb } from "./db/d1";
-import { resolveFactoryRunReference } from "./db/factory-runs";
 import { replaceSnapshotStmts } from "./db/snapshots";
 
 it("projects newly refreshed repository lifecycle events without pretending daily commit totals are owner commits", async () => {

@@ -13,12 +13,12 @@ import { accountObservationDataVersion } from "../lib/dashboard-data-version";
 import { respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getActiveAccount } from "../lib/db/accounts";
 import { ApiError, jsonOk } from "../lib/errors";
-import { decodePublication } from "../lib/saved-observation-read";
 import {
 	decodeFactoryResource,
+	decodePublication,
 	factoryStreamPolicy,
 	factoryStreamReadPlan,
-} from "../lib/saved-repository-read";
+} from "../lib/saved-read";
 import { snapshotScope } from "../lib/snapshot-scope";
 import { repoParts } from "./snapshots";
 

@@ -1,37 +1,41 @@
 import { z } from "zod";
 import type { FactoryRepo } from "../../lib/factory-types";
-import { identifyCatalogRow } from "./catalog-identity";
 import { storedContent, withContent } from "./content-version";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
 
+const identities = new WeakMap<object, string>();
+
+export function identifyCatalogRow<Row extends object>(
+	row: Row,
+	identity: string | undefined,
+): Row {
+	if (identity !== undefined) identities.set(row, identity);
+	return row;
+}
+
+export function catalogRowIdentity(row: object): string | undefined {
+	return identities.get(row);
+}
+
+export function catalogRowIdentityFromRecord(repo: Record<string, unknown>): string | undefined {
+	return identities.get(repo) ?? (typeof repo.id === "string" ? repo.id : undefined);
+}
+
 export type CatalogRow = {
-	identity_key: string;
-	github_id: string | null;
+	repo_id: string;
 	repo: string;
-	row_payload?: string;
-	first_seen_at: string | null;
-	last_seen_at: string | null;
-	removed_at: string | null;
-	archived_changed_at: string | null;
-	name_current?: number;
+	fetched_at: string;
 };
 
 export function catalogFactoryRepo<Repo extends Pick<FactoryRepo, "id" | "name" | "observation">>(
 	repo: Repo,
 	rows: CatalogRow[],
 ): Repo | null {
-	const current = rows.find(
-		(row) => row.github_id === repo.id && !row.removed_at && row.name_current !== 0,
-	);
+	const current = rows.find((row) => row.repo_id === repo.id);
 	if (!current) {
-		const named = rows.find(
-			(row) =>
-				row.repo.toLowerCase() === repo.name.toLowerCase() &&
-				!row.removed_at &&
-				row.name_current !== 0,
-		);
-		return named?.github_id ? null : repo;
+		const named = rows.find((row) => row.repo.toLowerCase() === repo.name.toLowerCase());
+		return named?.repo_id ? null : repo;
 	}
 	if (current.repo === repo.name) return repo;
 	return {
@@ -51,45 +55,32 @@ export function catalogInclude(query: Record<string, string[]>) {
 		throw new ApiError(400, "validation_failed", "Invalid repository inclusion");
 	return query.include?.[0] === "removed";
 }
+
 export function catalogView(
 	snapshot: Record<string, unknown> | null,
 	rows: CatalogRow[],
 	_includeRemoved = false,
 ) {
 	if (!snapshot || !Array.isArray(snapshot.repos)) return snapshot;
-	const current = snapshot.repos.flatMap((value) => {
+	const byName = new Map(rows.map((row) => [row.repo.toLowerCase(), row]));
+	const current = snapshot.repos.map((value) => {
 		if (!value || typeof value !== "object" || typeof value.name_with_owner !== "string")
-			return [value];
-		const row = rows.find(
-			(row) =>
-				row.repo.toLowerCase() === String(value.name_with_owner).toLowerCase() &&
-				!row.removed_at &&
-				row.name_current !== 0,
+			return value;
+		const row = byName.get(value.name_with_owner.toLowerCase());
+		return identifyCatalogRow(
+			{
+				...value,
+				first_seen_at: value.first_seen_at ?? null,
+				last_seen_at: row?.fetched_at ?? value.last_seen_at ?? null,
+				removed_at: null,
+				archived_changed_at: value.archived_changed_at ?? null,
+			},
+			row?.repo_id,
 		);
-		if (
-			!row &&
-			rows.some(
-				(row) =>
-					row.repo.toLowerCase() === String(value.name_with_owner).toLowerCase() &&
-					(row.removed_at || row.name_current === 0),
-			)
-		)
-			return [];
-		return [
-			identifyCatalogRow(
-				{
-					...value,
-					first_seen_at: row?.first_seen_at ?? value.first_seen_at ?? null,
-					last_seen_at: row?.last_seen_at ?? value.last_seen_at ?? null,
-					removed_at: null,
-					archived_changed_at: row?.archived_changed_at ?? value.archived_changed_at ?? null,
-				},
-				row?.identity_key,
-			),
-		];
 	});
 	return withContent({ ...snapshot, repos: current }, storedContent(snapshot));
 }
+
 export async function readCatalogChanges(
 	_db: Db,
 	_account: string,

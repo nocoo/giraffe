@@ -5,7 +5,7 @@ import {
 	type AccountObservationResource,
 	observationStarsStatement,
 	type SavedAccount,
-} from "./saved-observation-statements";
+} from "./saved-read";
 import { validFactoryRate } from "./snapshot-projection";
 import type { SnapshotScope } from "./snapshot-scope";
 
