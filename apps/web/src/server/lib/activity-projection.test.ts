@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import type { ActivityWindow } from "../../lib/activity-types";
 import type { FactoryEvent, FactoryStreamData } from "../../lib/factory-types";
-import { type ActivityInputs, projectActivityRepo } from "./activity-projection";
-import { readActivityTotals } from "./activity-totals";
+import {
+	type ActivityInputs,
+	projectActivityRepo,
+	readActivityTotals,
+} from "./activity-projection";
 
 const window: ActivityWindow = {
 	since: "2026-10-28T00:00:00.000Z",

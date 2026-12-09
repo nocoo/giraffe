@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
 import type { FactorySnapshot } from "../../lib/factory-types";
-import {
-	activityContributionsCoverage,
-	projectActivityContributions,
-} from "./activity-contributions";
+import { activityContributionsCoverage, projectActivityContributions } from "./activity-store";
 
 const publication = (
 	contribution: FactorySnapshot["contribution"],

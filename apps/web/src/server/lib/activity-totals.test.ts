@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ActivityPr, ActivityRepo, ActivityRun } from "../../lib/activity-types";
-import { readActivityTotals } from "./activity-totals";
+import { readActivityTotals } from "./activity-projection";
 
 function repository(name: string): ActivityRepo {
 	const repo: ActivityRepo = {

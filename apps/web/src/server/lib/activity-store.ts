@@ -1,14 +1,19 @@
 import { z } from "zod";
-import type { ActivitySnapshot } from "../../lib/activity-types";
+import type {
+	ActivityContributions,
+	ActivityCoverage,
+	ActivitySnapshot,
+} from "../../lib/activity-types";
 import type { FactorySnapshot, FactoryStreamData } from "../../lib/factory-types";
 import {
-	activityContributionsCoverage,
-	projectActivityContributions,
-} from "./activity-contributions";
-import { type ActivityInputs, projectActivityRepo } from "./activity-projection";
-import { readActivityTotals } from "./activity-totals";
+	type ActivityInputs,
+	projectActivityRepo,
+	readActivityTotals,
+	unknownActivity,
+} from "./activity-projection";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
+import { calendarDayBounds } from "./refresh-params";
 import { normalizePublication } from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshotGroups, type SnapshotPage } from "./snapshot-pages";
 
@@ -26,12 +31,67 @@ const querySchema = z
 	})
 	.strict();
 
+const emptyContributionTypes = () => ({
+	commits: null,
+	issues: null,
+	pullRequests: null,
+	pullRequestReviews: null,
+	restricted: null,
+	repositories: null,
+});
+
 export const activityPublicationSql =
 	"SELECT kind,payload,content_meta FROM refresh_snapshots WHERE account_id=? AND kind IN ('factory','factory#2')";
 
 export function activityPublication(rows: SnapshotPage[]): FactorySnapshot | null {
 	const snapshot = assembleSnapshotGroups(rows).get("factory");
 	return snapshot ? normalizePublication(snapshot as unknown as FactorySnapshot) : null;
+}
+
+export function activityContributionsCoverage(publication: FactorySnapshot): ActivityCoverage {
+	if (!publication.contribution?.days?.length)
+		return unknownActivity("native_calendar_has_no_activity_attribution");
+	const status = publication.contributionStatus;
+	if (status === "complete") return { status: "complete", truncated: false, reason: null };
+	if (status === "partial")
+		return { status: "partial", truncated: false, reason: "contribution_calendar_partial" };
+	return { status: "unavailable", truncated: false, reason: "contribution_calendar_unavailable" };
+}
+
+export function projectActivityContributions(
+	publication: FactorySnapshot,
+): ActivityContributions | null {
+	const contribution = publication.contribution;
+	if (!contribution?.days?.length) return null;
+	const summary = activityContributionsCoverage(publication);
+	const dayCoverage = (
+		day: NonNullable<FactorySnapshot["contribution"]>["days"][number],
+	): ActivityCoverage => {
+		if (day.breakdown === "complete") return { status: "complete", truncated: false, reason: null };
+		if (day.partial)
+			return { status: "partial", truncated: false, reason: "contribution_day_partial" };
+		return summary;
+	};
+	return {
+		timezone: "Asia/Shanghai",
+		days: contribution.days.map((day) => {
+			const bounds = calendarDayBounds(day.date, "Asia/Shanghai");
+			return {
+				date: day.date,
+				since: bounds.since,
+				until: bounds.until,
+				partial: day.partial ?? contribution.partial ?? false,
+				count: day.count,
+				types: day.types ?? emptyContributionTypes(),
+				coverage: dayCoverage(day),
+				nativeCalendar: {
+					timezone: "github",
+					total: contribution.total ?? null,
+					days: [{ date: day.date, count: day.count }],
+				},
+			};
+		}),
+	};
 }
 
 export function activityCoverageSummary(publication: FactorySnapshot, truncated: boolean) {
@@ -125,33 +185,40 @@ export async function readActivity(
 		);
 	const window = { ...publication.window, gap: true, first: true };
 	const snapshots = latestSnapshotGroups(pages.results as SnapshotPage[]);
+	const pubReposById = new Map(publication.repos.map((repo) => [repo.id, repo]));
+	const resourcesByRepo = new Map<string, typeof resources.results>();
+	for (const row of resources.results) {
+		const list = resourcesByRepo.get(row.repo_id);
+		if (list) list.push(row);
+		else resourcesByRepo.set(row.repo_id, [row]);
+	}
+	const rawByKey = new Map<string, Map<string, Record<string, unknown>>>();
+	for (const item of rawItems.results) {
+		const key = `${item.repo_id}\0${item.stream}`;
+		let map = rawByKey.get(key);
+		if (!map) {
+			map = new Map();
+			rawByKey.set(key, map);
+		}
+		map.set(item.item_id, JSON.parse(item.payload) as Record<string, unknown>);
+	}
 	const members = catalog.results.filter(
 		(row) =>
 			!parsed.data.repository || row.repo.toLowerCase() === parsed.data.repository.toLowerCase(),
 	);
 	const repos = members.map((member) => {
+		const actionSnapshot = snapshots.get(`repo:${member.repo}:actions`.toLowerCase())?.data;
 		const inputs: ActivityInputs = new Map(
-			resources.results
-				.filter((row) => row.repo_id === member.repo_id)
-				.map((row) => [
-					row.stream,
-					{
-						data: JSON.parse(row.payload) as FactoryStreamData,
-						raw: new Map(
-							rawItems.results
-								.filter((item) => item.repo_id === member.repo_id && item.stream === row.stream)
-								.map((item) => [item.item_id, JSON.parse(item.payload) as Record<string, unknown>]),
-						),
-						snapshot: snapshots.get(`repo:${member.repo}:actions`.toLowerCase())?.data,
-					},
-				]),
+			(resourcesByRepo.get(member.repo_id) ?? []).map((row) => [
+				row.stream,
+				{
+					data: JSON.parse(row.payload) as FactoryStreamData,
+					raw: rawByKey.get(`${member.repo_id}\0${row.stream}`) ?? new Map(),
+					snapshot: actionSnapshot,
+				},
+			]),
 		);
-		return projectActivityRepo(
-			member.repo,
-			publication.repos.find((repo) => repo.id === member.repo_id),
-			inputs,
-			window,
-		);
+		return projectActivityRepo(member.repo, pubReposById.get(member.repo_id), inputs, window);
 	});
 	const membership = members.map((member) => member.repo);
 	const truncated =

@@ -4,6 +4,7 @@ import type {
 	ActivityPr,
 	ActivityRepo,
 	ActivityRun,
+	ActivitySnapshot,
 	ActivityWindow,
 } from "../../lib/activity-types";
 import type {
@@ -12,7 +13,122 @@ import type {
 	FactoryStreamData,
 	FactoryWindow,
 } from "../../lib/factory-types";
-import { unknownActivity } from "./activity";
+
+export const unknownActivity = (reason: string, truncated = false): ActivityCoverage => ({
+	status: "unavailable",
+	truncated,
+	reason,
+});
+
+const RED_CONCLUSIONS = new Set(["failure", "timed_out", "action_required", "startup_failure"]);
+
+function activityTotals(repos: ActivityRepo[]): ActivitySnapshot["totals"] {
+	const sum = (stream: string, list: (repo: ActivityRepo) => unknown[] | null) =>
+		repos.some((repo) => repo.coverage[stream]?.status !== "complete" || list(repo) === null)
+			? null
+			: repos.reduce((total, repo) => total + (list(repo)?.length ?? 0), 0);
+	const merged = repos.flatMap((repo) => repo.prs.merged ?? []);
+	const mergedTotal = sum("prs", (repo) => repo.prs.merged);
+	const classified = repos.every(
+		(repo) =>
+			!repo.coverage.pr_classification || repo.coverage.pr_classification.status === "complete",
+	);
+	return {
+		ci_runs: sum("actions", (repo) => repo.ci_runs),
+		merged_prs: mergedTotal,
+		dependency_prs:
+			mergedTotal === null || !classified ? null : merged.filter((pr) => pr.dependency).length,
+		other_prs:
+			mergedTotal === null || !classified ? null : merged.filter((pr) => !pr.dependency).length,
+		issues_opened: sum("issues", (repo) => repo.issues.opened),
+		issues_closed: sum("issues", (repo) => repo.issues.closed),
+		releases: sum(
+			"releases",
+			(repo) => repo.releases?.filter((event) => event.state !== "tag") ?? null,
+		),
+		red_default_branch: repos.some(
+			(repo) =>
+				repo.ci_runs === null ||
+				repo.coverage.actions?.status !== "complete" ||
+				repo.coverage.default_branch?.status !== "complete" ||
+				repo.ci_runs.some(
+					(run) => run.is_default_branch === null && RED_CONCLUSIONS.has(run.conclusion ?? ""),
+				),
+		)
+			? null
+			: repos.flatMap((repo) =>
+					(repo.ci_runs ?? [])
+						.filter((run) => run.is_default_branch && RED_CONCLUSIONS.has(run.conclusion ?? ""))
+						.map((run) => ({ ...run, repo: repo.repo })),
+				),
+	};
+}
+
+type Metric = keyof ActivitySnapshot["totals"];
+type Missing = {
+	repo: string | null;
+	metrics: Metric[];
+	reason: "partial" | "unavailable" | "missing_evidence" | "omitted";
+};
+const NUMERIC_METRICS = [
+	"ci_runs",
+	"merged_prs",
+	"dependency_prs",
+	"other_prs",
+	"issues_opened",
+	"issues_closed",
+	"releases",
+] as const;
+const METRICS = [...NUMERIC_METRICS, "red_default_branch"] as const;
+const METRIC_STREAMS: Record<Metric, string[]> = {
+	ci_runs: ["actions"],
+	merged_prs: ["prs"],
+	dependency_prs: ["prs", "pr_classification"],
+	other_prs: ["prs", "pr_classification"],
+	issues_opened: ["issues"],
+	issues_closed: ["issues"],
+	releases: ["releases"],
+	red_default_branch: ["actions", "default_branch"],
+};
+
+export function readActivityTotals(
+	repos: ActivityRepo[],
+	membership = repos.map((repo) => repo.repo),
+	unknownOmitted = false,
+) {
+	const missing: Missing[] = [];
+	const perRepo = repos.map((repo) => {
+		const totals = activityTotals([repo]);
+		for (const metric of METRICS) {
+			if (totals[metric] !== null) continue;
+			const status = METRIC_STREAMS[metric]
+				.map((stream) => repo.coverage[stream]?.status)
+				.find((status) => status !== "complete");
+			const reason = status === "partial" || status === "unavailable" ? status : "missing_evidence";
+			const entry = missing.find((entry) => entry.repo === repo.repo && entry.reason === reason);
+			if (entry) entry.metrics.push(metric);
+			else missing.push({ repo: repo.repo, metrics: [metric], reason });
+		}
+		return totals;
+	});
+	const present = new Set(repos.map((repo) => repo.repo.toLowerCase()));
+	for (const repo of membership)
+		if (!present.has(repo.toLowerCase()))
+			missing.push({ repo, metrics: [...METRICS], reason: "omitted" });
+	if (unknownOmitted) missing.push({ repo: null, metrics: [...METRICS], reason: "omitted" });
+	const empty = repos.length === 0 && membership.length === 0 && !unknownOmitted;
+	const totals = activityTotals([]);
+	for (const metric of NUMERIC_METRICS) {
+		const available = perRepo.flatMap((total) => (total[metric] === null ? [] : [total[metric]]));
+		totals[metric] =
+			available.length || empty ? available.reduce((sum, value) => sum + value, 0) : null;
+	}
+	const red = perRepo.flatMap((total) =>
+		total.red_default_branch === null ? [] : [total.red_default_branch],
+	);
+	totals.red_default_branch = red.length || empty ? red.flat() : null;
+	return { totals, totals_partial: missing.length > 0, totals_coverage: { missing } };
+}
 
 type Saved = {
 	data: FactoryStreamData;
@@ -20,10 +136,15 @@ type Saved = {
 	snapshot: Record<string, unknown> | undefined;
 };
 export type ActivityInputs = Map<string, Saved>;
+
 const inWindow = (at: string | null | undefined, window: FactoryWindow) =>
 	typeof at === "string" &&
 	Date.parse(at) >= Date.parse(window.since) &&
 	Date.parse(at) <= Date.parse(window.until);
+
+const itemInWindow = (item: FactoryEvent, window: FactoryWindow) =>
+	[item.at, item.createdAt, item.closedAt, item.mergedAt].some((at) => inWindow(at, window));
+
 function covers(window: FactoryWindow, ranges: FactoryWindow[]) {
 	let cursor = Date.parse(window.since);
 	for (const range of [...ranges].sort(
@@ -34,6 +155,7 @@ function covers(window: FactoryWindow, ranges: FactoryWindow[]) {
 	}
 	return cursor > Date.parse(window.until);
 }
+
 type ActivityEvidenceData = Pick<FactoryStreamData, "runId" | "coverage" | "ranges"> & {
 	next?: string | null;
 };
@@ -77,6 +199,7 @@ export function activityEvidenceCoverage(
 		...(inventoryComplete === undefined ? {} : { inventoryComplete }),
 	};
 }
+
 function evidence(
 	repo: FactoryRepo | undefined,
 	stream: string,
@@ -85,27 +208,27 @@ function evidence(
 ) {
 	const saved = inputs.get(stream);
 	const coverage = activityEvidenceCoverage(stream, saved?.data ?? null, repo, window);
+	const available = Boolean(saved && coverage.status !== "unavailable");
 	return {
-		items:
-			saved && coverage.status !== "unavailable"
-				? saved.data.items.filter((item) =>
-						[item.at, item.createdAt, item.closedAt, item.mergedAt].some((at) =>
-							inWindow(at, window),
-						),
-					)
-				: null,
+		saved,
 		coverage,
+		all: available && saved ? saved.data.items : null,
+		items:
+			available && saved ? saved.data.items.filter((item) => itemInWindow(item, window)) : null,
 	};
 }
+
 function metadata(item: FactoryEvent, saved: Saved | undefined) {
 	const raw = saved?.raw.get(item.id);
 	return item.updatedAt && raw?.updatedAt === item.updatedAt ? raw : undefined;
 }
+
 function labels(item: FactoryEvent, raw: Record<string, unknown> | undefined): string[] | null {
 	if (item.labels) return item.labels;
 	const rows = (raw?.labels as { nodes?: { name: string }[] } | undefined)?.nodes;
 	return rows ? rows.map((row) => row.name) : null;
 }
+
 function dependency(item: FactoryEvent, tags: string[] | null) {
 	return (
 		item.dependency ??
@@ -113,6 +236,7 @@ function dependency(item: FactoryEvent, tags: string[] | null) {
 			(tags ?? []).some((label) => /dependenc/i.test(label)))
 	);
 }
+
 function pullRequest(item: FactoryEvent, saved: Saved | undefined): ActivityPr {
 	const raw = metadata(item, saved);
 	return {
@@ -124,6 +248,7 @@ function pullRequest(item: FactoryEvent, saved: Saved | undefined): ActivityPr {
 		dependency: dependency(item, labels(item, raw)),
 	};
 }
+
 function issue(item: FactoryEvent, saved: Saved | undefined): ActivityIssue {
 	return {
 		...item,
@@ -132,18 +257,30 @@ function issue(item: FactoryEvent, saved: Saved | undefined): ActivityIssue {
 		labels: labels(item, metadata(item, saved)) ?? [],
 	};
 }
+
+function actionRunsByKey(saved: Saved | undefined) {
+	const map = new Map<string, Record<string, unknown>>();
+	const snapshot = saved?.snapshot;
+	if (
+		!snapshot?.coverage ||
+		(snapshot.coverage as { fetchedAt?: string }).fetchedAt !== saved?.data.coverage.fetchedAt ||
+		!Array.isArray(snapshot.runs)
+	)
+		return map;
+	for (const row of snapshot.runs as Record<string, unknown>[]) {
+		const key = `${String(row.id)}\0${String(row.created_at ?? "")}`;
+		if (!map.has(key)) map.set(key, row);
+	}
+	return map;
+}
+
 function action(
 	item: FactoryEvent,
 	saved: Saved | undefined,
+	runs: Map<string, Record<string, unknown>>,
 	repo: FactoryRepo | undefined,
 ): ActivityRun {
-	const snapshot = saved?.snapshot;
-	const rows =
-		snapshot?.coverage &&
-		(snapshot.coverage as { fetchedAt?: string }).fetchedAt === saved?.data.coverage.fetchedAt
-			? (snapshot.runs as Record<string, unknown>[])
-			: [];
-	const raw = rows?.find((row) => String(row.id) === item.id && row.created_at === item.createdAt);
+	const raw = runs.get(`${item.id}\0${item.createdAt}`);
 	const full = item.activityRun;
 	const branch =
 		full?.head_branch ?? (typeof raw?.head_branch === "string" ? raw.head_branch : null);
@@ -169,6 +306,25 @@ function action(
 		path: full?.path ?? null,
 	};
 }
+
+function openInventoryCoverage(
+	base: ActivityCoverage,
+	openItems: unknown[] | null,
+	inventoryComplete: boolean | undefined,
+): ActivityCoverage {
+	return {
+		...base,
+		status:
+			openItems === null ? "unavailable" : inventoryComplete === false ? "partial" : "complete",
+		reason:
+			openItems === null
+				? base.reason
+				: inventoryComplete === false
+					? "open_inventory_incomplete"
+					: null,
+	};
+}
+
 export function projectActivityRepo(
 	name: string,
 	repo: FactoryRepo | undefined,
@@ -179,29 +335,22 @@ export function projectActivityRepo(
 	const issues = evidence(repo, "issues", inputs, window);
 	const actions = evidence(repo, "actions", inputs, window);
 	const releases = evidence(repo, "releases", inputs, window);
-	const prItems = prs.items?.map((item) => pullRequest(item, inputs.get("prs"))) ?? null;
-	const issueItems = issues.items?.map((item) => issue(item, inputs.get("issues"))) ?? null;
-	const fullPrItems =
-		inputs.get("prs") && prs.coverage.status !== "unavailable"
-			? (inputs.get("prs")?.data.items.map((item) => pullRequest(item, inputs.get("prs"))) ?? null)
-			: null;
-	const fullIssueItems =
-		inputs.get("issues") && issues.coverage.status !== "unavailable"
-			? (inputs.get("issues")?.data.items.map((item) => issue(item, inputs.get("issues"))) ?? null)
-			: null;
-	const ci = actions.items?.map((item) => action(item, inputs.get("actions"), repo)) ?? null;
+	const allPrs = prs.all?.map((item) => pullRequest(item, prs.saved)) ?? null;
+	const allIssues = issues.all?.map((item) => issue(item, issues.saved)) ?? null;
+	const runsByKey = actionRunsByKey(actions.saved);
+	const ci = actions.items?.map((item) => action(item, actions.saved, runsByKey, repo)) ?? null;
 	const deploy =
 		ci?.filter((run) =>
 			/\b(deploy|deployment|release|publish|pages)\b/i.test(
 				`${run.workflow_name} ${run.path ?? ""}`,
 			),
 		) ?? null;
-	const openPrs = fullPrItems?.filter((item) => item.state === "open") ?? null;
-	const openIssues = fullIssueItems?.filter((item) => item.state === "open") ?? null;
+	const openPrs = allPrs?.filter((item) => item.state === "open") ?? null;
+	const openIssues = allIssues?.filter((item) => item.state === "open") ?? null;
 	const classification = (prs.items ?? []).every(
 		(item) =>
 			item.dependency !== undefined ||
-			labels(item, metadata(item, inputs.get("prs"))) !== null ||
+			labels(item, metadata(item, prs.saved)) !== null ||
 			dependency(item, null),
 	);
 	const coverage: Record<string, ActivityCoverage> = {
@@ -224,36 +373,16 @@ export function projectActivityRepo(
 		pr_classification: classification
 			? prs.coverage
 			: { ...prs.coverage, status: "partial", reason: "dependency_labels_unavailable" },
-		"snapshot.open_prs": {
-			...prs.coverage,
-			status:
-				openPrs === null
-					? "unavailable"
-					: repo?.coverage.prs?.inventoryComplete === false
-						? "partial"
-						: "complete",
-			reason:
-				openPrs === null
-					? prs.coverage.reason
-					: repo?.coverage.prs?.inventoryComplete === false
-						? "open_inventory_incomplete"
-						: null,
-		},
-		"snapshot.open_issues": {
-			...issues.coverage,
-			status:
-				openIssues === null
-					? "unavailable"
-					: repo?.coverage.issues?.inventoryComplete === false
-						? "partial"
-						: "complete",
-			reason:
-				openIssues === null
-					? issues.coverage.reason
-					: repo?.coverage.issues?.inventoryComplete === false
-						? "open_inventory_incomplete"
-						: null,
-		},
+		"snapshot.open_prs": openInventoryCoverage(
+			prs.coverage,
+			openPrs,
+			repo?.coverage.prs?.inventoryComplete,
+		),
+		"snapshot.open_issues": openInventoryCoverage(
+			issues.coverage,
+			openIssues,
+			repo?.coverage.issues?.inventoryComplete,
+		),
 		security: unknownActivity("security_snapshot_unavailable"),
 		run: { status: "partial", truncated: false, reason: "owner_commit_attribution_unavailable" },
 	};
@@ -261,13 +390,13 @@ export function projectActivityRepo(
 		repo: name,
 		ci_runs: ci,
 		prs: {
-			opened: prItems?.filter((item) => inWindow(item.createdAt, window)) ?? null,
-			merged: prItems?.filter((item) => inWindow(item.mergedAt, window)) ?? null,
-			closed: prItems?.filter((item) => inWindow(item.closedAt, window)) ?? null,
+			opened: allPrs?.filter((item) => inWindow(item.createdAt, window)) ?? null,
+			merged: allPrs?.filter((item) => inWindow(item.mergedAt, window)) ?? null,
+			closed: allPrs?.filter((item) => inWindow(item.closedAt, window)) ?? null,
 		},
 		issues: {
-			opened: issueItems?.filter((item) => inWindow(item.createdAt, window)) ?? null,
-			closed: issueItems?.filter((item) => inWindow(item.closedAt, window)) ?? null,
+			opened: allIssues?.filter((item) => inWindow(item.createdAt, window)) ?? null,
+			closed: allIssues?.filter((item) => inWindow(item.closedAt, window)) ?? null,
 		},
 		releases:
 			releases.items?.filter((item) => item.state !== "draft" && inWindow(item.at, window)) ?? null,
