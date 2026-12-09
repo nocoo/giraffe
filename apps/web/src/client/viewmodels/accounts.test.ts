@@ -5,14 +5,12 @@ import {
 	accountAddHint,
 	accountAddLabel,
 	accountFieldError,
-	accountsArePublic,
 	activateAccount,
 	canSubmitAccount,
 	createAccount,
 	deleteAccount,
 	emptyToken,
 	loadAccounts,
-	type PublicAccount,
 } from "./accounts";
 import { getActiveAccountId, setActiveAccountId } from "./session";
 
@@ -40,17 +38,6 @@ describe("accounts viewmodel", () => {
 
 	it("clears the token without starting collection outside the factory", async () => {
 		expect(emptyToken()).toBe("");
-		const publicRow = {
-			id: "a",
-			login: "octocat",
-			avatar_url: "",
-			token_last4: "AAAA",
-			scopes: "repo",
-			capabilities: { repo: true },
-			is_active: true,
-		};
-		expect(accountsArePublic([publicRow])).toBe(true);
-		expect(accountsArePublic([{ ...publicRow, token: PAT } as PublicAccount])).toBe(false);
 		expect(
 			accountFieldError(new ApiError(400, "scopes_missing", "缺少权限：read:org、notifications")),
 		).toBe("缺少权限：read:org、notifications");
@@ -85,17 +72,6 @@ describe("accounts viewmodel", () => {
 					{ status: 201 },
 				);
 			}
-			if (url === "/api/refresh") {
-				expect(String(init?.body)).toContain("acc1");
-				expect(String(init?.body)).toContain("repos");
-				return Response.json({ account_id: "acc1", kinds: ["repos"] });
-			}
-			if (url === "/api/insights" || url === "/api/repos") {
-				return new Response(JSON.stringify({ error: { code: "snapshot_missing", message: "n" } }), {
-					status: 409,
-					headers: { "content-type": "application/json" },
-				});
-			}
 			throw new Error(url);
 		});
 		const phases: string[] = [];
@@ -105,30 +81,7 @@ describe("accounts viewmodel", () => {
 		expect(created.id).toBe("acc1");
 		expect(getActiveAccountId()).toBe("acc1");
 		expect(phases).toEqual(["saving"]);
-		expect(urls.some((row) => row.startsWith("POST /api/refresh"))).toBe(false);
-		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-			const url = String(input);
-			if (url === "/api/accounts" && init?.method === "POST") {
-				return Response.json(
-					{
-						id: "acc3",
-						login: "hubot",
-						avatar_url: "",
-						token_last4: "CCCC",
-						scopes: "repo",
-						capabilities: { repo: true },
-						is_active: true,
-					},
-					{ status: 201 },
-				);
-			}
-			if (url === "/api/accounts") {
-				return Response.json({ accounts: [{ id: "acc3", login: "hubot", is_active: true }] });
-			}
-			throw new Error("refresh boom");
-		});
-		const still = await createAccount(PAT);
-		expect(still.id).toBe("acc3");
+		expect(urls).toEqual(["POST /api/accounts"]);
 	});
 
 	it("does not refresh after creating a non-active account", async () => {
@@ -183,46 +136,21 @@ describe("accounts viewmodel", () => {
 			if (url === "/api/accounts/acc2/activate") {
 				return Response.json({ id: "acc2", is_active: true });
 			}
-			if (url === "/api/refresh") {
-				return Response.json({ account_id: "acc2", kinds: ["repos"] });
-			}
-			if (url === "/api/insights" || url === "/api/repos") {
-				return new Response(JSON.stringify({ error: { code: "snapshot_missing", message: "n" } }), {
-					status: 409,
-					headers: { "content-type": "application/json" },
-				});
-			}
 			if (url === "/api/accounts/acc2" && init?.method === "DELETE") {
 				return new Response(null, { status: 204 });
 			}
 			throw new Error(`${init?.method} ${url}`);
 		});
 		const rows = await loadAccounts();
-		expect(accountsArePublic(rows)).toBe(true);
+		expect(rows).toHaveLength(1);
 		await activateAccount("acc2");
 		expect(getActiveAccountId()).toBe("acc2");
 		await deleteAccount("acc2");
 		expect(getActiveAccountId()).toBeNull();
-		expect(urls).toContain("POST /api/accounts/acc2/activate");
-		expect(urls).toContain("DELETE /api/accounts/acc2");
-		expect(urls).not.toContain("POST /api/refresh");
-	});
-
-	it("keeps activation when the follow-up refresh fails", async () => {
-		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-			const url = String(input);
-			if (url === "/api/accounts/acc2/activate") {
-				return Response.json({ id: "acc2", is_active: true });
-			}
-			if (url === "/api/accounts") {
-				return Response.json({ accounts: [{ id: "acc2", login: "octocat", is_active: true }] });
-			}
-			if (url === "/api/refresh") {
-				throw new Error("refresh boom");
-			}
-			throw new Error(`${init?.method} ${url}`);
-		});
-		await activateAccount("acc2");
-		expect(getActiveAccountId()).toBe("acc2");
+		expect(urls).toEqual([
+			"GET /api/accounts",
+			"POST /api/accounts/acc2/activate",
+			"DELETE /api/accounts/acc2",
+		]);
 	});
 });

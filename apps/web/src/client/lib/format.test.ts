@@ -22,8 +22,6 @@ import {
 	initials,
 	maxCount,
 	meterFilled,
-	opportunityBadgeVariant,
-	opportunityLabel,
 	reasonBadgeVariant,
 	reviewBadgeVariant,
 	severityBadgeVariant,
@@ -149,14 +147,6 @@ describe("format", () => {
 		expect(visibilityBadgeVariant("public")).toBe("blue");
 		expect(visibilityBadgeVariant("PRIVATE")).toBe("purple");
 		expect(visibilityBadgeVariant("internal")).toBe("gray");
-		expect(opportunityLabel("stale_push")).toBe("久未推送");
-		expect(opportunityLabel("many_issues")).toBe("大量 Issue");
-		expect(opportunityLabel("open_alerts")).toBe("有告警");
-		expect(opportunityLabel("other")).toBe("other");
-		expect(opportunityBadgeVariant("stale_push")).toBe("amber");
-		expect(opportunityBadgeVariant("many_issues")).toBe("red");
-		expect(opportunityBadgeVariant("open_alerts")).toBe("orange");
-		expect(opportunityBadgeVariant("x")).toBe("gray");
 		expect(reasonBadgeVariant("mention")).toBe("purple");
 		expect(reasonBadgeVariant("assign")).toBe("sky");
 		expect(reasonBadgeVariant("comment")).toBe("teal");

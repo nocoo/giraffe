@@ -23,22 +23,6 @@ export type NotificationsSnapshot = {
 	notifications: NotificationRow[];
 };
 
-export function applyRead(snap: NotificationsSnapshot, id: string): NotificationsSnapshot {
-	return {
-		...snap,
-		notifications: snap.notifications.map((row) =>
-			row.id === id ? { ...row, unread: false } : row,
-		),
-	};
-}
-
-export function applyReadAll(snap: NotificationsSnapshot): NotificationsSnapshot {
-	return {
-		...snap,
-		notifications: snap.notifications.map((row) => ({ ...row, unread: false })),
-	};
-}
-
 export async function loadInbox(
 	scope = getRepositoryScope(),
 ): Promise<NotificationsSnapshot | { missing: true }> {

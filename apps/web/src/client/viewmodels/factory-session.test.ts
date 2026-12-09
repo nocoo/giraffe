@@ -10,7 +10,6 @@ import {
 	formatRate,
 	loadFactory,
 	loadFactoryDetail,
-	reloadFactory,
 } from "./factory";
 import { setActiveAccountId } from "./session";
 
@@ -30,20 +29,15 @@ afterEach(() => {
 	setActiveAccountId(null);
 });
 describe("factory account-bound data operations", () => {
-	it("loads cached snapshots and explicitly reloads without triggering a refresh", async () => {
+	it("loads snapshots without triggering a refresh", async () => {
 		expect(await loadFactory()).toEqual(snap);
 		expect(await loadFactory()).toEqual(snap);
-		expect(await reloadFactory()).toEqual(snap);
 		expect(apiPost).not.toHaveBeenCalled();
 	});
 	it("reads the starred scope by default and keeps the explicit all scope", async () => {
 		await loadFactory();
 		expect(apiGet).toHaveBeenLastCalledWith("factory?scope=starred");
-		await reloadFactory();
-		expect(apiGet).toHaveBeenLastCalledWith("factory?scope=starred");
 		await loadFactory("all");
-		expect(apiGet).toHaveBeenLastCalledWith("factory?scope=all");
-		await reloadFactory("all");
 		expect(apiGet).toHaveBeenLastCalledWith("factory?scope=all");
 	});
 	it("loads filtered detail and ignores a late response after switching accounts", async () => {

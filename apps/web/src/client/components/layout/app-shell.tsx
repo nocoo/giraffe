@@ -15,13 +15,23 @@ import { AppSidebar, PersistedSidebarProvider } from "./app-sidebar";
 import { DataTimeControl, DataTimeProvider } from "./data-time";
 import { EmptyState } from "./empty-state";
 import { EnvironmentSwitch } from "./environment-switch";
-import { MobileNavProvider, useMobileNav } from "./mobile-nav-context";
 import { RefreshControl } from "./refresh-control";
 import { useRepositoryScope } from "./repository-scope";
-import { useIsMobile } from "./use-mobile";
 import { useProjectIdentity } from "./use-project-identity";
 
-function AppShellInner() {
+function useIsMobile() {
+	const [mobile, setMobile] = useState(false);
+	useEffect(() => {
+		const mql = window.matchMedia("(max-width: 767px)");
+		const sync = () => setMobile(window.innerWidth < 768);
+		mql.addEventListener("change", sync);
+		sync();
+		return () => mql.removeEventListener("change", sync);
+	}, []);
+	return mobile;
+}
+
+export function AppShell() {
 	const project = useProjectIdentity("nocoo/giraffe");
 	useEffect(() => {
 		if (!project) return;
@@ -44,7 +54,7 @@ function AppShellInner() {
 	}, [project]);
 
 	const isMobile = useIsMobile();
-	const { mobileOpen, setMobileOpen } = useMobileNav();
+	const [mobileOpen, setMobileOpen] = useState(false);
 	const menuButton = useRef<HTMLButtonElement>(null);
 	const drawerId = useId();
 	const location = useLocation();
@@ -61,7 +71,7 @@ function AppShellInner() {
 
 	useEffect(() => {
 		if (!isMobile) setMobileOpen(false);
-	}, [isMobile, setMobileOpen]);
+	}, [isMobile]);
 
 	const scope = useRepositoryScope();
 	const navigate = useNavigate();
@@ -198,13 +208,5 @@ function AppShellInner() {
 				</AppMain>
 			</DataTimeProvider>
 		</Shell>
-	);
-}
-
-export function AppShell() {
-	return (
-		<MobileNavProvider>
-			<AppShellInner />
-		</MobileNavProvider>
 	);
 }

@@ -11,7 +11,6 @@ import {
 	backlogRows,
 	coverageReasonLabel,
 	dependencyEdges,
-	eventPage,
 	factoryBoard,
 	factoryDays,
 	factoryGroups,
@@ -527,25 +526,7 @@ describe("software factory view model", () => {
 		expect(dependencyEdges([])).toEqual([]);
 	});
 
-	it("filters detail rows and rejects unsafe external URLs", () => {
-		expect(
-			eventPage([{ title: "fix", id: "1", author: "bot", state: "open" }] as never, "fix", "open"),
-		).toHaveLength(1);
-		expect(
-			eventPage(
-				[{ title: "work", id: "1", author: "human", state: "closed" }] as never,
-				"",
-				"open",
-			),
-		).toEqual([]);
-		expect(
-			eventPage(
-				[{ title: "work", id: "1", author: "human", state: "closed" }] as never,
-				"other",
-				"",
-			),
-		).toEqual([]);
-		expect(eventPage([], "", "")).toEqual([]);
+	it("rejects unsafe external URLs", () => {
 		for (const bad of [
 			"javascript:alert(1)",
 			"https://evil.test/a",

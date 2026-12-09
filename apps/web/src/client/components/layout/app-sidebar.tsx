@@ -24,12 +24,7 @@ import {
 	toast,
 } from "@nocoo/basalt";
 import { useSidebar } from "@nocoo/basalt/components/sidebar";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@nocoo/basalt/components/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/components/tooltip";
 import {
 	Activity,
 	Box,
@@ -48,14 +43,12 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { APP_VERSION } from "../../../lib/version";
-import { ACCESS_LOGOUT_URL } from "../../lib/access";
 import { reportError } from "../../lib/error-ui";
 import { initials } from "../../lib/format";
 import { NAV_GROUPS, NAV_ITEMS, paletteItems } from "../../lib/navigation";
 import { displayName, loadMe, type MeIdentity } from "../../viewmodels/me";
 import { cachedRepoRows } from "../../viewmodels/repos";
-import { BrandMark } from "./mark";
-import { ProjectLabel } from "./project-identity";
+import { ProjectLabel, ProjectMark } from "./project-identity";
 import { useProjectIdentity } from "./use-project-identity";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -232,7 +225,7 @@ function GiraffeSidebarBody({
 			aria-label="Giraffe 首页"
 			className="text-basalt-foreground no-underline hover:no-underline"
 		>
-			<BrandMark size={24} alt="" />
+			<ProjectMark project={project} navigation size={24} alt="" fallbackSrc="/logo-32.png" />
 		</Link>
 	);
 
@@ -303,7 +296,7 @@ function GiraffeSidebarBody({
 					email={email}
 					avatar={avatar}
 					tooltip={name}
-					signOutHref={ACCESS_LOGOUT_URL}
+					signOutHref="/cdn-cgi/access/logout"
 					signOutLabel="退出登录"
 				/>
 			</SidebarFooter>
@@ -360,14 +353,12 @@ export function AppSidebar({
 	onDismiss,
 }: SidebarProps) {
 	return (
-		<TooltipProvider delayDuration={0}>
-			<BasaltSidebar aria-label={ariaLabel} resizable={false}>
-				<GiraffeSidebarBody
-					variant={variant}
-					{...(onNavigate ? { onNavigate } : {})}
-					{...(onDismiss ? { onDismiss } : {})}
-				/>
-			</BasaltSidebar>
-		</TooltipProvider>
+		<BasaltSidebar aria-label={ariaLabel} resizable={false}>
+			<GiraffeSidebarBody
+				variant={variant}
+				{...(onNavigate ? { onNavigate } : {})}
+				{...(onDismiss ? { onDismiss } : {})}
+			/>
+		</BasaltSidebar>
 	);
 }

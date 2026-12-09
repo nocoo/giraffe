@@ -1,4 +1,4 @@
-import { type SecuritySnapshot, securityCount } from "../../lib/security";
+import type { SecuritySnapshot } from "../../lib/security";
 import { loadKind } from "./snapshot";
 
 export const REPO_TABS = [
@@ -89,16 +89,6 @@ export type RepoDetails = {
 
 export function isValidRepoPart(value: string): boolean {
 	return /^[A-Za-z0-9_.-]+$/.test(value) && value !== "." && value !== "..";
-}
-
-export function repoKind(owner: string, name: string, tab: RepoTab): string {
-	return `repo:${owner}/${name}:${tab}`;
-}
-
-export function securityUnavailable(snap: RepoSecurity): boolean {
-	return (
-		securityCount(snap, "dependabot") === null && securityCount(snap, "code_scanning") === null
-	);
 }
 
 export function trafficForbidden(snap: RepoTraffic): boolean {

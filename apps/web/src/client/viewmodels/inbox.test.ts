@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyRead, applyReadAll, loadInbox, markRead, markReadAll } from "./inbox";
+import { loadInbox, markRead, markReadAll } from "./inbox";
 import { setActiveAccountId } from "./session";
+
+const readOne = (s: typeof snap, id: string) => ({
+	...s,
+	notifications: s.notifications.map((row) => (row.id === id ? { ...row, unread: false } : row)),
+});
+const readAll = (s: typeof snap) => ({
+	...s,
+	notifications: s.notifications.map((row) => ({ ...row, unread: false })),
+});
 
 const snap = {
 	account_id: "acc1",
@@ -34,11 +43,6 @@ describe("inbox viewmodel", () => {
 		vi.stubGlobal("fetch", () => {
 			throw new Error("network denied in L1");
 		});
-	});
-
-	it("reduces unread on read and read-all", () => {
-		expect(applyRead(snap, "1").notifications.map((row) => row.unread)).toEqual([false, true]);
-		expect(applyReadAll(snap).notifications.every((row) => row.unread === false)).toBe(true);
 	});
 
 	it("loads inbox after session and maps snapshot_missing", async () => {
@@ -75,11 +79,11 @@ describe("inbox viewmodel", () => {
 			}
 			if (url === "/api/notifications/read?scope=starred") {
 				posts.push(String(init?.body));
-				return Response.json(applyRead(snap, "1"));
+				return Response.json(readOne(snap, "1"));
 			}
 			if (url === "/api/notifications/read-all?scope=starred") {
 				posts.push(String(init?.body));
-				return Response.json(applyReadAll(snap));
+				return Response.json(readAll(snap));
 			}
 			throw new Error(url);
 		});
@@ -106,7 +110,7 @@ describe("inbox viewmodel", () => {
 				return Response.json(stored);
 			}
 			if (url === "/api/notifications/read?scope=starred") {
-				stored = applyRead(stored, "1");
+				stored = readOne(stored, "1");
 				return Response.json(stored);
 			}
 			throw new Error(url);
@@ -131,7 +135,7 @@ describe("inbox viewmodel", () => {
 		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (String(input) === "/api/notifications/read?scope=starred") {
 				expect(String(init?.body)).toContain('"account_id":"acc1"');
-				return Response.json(applyRead(snap, "1"));
+				return Response.json(readOne(snap, "1"));
 			}
 			throw new Error(String(input));
 		});

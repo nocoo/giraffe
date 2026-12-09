@@ -1,15 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	alertsIncomplete,
 	buildInsightsCharts,
-	filterInsights,
-	groupInsights,
 	healthTiles,
 	type InsightRow,
 	loadInsights,
 	loadInsightsBoard,
 	pushAge,
-	sortInsights,
 } from "./insights";
 import type { IssueRow } from "./issues";
 import type { PullRow } from "./pulls";
@@ -58,41 +54,6 @@ describe("insights viewmodel", () => {
 		});
 	});
 
-	it("groups and filters by health", () => {
-		const groups = groupInsights(sample);
-		expect(groups.strong.map((row) => row.name_with_owner)).toEqual(["octocat/alpha"]);
-		expect(groups.watch).toHaveLength(1);
-		expect(groups.risky).toHaveLength(1);
-		expect(filterInsights(sample, "all")).toHaveLength(3);
-		expect(filterInsights(sample, "risky")[0]?.name_with_owner).toBe("octocat/gamma");
-		expect(sortInsights(sample, "issues").map((row) => row.name_with_owner)).toEqual([
-			"octocat/beta",
-			"octocat/gamma",
-			"octocat/alpha",
-		]);
-		expect(sortInsights(sample, "days")[0]?.name_with_owner).toBe("octocat/gamma");
-		expect(sortInsights(sample, "name")[0]?.name_with_owner).toBe("octocat/alpha");
-		expect(
-			alertsIncomplete({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				alerts_incomplete: true,
-				insights: [],
-			}),
-		).toBe(true);
-		expect(alertsIncomplete(null)).toBe(false);
-		expect(
-			alertsIncomplete({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				alerts_incomplete: false,
-				insights: [],
-			}),
-		).toBe(false);
-	});
-
 	it("loads insights after session and maps snapshot_missing", async () => {
 		vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
 			const url = String(input);
@@ -113,7 +74,7 @@ describe("insights viewmodel", () => {
 		const snap = await loadInsights();
 		expect("missing" in snap).toBe(false);
 		if (!("missing" in snap)) {
-			expect(alertsIncomplete(snap)).toBe(true);
+			expect(snap.alerts_incomplete).toBe(true);
 			expect(snap.insights).toHaveLength(3);
 		}
 		vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {

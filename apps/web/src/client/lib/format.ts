@@ -217,32 +217,6 @@ export function visibilityBadgeVariant(value: string): CandyTone {
 	return "gray";
 }
 
-export function opportunityLabel(value: string): string {
-	if (value === "stale_push") {
-		return "久未推送";
-	}
-	if (value === "many_issues") {
-		return "大量 Issue";
-	}
-	if (value === "open_alerts") {
-		return "有告警";
-	}
-	return value;
-}
-
-export function opportunityBadgeVariant(value: string): CandyTone {
-	if (value === "stale_push") {
-		return "amber";
-	}
-	if (value === "many_issues") {
-		return "red";
-	}
-	if (value === "open_alerts") {
-		return "orange";
-	}
-	return "gray";
-}
-
 export function reasonBadgeVariant(reason: string): CandyTone {
 	if (reason === "assign" || reason === "review_requested") {
 		return "sky";

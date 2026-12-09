@@ -45,7 +45,7 @@ import { FactoryPanel } from "./factory-charts";
 
 type Board = ReturnType<typeof factoryBoard>;
 type Day = Board["days"][number];
-export const PERIOD_OPTIONS = [
+const PERIOD_OPTIONS = [
 	{ value: "1", label: "1 天" },
 	{ value: "7", label: "7 天" },
 	{ value: "30", label: "30 天" },

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
 	checksStatus,
-	isRecordNumbered,
 	issueReason,
 	recordDefaultState,
 	recordNumber,
@@ -33,9 +32,6 @@ describe("factory record presentation", () => {
 		]);
 		expect(recordStateOptions("commits")).toEqual([{ value: "", label: "全部状态" }]);
 		expect(recordStateOptions("dependencies")).toEqual([{ value: "", label: "全部状态" }]);
-		expect(isRecordNumbered("prs")).toBe(true);
-		expect(isRecordNumbered("issues")).toBe(true);
-		expect(isRecordNumbered("releases")).toBe(false);
 	});
 
 	it("defaults issue, PR and alert streams to open records", () => {

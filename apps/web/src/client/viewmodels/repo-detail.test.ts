@@ -3,9 +3,7 @@ import {
 	isValidRepoPart,
 	loadRepoTab,
 	REPO_TABS,
-	repoKind,
 	repoResource,
-	securityUnavailable,
 	sortedLanguages,
 	trafficForbidden,
 	trafficPoints,
@@ -36,33 +34,6 @@ describe("repo-detail viewmodel", () => {
 		expect(urls).toEqual([]);
 	});
 
-	it("does not hide a confirmed zero when the other security feature is unavailable", () => {
-		expect(
-			securityUnavailable({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				unavailable: false,
-				dependabot_open: 0,
-				code_scanning_open: null,
-				features: {
-					dependabot: { status: "available", reason_code: null, reason: null },
-					code_scanning: { status: "unavailable", reason_code: "not_found", reason: "Unavailable" },
-				},
-			}),
-		).toBe(false);
-		expect(
-			securityUnavailable({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				unavailable: true,
-				dependabot_open: null,
-				code_scanning_open: null,
-			}),
-		).toBe(true);
-	});
-
 	it("binds each tab to the correct GET path", async () => {
 		const urls: string[] = [];
 		vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
@@ -87,37 +58,6 @@ describe("repo-detail viewmodel", () => {
 			"/api/repos/octocat/hello-world/contributors",
 		]);
 		expect(repoResource("o", "n", "details")).toBe("repos/o/n");
-		expect(repoKind("o", "n", "security")).toBe("repo:o/n:security");
-		expect(
-			securityUnavailable({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: true,
-				unavailable: true,
-				dependabot_open: 2,
-				code_scanning_open: 0,
-			}),
-		).toBe(false);
-		expect(
-			securityUnavailable({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				unavailable: true,
-				dependabot_open: 0,
-				code_scanning_open: 0,
-			}),
-		).toBe(true);
-		expect(
-			securityUnavailable({
-				account_id: "a",
-				fetched_at: "t",
-				truncated: false,
-				unavailable: false,
-				dependabot_open: 1,
-				code_scanning_open: 0,
-			}),
-		).toBe(false);
 		expect(
 			trafficForbidden({
 				account_id: "a",

@@ -102,17 +102,6 @@ export function headerTitle(pathname: string): string {
 	return label;
 }
 
-export const DOCUMENT_TITLE_SUFFIX = "Giraffe";
-
 export function documentTitle(pathname: string): string {
-	const page = headerTitle(pathname);
-	return `${page} · ${DOCUMENT_TITLE_SUFFIX}`;
-}
-
-export function headerCrumbs(pathname: string): { href: string; label: string }[] {
-	const crumbs = breadcrumbsFor(pathname);
-	if (crumbs.length > 1) {
-		return crumbs.slice(0, -1);
-	}
-	return [{ href: "/", label: "Giraffe" }];
+	return `${headerTitle(pathname)} · Giraffe`;
 }

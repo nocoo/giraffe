@@ -13,9 +13,9 @@ const SIZES = {
 	lg: { avatar: "size-10", text: "0.875rem" },
 } as const;
 
-export type GithubUserSize = keyof typeof SIZES;
+type GithubUserSize = keyof typeof SIZES;
 
-export function GithubAvatar({
+function GithubAvatar({
 	login,
 	avatarUrl,
 	size = "sm",

@@ -59,10 +59,6 @@ export function accountFieldError(err: unknown): string | null {
 	return null;
 }
 
-export function accountsArePublic(rows: PublicAccount[]): boolean {
-	return rows.every((row) => !("token_ciphertext" in row) && !("token" in row));
-}
-
 export async function loadAccounts(): Promise<PublicAccount[]> {
 	const body = await apiGet<{ accounts: PublicAccount[] }>("accounts");
 	return body.accounts;

@@ -38,7 +38,9 @@ import { DataTimeSource } from "../components/layout/data-time";
 import { IconLabel } from "../components/layout/icon-label";
 import { Kpi, KpiRow } from "../components/layout/kpi";
 import { LanguageLabel } from "../components/layout/labels";
+import { PageSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLabel } from "../components/layout/project-identity";
+import { ShareBar } from "../components/layout/rank-bars";
 import { RepositoryScopeFilter, ScopeEmpty } from "../components/layout/repository-scope";
 import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SelectField } from "../components/layout/select-field";
@@ -77,7 +79,6 @@ import {
 import { FactoryHeatmap, FactoryPanel, FactorySpark, FactoryTreemap } from "./factory-charts";
 import { FactoryEmpty } from "./factory-empty";
 import { FactoryRepoTimes } from "./factory-repo-times";
-import { ActivityBar, FactorySkeleton } from "./factory-skeleton";
 import {
 	ActivityQuadrant,
 	BacklogPanel,
@@ -301,7 +302,7 @@ export function FactoryPage() {
 					{error}
 				</p>
 			) : null}
-			{loading && !snapshot ? <FactorySkeleton /> : null}
+			{loading && !snapshot ? <PageSkeleton label="正在读取工厂快照" cards={4} rows={4} /> : null}
 			{!loading && !snapshot ? <FactoryEmpty /> : null}
 			{snapshot && board ? (
 				<div className="factory-board" data-stale={stale || undefined}>
@@ -470,7 +471,36 @@ export function FactoryPage() {
 										value={n(board.totals.repos)}
 										subtitle={`${board.totals.private} 私有 · ${(board.totals.sizeKiB / 1048576).toFixed(2)} GiB Git 存储`}
 									>
-										<ActivityBar activity={board.activity} />
+										<ShareBar
+											label="仓库活跃度"
+											parts={[
+												{
+													key: "week",
+													label: "7 日内有提交",
+													value: board.activity.week,
+													color: "var(--color-basalt-chart-5)",
+												},
+												{
+													key: "month",
+													label: "30 日内",
+													value: board.activity.month,
+													color:
+														"color-mix(in srgb, var(--color-basalt-chart-5) 45%, var(--color-basalt-border))",
+												},
+												{
+													key: "dormant",
+													label: "沉寂",
+													value: board.activity.dormant,
+													color: "var(--color-basalt-muted-foreground)",
+												},
+												{
+													key: "unknown",
+													label: "未采集",
+													value: board.activity.unknown,
+													color: "var(--color-basalt-border)",
+												},
+											]}
+										/>
 									</Kpi>
 									<Kpi
 										icon={CircleDot}

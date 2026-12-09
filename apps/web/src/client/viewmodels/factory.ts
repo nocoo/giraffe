@@ -18,7 +18,7 @@ import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
 import { ApiError } from "../lib/errors";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { ensureSession, getActiveAccountId } from "./session";
-import { fetchKind, loadKind } from "./snapshot";
+import { loadKind } from "./snapshot";
 
 export type FactoryFilter = { language: string; topic: string; query: string };
 export const STREAM_LABELS: Record<FactoryStreamName, string> = {
@@ -61,8 +61,6 @@ export type FactoryDetail = {
 };
 export const loadFactory = (scope = getRepositoryScope()) =>
 	loadKind<FactoryViewSnapshot>(scopedResource("factory", scope));
-export const reloadFactory = (scope = getRepositoryScope()) =>
-	fetchKind<FactoryViewSnapshot>(scopedResource("factory", scope));
 
 export function factoryFreshness(repos: FactoryRepo[]): SnapshotFreshness {
 	return factoryEvidenceFreshness(repos);
@@ -729,14 +727,6 @@ export function dependencyEdges(repos: FactoryRepo[]) {
 		}
 	return [...edges.values()].sort(
 		(a, b) => b.references - a.references || a.source.localeCompare(b.source),
-	);
-}
-export function eventPage(items: FactoryEvent[], query: string, state: string) {
-	const q = query.toLowerCase();
-	return items.filter(
-		(e) =>
-			(!state || e.state === state) &&
-			(!q || `${e.title} ${e.id} ${e.author}`.toLowerCase().includes(q)),
 	);
 }
 export function safeGithubUrl(url: string): string {

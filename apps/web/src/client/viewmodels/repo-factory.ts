@@ -49,10 +49,6 @@ export function recordDefaultState(stream: FactoryStreamName): string {
 	return recordStateOptions(stream).some((option) => option.value === "open") ? "open" : "";
 }
 
-export function isRecordNumbered(stream: FactoryStreamName): boolean {
-	return stream === "prs" || stream === "issues";
-}
-
 export function recordNumber(event: Pick<FactoryEvent, "url">): string {
 	const match = /\/(?:pull|issues)\/(\d+)(?:\/|$)/.exec(event.url);
 	return match?.[1] ? `#${match[1]}` : "";

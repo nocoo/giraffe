@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { loadAlerts } from "./alerts";
 import { loadCi } from "./ci";
-import { factoryFreshness, loadFactory, loadFactoryDetail, reloadFactory } from "./factory";
+import { factoryFreshness, loadFactory, loadFactoryDetail } from "./factory";
 import { loadFocusSources } from "./focus";
 import { loadInbox, markRead, markReadAll } from "./inbox";
 import { loadInsightsBoard } from "./insights";
@@ -111,7 +111,6 @@ describe("repository scope", () => {
 			loadInbox(),
 			loadCi(),
 			loadFactory(),
-			reloadFactory(),
 			loadFocusSources(),
 		]);
 		const board = await loadInsightsBoard();
@@ -144,7 +143,6 @@ describe("repository scope", () => {
 			loadInbox("all"),
 			loadCi("all"),
 			loadFactory("all"),
-			reloadFactory("all"),
 			loadInsightsOptional("all"),
 			loadInsightsBoard("all"),
 		]);
