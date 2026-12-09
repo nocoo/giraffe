@@ -9,8 +9,7 @@ import {
 	activityPublication,
 	activityPublicationSql,
 } from "./activity-store";
-import type { CatalogRow } from "./catalog-history";
-import { catalogView } from "./catalog-read";
+import { type CatalogRow, catalogView } from "./catalog-read";
 import {
 	composeContent,
 	decodeContent,

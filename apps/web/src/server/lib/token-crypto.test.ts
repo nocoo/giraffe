@@ -4,7 +4,6 @@ import {
 	assertClassicPat,
 	decryptToken,
 	encryptToken,
-	parseEnvelope,
 	parseKeyBytes,
 	tokenLast4,
 } from "./token-crypto";
@@ -25,7 +24,7 @@ describe("token-crypto", () => {
 		const first = await encryptToken(PAT, key);
 		const second = await encryptToken(PAT, key);
 		expect(first).not.toBe(second);
-		const env = parseEnvelope(first);
+		const env = JSON.parse(first) as { v: number; iv: string; ct: string; tag: string };
 		expect(env.v).toBe(1);
 		const ct = atob(env.ct);
 		const tag = atob(env.tag);
@@ -47,6 +46,5 @@ describe("token-crypto", () => {
 		expect(() => parseKeyBytes("nope")).toThrow(ApiError);
 		expect(() => parseKeyBytes(btoa("short"))).toThrow(ApiError);
 		await expect(decryptToken("not-json", key)).rejects.toBeInstanceOf(ApiError);
-		expect(() => parseEnvelope("{}")).toThrow(ApiError);
 	});
 });

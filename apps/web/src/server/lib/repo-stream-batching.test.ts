@@ -4,9 +4,9 @@ import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { FACTORY_STREAMS } from "../../lib/factory-types";
-import { REPO_SNAPSHOT_TABS } from "../../lib/snapshot-kinds";
 import type { Env } from "../env";
 import { createApp } from "../index";
+import { REPO_SNAPSHOT_TABS } from "../routes/machine";
 import { createDb } from "./db/d1";
 import {
 	readFactoryResource,

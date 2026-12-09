@@ -6,7 +6,6 @@ import {
 	classifyGithubUnavailable,
 	GithubUnavailableError,
 	githubAccessRestricted,
-	unambiguousGithubNotFound,
 } from "./github-unavailable";
 
 const GITHUB_ORIGIN = "https://api.github.com";
@@ -26,8 +25,6 @@ export type GithubClient = {
 		type?: string;
 		path: string[];
 		reasonCode?: UnavailableReasonCode;
-		unambiguousNotFound?: true;
-		nodeNotFound?: true;
 	}>;
 	githubFetch: (url: string, init?: RequestInit) => Promise<Response>;
 	githubApi: (token: string, path: string, init?: RequestInit) => Promise<Response>;
@@ -345,7 +342,6 @@ export function createGithubClient(
 	env: Env,
 	fetchImpl: FetchImpl = fetch,
 	maxResponseBytes = DEFAULT_RESPONSE_BYTES,
-	beforeRequest?: () => Promise<void>,
 ): GithubClient {
 	const base = allowedBase(env);
 	const client: GithubClient = {
@@ -360,7 +356,6 @@ export function createGithubClient(
 			if (client.count >= MAX_FETCHES) {
 				throw new TruncatedError();
 			}
-			await beforeRequest?.();
 			client.count += 1;
 			if (target.pathname === "/graphql") client.requests.graphql += 1;
 			else client.requests.rest += 1;
@@ -446,38 +441,18 @@ export function createGithubClient(
 			const accessRestricted =
 				res.headers.has("x-github-sso") ||
 				githubAccessRestricted(JSON.stringify({ ...payload, data: undefined }));
-			client.graphqlErrors = errors.map((error) => {
-				const reportedId = /global id of ['"]([^'"\r\n]+)['"]/i.exec(error.message ?? "")?.[1];
-				const unambiguousNotFound =
-					!accessRestricted &&
-					error.type === "NOT_FOUND" &&
-					Array.isArray(error.path) &&
-					error.path.length === 1 &&
-					error.path[0] === "node" &&
-					unambiguousGithubNotFound(404, error.message);
-				return {
-					path: safePath(error.path),
-					...(error.type === undefined ? {} : { type: safeType(error.type) }),
-					...(unambiguousNotFound ? { unambiguousNotFound: true as const } : {}),
-					...(unambiguousNotFound &&
-					typeof variables.id === "string" &&
-					(reportedId === undefined || reportedId === variables.id) &&
-					payload.data !== null &&
-					typeof payload.data === "object" &&
-					Object.hasOwn(payload.data, "node") &&
-					(payload.data as Record<string, unknown>).node === null
-						? { nodeNotFound: true as const }
-						: {}),
-					...(["FORBIDDEN", "NOT_FOUND"].includes(error.type ?? "")
-						? {
-								reasonCode: accessRestricted
-									? "permission_denied"
-									: classifyGithubUnavailable(error.type === "NOT_FOUND" ? 404 : 403, error.message)
-											.reason_code,
-							}
-						: {}),
-				};
-			});
+			client.graphqlErrors = errors.map((error) => ({
+				path: safePath(error.path),
+				...(error.type === undefined ? {} : { type: safeType(error.type) }),
+				...(["FORBIDDEN", "NOT_FOUND"].includes(error.type ?? "")
+					? {
+							reasonCode: accessRestricted
+								? "permission_denied"
+								: classifyGithubUnavailable(error.type === "NOT_FOUND" ? 404 : 403, error.message)
+										.reason_code,
+						}
+					: {}),
+			}));
 			if (errors.some((e) => e.type === "RATE_LIMITED")) {
 				throw rateLimitError(res);
 			}

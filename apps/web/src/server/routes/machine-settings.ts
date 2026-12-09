@@ -1,10 +1,9 @@
 import type { Context } from "hono";
 import type { Env } from "../env";
-import { ApiError } from "../lib/errors";
+import { ApiError, timedJson } from "../lib/errors";
 import { requireCatalogRepo } from "../lib/machine-observations";
-import { assertMachineQuery } from "../lib/machine-query";
+import { assertMachineQuery } from "../lib/read-body";
 import { readStarReason, readStars, writeStar } from "../lib/repo-stars";
-import { timedJson } from "../lib/timed-json";
 import type { MachineVars } from "./machine";
 
 type Ctx = Context<{ Bindings: Env; Variables: MachineVars }>;
@@ -42,7 +41,7 @@ export async function machineSetting(c: Ctx) {
 		`${c.req.param("owner")}/${c.req.param("name")}`,
 	);
 	const reason = await readStarReason(c.req.raw);
-	const { item, changed } = await writeStar(
+	const item = await writeStar(
 		db,
 		account,
 		repo,
@@ -51,6 +50,5 @@ export async function machineSetting(c: Ctx) {
 		reason,
 		new Date().toISOString(),
 	);
-	c.set("starUnchanged", !changed);
 	return c.json(item);
 }

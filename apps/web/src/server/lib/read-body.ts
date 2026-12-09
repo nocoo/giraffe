@@ -54,3 +54,8 @@ export async function readJson(
 		throw new ApiError(400, "validation_failed", "invalid json");
 	}
 }
+
+export function assertMachineQuery(query: Record<string, string>, allowed: string[] = []): void {
+	if (Object.keys(query).some((key) => !allowed.includes(key)))
+		throw new ApiError(400, "validation_failed", "unsupported query parameters");
+}

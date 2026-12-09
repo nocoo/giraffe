@@ -14,11 +14,6 @@ export function lifecycleSearchRange(days: RefreshDay[]): string | null {
 	return `${toGithubSecond(first.since)}..${toGithubSecond(untilExclusive)}`;
 }
 
-/** @deprecated use lifecycleSearchRange */
-export function lifecycleCalendarRange(days: RefreshDay[]): string | null {
-	return lifecycleSearchRange(days);
-}
-
 export function mergedPrSearchQuery(repo: string, range: string): string {
 	return `repo:${repo} is:pr is:merged merged:${range}`;
 }

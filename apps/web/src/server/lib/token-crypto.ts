@@ -93,16 +93,3 @@ export async function decryptToken(envelopeJson: string, keyBytes: Uint8Array): 
 		throw new ApiError(500, "encryption_misconfigured", "decrypt failed");
 	}
 }
-
-export function parseEnvelope(envelopeJson: string): TokenEnvelope {
-	const parsed = JSON.parse(envelopeJson) as TokenEnvelope;
-	if (
-		parsed.v !== 1 ||
-		typeof parsed.iv !== "string" ||
-		typeof parsed.ct !== "string" ||
-		typeof parsed.tag !== "string"
-	) {
-		throw new ApiError(500, "encryption_misconfigured", "invalid envelope");
-	}
-	return parsed;
-}

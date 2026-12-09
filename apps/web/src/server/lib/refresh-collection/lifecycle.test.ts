@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	closedIssueSearchQuery,
 	dropStaleOpen,
-	lifecycleCalendarRange,
 	lifecycleEvents,
 	lifecycleFromResponse,
 	lifecycleSearchFields,
@@ -28,7 +27,6 @@ describe("lifecycle search helpers", () => {
 			},
 		];
 		expect(lifecycleSearchRange(days)).toBe("2026-10-28T16:00:00Z..2026-10-31T15:59:59Z");
-		expect(lifecycleCalendarRange(days)).toBe(lifecycleSearchRange(days));
 		expect(lifecycleSearchRange([days[0] ?? { date: "", since: "", until: "" }])).toBe(
 			"2026-10-28T16:00:00Z..2026-10-29T15:59:59Z",
 		);

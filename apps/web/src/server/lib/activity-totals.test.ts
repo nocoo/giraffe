@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ActivityPr, ActivityRepo, ActivityRun } from "../../lib/activity-types";
-import { activityReadContentVersion, readActivityTotals } from "./activity-totals";
+import { readActivityTotals } from "./activity-totals";
 
 function repository(name: string): ActivityRepo {
 	const repo: ActivityRepo = {
@@ -141,12 +141,4 @@ it("adds nonzero counts and red workflows only from proven repository metrics", 
 			]),
 		},
 	});
-});
-
-it("binds activity content versions to the frozen publication and read derivation", async () => {
-	const version = await activityReadContentVersion("saved-hash");
-	expect(version).toMatch(/^sha256:[a-f0-9]{64}$/);
-	expect(version).not.toBe("saved-hash");
-	expect(await activityReadContentVersion("saved-hash")).toBe(version);
-	expect(await activityReadContentVersion("another-hash")).not.toBe(version);
 });

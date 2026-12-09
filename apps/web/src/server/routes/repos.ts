@@ -28,7 +28,7 @@ export async function setRepoStar(
 		throw new ApiError(409, "account_conflict", "account changed");
 	const repo = await requireCatalogRepo(db, account.id, `${owner}/${name}`);
 	const now = new Date().toISOString();
-	const { item } = await writeStar(
+	const item = await writeStar(
 		db,
 		account.id,
 		repo,

@@ -13,8 +13,6 @@ export const contributionCalendarQuery = `query RefreshContributionCalendar($sin
  viewer { contributionsCollection(from:$since,to:$until) { restrictedContributionsCount contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } }
  rateLimit { remaining resetAt }
 }`;
-/** @deprecated Account catalog is paginated separately from chunked contribution calendar fetches. */
-export const accountQuery = accountCatalogQuery;
 export function repositoryQuery(days: RefreshDay[], needed: string[], lifecycle = false) {
 	const releases = needed.includes("releases")
 		? `releases(first:100,orderBy:{field:CREATED_AT,direction:DESC}) { totalCount ${page} nodes { id databaseId name tagName url isDraft isPrerelease publishedAt createdAt updatedAt } }`

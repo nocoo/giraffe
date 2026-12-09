@@ -1,6 +1,6 @@
-import type { Identity } from "./lib/access-identity";
 import type { Db } from "./lib/db/d1";
 import type { SourceTiming } from "./lib/source-timing";
+import type { Identity } from "./middleware/access";
 
 export type AppVars = {
 	db: Db;

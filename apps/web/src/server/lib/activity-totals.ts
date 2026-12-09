@@ -1,6 +1,5 @@
 import type { ActivityRepo, ActivitySnapshot } from "../../lib/activity-types";
 import { activityTotals } from "./activity";
-import { contentVersion } from "./content-version";
 
 type Metric = keyof ActivitySnapshot["totals"];
 type Missing = {
@@ -66,8 +65,4 @@ export function readActivityTotals(
 	);
 	totals.red_default_branch = red.length || empty ? red.flat() : null;
 	return { totals, totals_partial: missing.length > 0, totals_coverage: { missing } };
-}
-
-export function activityReadContentVersion(publication: string) {
-	return contentVersion("activity", { input: publication, derivation: "metric-totals-v1" });
 }

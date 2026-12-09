@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildClientSchema, type IntrospectionQuery, parse, validate } from "graphql";
 import { describe, expect, it } from "vitest";
-import { accountQuery, itemQuery, repositoryQuery } from "./queries";
+import { accountCatalogQuery, itemQuery, repositoryQuery } from "./queries";
 
 const introspection = JSON.parse(
 	readFileSync(
@@ -29,7 +29,7 @@ function assertValidQuery(document: string) {
 
 describe("refresh GraphQL documents", () => {
 	it("parses and validates RefreshAccount", () => {
-		assertValidQuery(accountQuery);
+		assertValidQuery(accountCatalogQuery);
 	});
 	it("parses and validates RefreshRepository without lifecycle search", () => {
 		assertValidQuery(repositoryQuery(sampleDays, ["issues", "prs", "commits", "releases"], false));

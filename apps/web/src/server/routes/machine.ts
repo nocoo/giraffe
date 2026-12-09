@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { etag, RETAINED_304_HEADERS } from "hono/etag";
 import { resourceCollection, resourceId } from "../../lib/agent-resource";
-import { REPO_SNAPSHOT_TABS } from "../../lib/snapshot-kinds";
 import type { AppVars, Env } from "../env";
 import {
 	createResource,
@@ -21,19 +20,17 @@ import { accountObservationDataVersion } from "../lib/dashboard-data-version";
 import { dashboardCacheKey, respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getAccount } from "../lib/db/accounts";
 import { createDb } from "../lib/db/d1";
-import { ApiError } from "../lib/errors";
+import { ApiError, timedJson } from "../lib/errors";
 import { readContributions } from "../lib/machine-contributions";
 import {
 	readMachineFactoryStream,
 	readMachineRepositoryObservation,
 } from "../lib/machine-observations";
-import { assertMachineQuery } from "../lib/machine-query";
 import { readSources } from "../lib/machine-sources";
-import { readJson } from "../lib/read-body";
+import { assertMachineQuery, readJson } from "../lib/read-body";
 import type { AccountObservationResource } from "../lib/saved-observation-statements";
 import { snapshotScope } from "../lib/snapshot-scope";
 import { SourceTiming } from "../lib/source-timing";
-import { timedJson } from "../lib/timed-json";
 import { activityHeaders, getActivity } from "./activity";
 import { getMachineSettings, getMachineStars, machineSetting } from "./machine-settings";
 import { machineRefresh } from "./refresh";
@@ -41,10 +38,21 @@ import { machineRepoAgentState } from "./repo-agent-state";
 import { machineRepoMeta } from "./repo-meta";
 import { latestReport } from "./report-latest";
 
+export const REPO_SNAPSHOT_TABS = [
+	"details",
+	"actions",
+	"traffic",
+	"security",
+	"issues",
+	"prs",
+	"releases",
+	"languages",
+	"contributors",
+] as const;
+
 type Principal = NonNullable<Awaited<ReturnType<typeof authenticateApiToken>>>;
 export type MachineVars = AppVars & {
 	principal: Principal;
-	starUnchanged: boolean | undefined;
 };
 export function machineApi() {
 	const app = new Hono<{ Bindings: Env; Variables: MachineVars }>();
@@ -106,7 +114,7 @@ export function machineApi() {
 		else await next();
 		if (timing && (c.res.status === 200 || c.res.status === 304))
 			c.header("Server-Timing", timing.header());
-		if (!["GET", "HEAD"].includes(c.req.method) && c.res.status < 400 && !c.get("starUnchanged"))
+		if (!["GET", "HEAD"].includes(c.req.method) && c.res.status < 400)
 			await recordApiTokenUse(c.get("db"), principal.accountId, principal.id);
 	});
 	app.get("/me", async (c) => {
@@ -188,17 +196,13 @@ export function machineApi() {
 		},
 	);
 	app.get("/accounts/:account/stars", getMachineStars);
-	app.all(
-		"/accounts/:account/catalog/changes",
-		async (c, next) => {
-			if (c.req.method !== "GET")
-				throw new ApiError(405, "method_not_allowed", "Catalog history is read-only");
-			await next();
-		},
-		etag({ weak: false, retainedHeaders: [...RETAINED_304_HEADERS, "referrer-policy"] }),
-		async (c) =>
-			c.json(await readCatalogChanges(c.get("db"), c.get("principal").accountId, c.req.queries())),
-	);
+	app.all("/accounts/:account/catalog/changes", async (c) => {
+		if (c.req.method !== "GET")
+			throw new ApiError(405, "method_not_allowed", "Catalog history is read-only");
+		return c.json(
+			await readCatalogChanges(c.get("db"), c.get("principal").accountId, c.req.queries()),
+		);
+	});
 	app.get("/accounts/:account/activity", activityHeaders, getActivity);
 	app.all("/accounts/:account/stars/:owner/:name", machineSetting);
 	app.get(

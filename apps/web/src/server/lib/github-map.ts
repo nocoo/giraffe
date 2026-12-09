@@ -143,73 +143,6 @@ export function mapPullRequests(nodes: unknown[]): unknown[] {
 	});
 }
 
-export function mapNotifications(rows: unknown[]): unknown[] {
-	if (!Array.isArray(rows)) {
-		return [];
-	}
-	return rows.flatMap((raw) => {
-		if (!raw || typeof raw !== "object") {
-			return [];
-		}
-		const n = raw as Record<string, unknown>;
-		const subject = n.subject as { title?: string; url?: string } | undefined;
-		const repo = n.repository as { full_name?: string } | undefined;
-		return [
-			{
-				id: String(n.id ?? ""),
-				unread: Boolean(n.unread),
-				reason: String(n.reason ?? ""),
-				updated_at: String(n.updated_at ?? ""),
-				title: String(subject?.title ?? n.title ?? ""),
-				url: String(subject?.url ?? n.url ?? ""),
-				name_with_owner: String(repo?.full_name ?? n.name_with_owner ?? ""),
-			},
-		];
-	});
-}
-
-export function mapDependabotAlerts(nameWithOwner: string, nodes: unknown[]): unknown[] {
-	return nodes.flatMap((raw) => {
-		if (!raw || typeof raw !== "object") {
-			return [];
-		}
-		const n = raw as Record<string, unknown>;
-		const advisory = n.securityAdvisory as { summary?: string; permalink?: string } | undefined;
-		const vuln = n.securityVulnerability as { severity?: string } | undefined;
-		return [
-			{
-				name_with_owner: nameWithOwner,
-				source: "dependabot",
-				severity: String(vuln?.severity ?? "").toLowerCase(),
-				summary: String(advisory?.summary ?? ""),
-				url: String(advisory?.permalink ?? ""),
-			},
-		];
-	});
-}
-
-export function mapCodeScanningAlerts(nameWithOwner: string, rows: unknown[]): unknown[] {
-	if (!Array.isArray(rows)) {
-		return [];
-	}
-	return rows.flatMap((raw) => {
-		if (!raw || typeof raw !== "object") {
-			return [];
-		}
-		const n = raw as Record<string, unknown>;
-		const rule = n.rule as { description?: string; security_severity_level?: string } | undefined;
-		return [
-			{
-				name_with_owner: nameWithOwner,
-				source: "code_scanning",
-				severity: String(rule?.security_severity_level ?? n.severity ?? "").toLowerCase(),
-				summary: String(rule?.description ?? n.summary ?? ""),
-				url: String(n.html_url ?? n.url ?? ""),
-			},
-		];
-	});
-}
-
 export function mapRepoDetails(body: Record<string, unknown>): Record<string, unknown> {
 	const license = body.license as { spdx_id?: string } | string | null | undefined;
 	return {
@@ -254,30 +187,6 @@ export function mapActionRuns(body: unknown): unknown[] {
 	});
 }
 
-export function mapTraffic(
-	body: unknown,
-	listKey: "views" | "clones",
-): {
-	count: number;
-	uniques: number;
-	points: unknown[];
-} {
-	if (!body || typeof body !== "object") {
-		return { count: 0, uniques: 0, points: [] };
-	}
-	const n = body as Record<string, unknown>;
-	const points = Array.isArray(n[listKey])
-		? (n[listKey] as unknown[])
-		: Array.isArray(n.points)
-			? n.points
-			: [];
-	return {
-		count: Number(n.count ?? 0),
-		uniques: Number(n.uniques ?? 0),
-		points,
-	};
-}
-
 export function mapReleases(rows: unknown[]): unknown[] {
 	if (!Array.isArray(rows)) {
 		return [];
@@ -299,28 +208,4 @@ export function mapReleases(rows: unknown[]): unknown[] {
 			},
 		];
 	});
-}
-
-export function mapContributors(rows: unknown[]): unknown[] {
-	if (!Array.isArray(rows)) {
-		return [];
-	}
-	return rows.flatMap((raw) => {
-		if (!raw || typeof raw !== "object") {
-			return [];
-		}
-		const n = raw as Record<string, unknown>;
-		return [
-			{
-				login: String(n.login ?? ""),
-				avatar_url: String(n.avatar_url ?? ""),
-				html_url: String(n.html_url ?? ""),
-				contributions: Number(n.contributions ?? 0),
-			},
-		];
-	});
-}
-
-export function emptyTraffic(): { count: number; uniques: number; points: unknown[] } {
-	return { count: 0, uniques: 0, points: [] };
 }

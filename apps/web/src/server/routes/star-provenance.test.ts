@@ -292,7 +292,16 @@ it("lets the last star write win when an owner arrives after the agent catalog r
 
 it("fails closed when D1 omits the saved star result", async () => {
 	const setup = await fixture();
-	vi.spyOn(setup.raw, "batch").mockResolvedValue([]);
+	const prepare = setup.raw.prepare.bind(setup.raw);
+	vi.spyOn(setup.raw, "prepare").mockImplementation((sql) => {
+		const stmt = prepare(sql);
+		if (!sql.includes("INSERT INTO repo_stars")) return stmt;
+		const bind = stmt.bind.bind(stmt);
+		return {
+			...stmt,
+			bind: (...values: unknown[]) => ({ ...bind(...values), first: async () => null }),
+		} as D1PreparedStatement;
+	});
 	const response = await setup.machine("PUT");
 	expect(response.status).toBe(500);
 	expect(await response.json()).toMatchObject({ error: { code: "db_error" } });

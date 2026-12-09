@@ -1,4 +1,4 @@
-import { type EnvMode, envMode } from "../env";
+import type { EnvMode } from "../env";
 import { ApiError } from "../lib/errors";
 
 export function allowedOrigin(mode: EnvMode): string {
@@ -24,8 +24,4 @@ export function assertOrigin(request: Request, mode: EnvMode, bypass = false): v
 		return;
 	}
 	throw new ApiError(403, "origin_forbidden", "origin not allowed");
-}
-
-export function originFromEnv(environment: string | undefined): string {
-	return allowedOrigin(envMode(environment));
 }

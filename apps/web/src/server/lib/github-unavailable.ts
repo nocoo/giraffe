@@ -38,7 +38,6 @@ export function classifyGithubUnavailable(status: number, message: unknown) {
 
 export class GithubUnavailableError extends ApiError {
 	readonly reasonCode: UnavailableReasonCode;
-	readonly unambiguousNotFound: boolean;
 
 	constructor(
 		status: number,
@@ -57,18 +56,7 @@ export class GithubUnavailableError extends ApiError {
 			upstreamStatus,
 		);
 		this.reasonCode = classified.reason_code;
-		this.unambiguousNotFound = !accessRestricted && unambiguousGithubNotFound(status, message);
 	}
-}
-
-export function unambiguousGithubNotFound(status: number, message: unknown): boolean {
-	return (
-		status === 404 &&
-		typeof message === "string" &&
-		/^(?:not found|could not resolve to a node with the global id of ['"][^'"\r\n]+['"]\.?)$/i.test(
-			message.trim(),
-		)
-	);
 }
 
 export function githubUnavailability(error: unknown) {

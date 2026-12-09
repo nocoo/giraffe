@@ -1,7 +1,7 @@
 import { securitySnapshot } from "../../lib/security";
 import { decodeContent, withContent } from "./content-version";
 import { ApiError } from "./errors";
-import { emptyTraffic, mapRepoDetails } from "./github-map";
+import { mapRepoDetails } from "./github-map";
 
 const MAX = 1_500_000;
 
@@ -216,7 +216,8 @@ function emptySnapshot(kind: string, fetchedAt: string): Record<string, unknown>
 		return { ...base, runs: [] };
 	}
 	if (kind.endsWith(":traffic")) {
-		return { ...base, forbidden: false, views: emptyTraffic(), clones: emptyTraffic() };
+		const empty = { count: 0, uniques: 0, points: [] };
+		return { ...base, forbidden: false, views: empty, clones: { ...empty } };
 	}
 	if (kind.endsWith(":security")) {
 		return { ...base, unavailable: true, dependabot_open: null, code_scanning_open: null };

@@ -4,7 +4,7 @@ import type {
 	FactoryStreamData,
 	FactoryStreamName,
 } from "../../lib/factory-types";
-import type { CatalogRow } from "./catalog-history";
+import type { CatalogRow } from "./catalog-read";
 import { decodeContent } from "./content-version";
 import type { Db } from "./db/d1";
 import { snapshotFromRows } from "./db/snapshots";

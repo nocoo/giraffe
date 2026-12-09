@@ -1,6 +1,5 @@
 import type { FactorySnapshot } from "../../lib/factory-types";
-import type { CatalogRow } from "./catalog-history";
-import { catalogView } from "./catalog-read";
+import { type CatalogRow, catalogView } from "./catalog-read";
 import type { Db } from "./db/d1";
 import { normalizePublication } from "./db/factory-runs";
 import { snapshotFromRows } from "./db/snapshots";

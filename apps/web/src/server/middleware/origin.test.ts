@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../lib/errors";
-import { allowedOrigin, assertOrigin, originFromEnv } from "./origin";
+import { allowedOrigin, assertOrigin } from "./origin";
 
 describe("origin", () => {
 	it("allows GET without origin and rejects bad POST origins", () => {
@@ -25,7 +25,6 @@ describe("origin", () => {
 			),
 		).toThrow(ApiError);
 		expect(allowedOrigin("production")).toBe("https://giraffe.hexly.ai");
-		expect(originFromEnv("test")).toBe("https://giraffe.dev.hexly.ai");
 		assertOrigin(new Request("http://x/api/repos", { method: "HEAD" }), "production");
 		assertOrigin(new Request("http://x/api/repos", { method: "OPTIONS" }), "development");
 	});

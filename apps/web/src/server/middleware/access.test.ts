@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Env } from "../env";
-import { ACCESS_TEAM_DOMAIN } from "../lib/access-config";
 import { ApiError } from "../lib/errors";
-import { accessBypass, resolveIdentity } from "./access";
+import { ACCESS_TEAM_DOMAIN, accessBypass, resolveIdentity } from "./access";
 
 function env(partial: Partial<Env>): Env {
 	return {

@@ -4,7 +4,7 @@ import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
 import { contributionDate, contributionDates, contributionTypes } from "./factory-contributions";
 import { observationEnvelope } from "./machine-observations";
-import { assertMachineQuery } from "./machine-query";
+import { assertMachineQuery } from "./read-body";
 import { savedAccountPublication } from "./refresh-collection/store";
 import { decodePublication, type PublicationPage } from "./saved-observation-read";
 import { publicationSnapshotStatement } from "./saved-observation-statements";

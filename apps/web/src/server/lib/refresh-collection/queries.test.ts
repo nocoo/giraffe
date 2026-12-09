@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import type { RefreshDay } from "../../../lib/refresh-types";
 import {
 	accountCatalogQuery,
-	accountQuery,
 	contributionCalendarQuery,
 	itemQuery,
 	repositoryQuery,
@@ -29,7 +28,6 @@ function topLevelFields(document: string): string[] {
 
 const documents: Array<{ name: string; query: string; rateLimitTopLevel?: boolean }> = [
 	{ name: "accountCatalogQuery", query: accountCatalogQuery, rateLimitTopLevel: true },
-	{ name: "accountQuery", query: accountQuery, rateLimitTopLevel: true },
 	{ name: "contributionCalendarQuery", query: contributionCalendarQuery, rateLimitTopLevel: true },
 	{
 		name: "repositoryQuery",

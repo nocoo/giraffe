@@ -1,11 +1,21 @@
 import { z } from "zod";
-import type { CatalogChanges } from "../../lib/catalog-types";
 import type { FactoryRepo } from "../../lib/factory-types";
-import { type CatalogRow, catalogWireRow } from "./catalog-history";
 import { identifyCatalogRow } from "./catalog-identity";
 import { storedContent, withContent } from "./content-version";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
+
+export type CatalogRow = {
+	identity_key: string;
+	github_id: string | null;
+	repo: string;
+	row_payload?: string;
+	first_seen_at: string | null;
+	last_seen_at: string | null;
+	removed_at: string | null;
+	archived_changed_at: string | null;
+	name_current?: number;
+};
 
 export function catalogFactoryRepo<Repo extends Pick<FactoryRepo, "id" | "name" | "observation">>(
 	repo: Repo,
@@ -44,7 +54,7 @@ export function catalogInclude(query: Record<string, string[]>) {
 export function catalogView(
 	snapshot: Record<string, unknown> | null,
 	rows: CatalogRow[],
-	includeRemoved = false,
+	_includeRemoved = false,
 ) {
 	if (!snapshot || !Array.isArray(snapshot.repos)) return snapshot;
 	const current = snapshot.repos.flatMap((value) => {
@@ -78,22 +88,13 @@ export function catalogView(
 			),
 		];
 	});
-	return withContent(
-		{
-			...snapshot,
-			repos: [
-				...current,
-				...(includeRemoved ? rows.filter((row) => row.removed_at).map(catalogWireRow) : []),
-			],
-		},
-		storedContent(snapshot),
-	);
+	return withContent({ ...snapshot, repos: current }, storedContent(snapshot));
 }
 export async function readCatalogChanges(
 	_db: Db,
 	_account: string,
 	query: Record<string, string[]>,
-): Promise<CatalogChanges> {
+): Promise<never> {
 	if (Object.keys(query).some((key) => key !== "since") || query.since?.length !== 1)
 		throw new ApiError(400, "validation_failed", "A single since timestamp is required");
 	const parsed = z.string().datetime({ offset: true }).safeParse(query.since[0]);

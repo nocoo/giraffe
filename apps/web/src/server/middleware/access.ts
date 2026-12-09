@@ -1,7 +1,20 @@
 import { type Env, envMode } from "../env";
-import { ACCESS_AUD, ACCESS_TEAM_DOMAIN } from "../lib/access-config";
-import { type Identity, identityFromClaims } from "../lib/access-identity";
 import { ApiError } from "../lib/errors";
+
+export const ACCESS_TEAM_DOMAIN = "https://nocoo.cloudflareaccess.com";
+export const ACCESS_AUD = "708cd6083298fe4ff68440b542fb1d440f5c5fcd399b17f6f44a21cb4d4cf2c6";
+
+export type Identity = {
+	email: string;
+	name: string;
+};
+
+export function identityFromClaims(email: unknown, name: unknown): Identity {
+	if (typeof email !== "string" || email.length === 0) {
+		throw new Error("missing email");
+	}
+	return { email, name: typeof name === "string" && name.length > 0 ? name : email };
+}
 
 const STUB: Identity = { email: "dev@local", name: "dev" };
 

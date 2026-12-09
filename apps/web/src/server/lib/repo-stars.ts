@@ -41,20 +41,13 @@ export async function writeStar(
 	reason: string | null,
 	now: string,
 ) {
-	const [written, saved] = await db.batch<StarRow>([
-		db
-			.prepare(
-				"INSERT INTO repo_stars(account_id,repo,starred,source,updated_at,reason) VALUES(?,?,?,?,?,?) ON CONFLICT(account_id,repo) DO UPDATE SET starred=excluded.starred,source=excluded.source,updated_at=excluded.updated_at,reason=excluded.reason RETURNING repo,starred,source,updated_at,reason",
-			)
-			.bind(account, repo, Number(starred), source, now, reason),
-		db
-			.prepare(
-				"SELECT repo,starred,source,updated_at,reason FROM repo_stars WHERE account_id=? AND repo=?",
-			)
-			.bind(account, repo),
-	]);
-	const row = saved?.results[0];
+	const row = await db
+		.prepare(
+			"INSERT INTO repo_stars(account_id,repo,starred,source,updated_at,reason) VALUES(?,?,?,?,?,?) ON CONFLICT(account_id,repo) DO UPDATE SET starred=excluded.starred,source=excluded.source,updated_at=excluded.updated_at,reason=excluded.reason RETURNING repo,starred,source,updated_at,reason",
+		)
+		.bind(account, repo, Number(starred), source, now, reason)
+		.first<StarRow>();
 	if (!row) throw new ApiError(500, "db_error", "star result missing");
 	await invalidateDashboardWarmCacheSafely(db, account);
-	return { item: record(row), changed: Boolean(written?.results.length) };
+	return record(row);
 }
