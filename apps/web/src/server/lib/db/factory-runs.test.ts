@@ -18,7 +18,7 @@ it("reads the current refresh publication independently of retired factory heads
 	await db.batch(await savedObservationStmts(db, "a", "factory", snapshot, snapshot.fetched_at));
 	expect(await publishedFactory(db, "a")).toMatchObject({ runId: snapshot.runId });
 	const publication = await raw
-		.prepare("SELECT payload FROM refresh_publications WHERE account_id='a'")
+		.prepare("SELECT payload FROM refresh_snapshots WHERE account_id='a' AND kind='factory'")
 		.first<{ payload: string }>();
 	expect(JSON.parse(publication?.payload ?? "null")).toEqual(await publishedFactory(db, "a"));
 	const version = { ...snapshot, runId: "saved-version" };

@@ -258,7 +258,6 @@ it("serves contribution calendar from refresh_accounts when the published factor
 it("serves contribution calendar from refresh_accounts when no published factory snapshot exists", async () => {
 	const s = await setup();
 	await s.db.prepare("DELETE FROM refresh_snapshots").run();
-	await s.db.prepare("DELETE FROM refresh_publications").run();
 	await s.db
 		.prepare(
 			"INSERT INTO refresh_accounts(account_id,payload,fetched_at) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET payload=excluded.payload,fetched_at=excluded.fetched_at",
@@ -284,7 +283,6 @@ it("reports missing publications and calendars instead of empty success", async 
 	s.snapshot.contribution = null;
 	await s.save();
 	expect((await s.call()).status).toBe(409);
-	await s.db.prepare("DELETE FROM refresh_publications").run();
 	await s.db.prepare("DELETE FROM refresh_snapshots").run();
 	for (const query of [
 		"?since=2026-09-15&until=2026-09-14",

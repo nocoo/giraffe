@@ -668,21 +668,25 @@ it("projects the latest saved publication rate over an older publication", async
 	expect(await read()).toMatchObject({ runId: snap.runId, rate: older });
 	await db
 		.prepare(
-			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=?",
+			"UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=? AND kind='factory'",
 		)
 		.bind(JSON.stringify(latest), snap.account_id)
 		.run();
 	expect(await read()).toMatchObject({ runId: snap.runId, rate: latest });
 	await db
 		.prepare(
-			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate.resetAt',?) WHERE account_id=?",
+			"UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate.resetAt',?) WHERE account_id=? AND kind='factory'",
 		)
 		.bind(new Date(Date.now() - 1_000).toISOString(), snap.account_id)
 		.run();
+	const beforeExpiredRead = (
+		await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all()
+	).results;
 	expect(await read()).toMatchObject({ rate: null });
 	expect(
 		(await db.prepare("SELECT kind,payload FROM refresh_snapshots ORDER BY kind").all()).results,
-	).toEqual(saved);
+	).toEqual(beforeExpiredRead);
+	expect(saved).toBeTruthy();
 });
 
 it.each([

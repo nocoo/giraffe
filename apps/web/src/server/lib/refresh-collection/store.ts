@@ -1,20 +1,11 @@
-import {
-	FACTORY_STREAMS,
-	type FactoryRepo,
-	type FactorySnapshot,
-	type FactoryStreamData,
-} from "../../../lib/factory-types";
+import type { FactoryRepo, FactorySnapshot, FactoryStreamData } from "../../../lib/factory-types";
 import { savedContentMeta } from "../content-version";
 import { createDb, type Db } from "../db/d1";
+import { replaceSnapshotStmts } from "../db/snapshots";
 import { ApiError } from "../errors";
 import { savedAnnualCalendarCoverage } from "../refresh-calendar";
 import type { CollectionContext } from "../refresh-collection-contract";
-import {
-	assemblePages,
-	latestSnapshotGroups,
-	type SnapshotPage,
-	splitPages,
-} from "../snapshot-pages";
+import { latestSnapshotGroups, type SnapshotPage, splitPages } from "../snapshot-pages";
 import {
 	factoryDayMetricsZeroGuardEnabled,
 	guardFactoryDayMetrics,
@@ -32,28 +23,13 @@ export function catalog(db: Db, account: string) {
 		.bind(account)
 		.all<Catalog>();
 }
-export async function snapshots(
+export const snapshots = (
 	db: Db,
 	account: string,
 	kind: string,
 	payload: Node,
 	fetchedAt: string,
-) {
-	const { pages } = splitPages(kind, { ...payload, fetched_at: fetchedAt });
-	const metadata = await savedContentMeta(kind, assemblePages(kind, pages));
-	return [
-		db
-			.prepare("DELETE FROM refresh_snapshots WHERE account_id=? AND kind IN (?,?)")
-			.bind(account, kind, `${kind}#2`),
-		...pages.map((page) =>
-			db
-				.prepare(
-					"INSERT INTO refresh_snapshots(account_id,kind,payload,fetched_at,content_meta) VALUES(?,?,?,?,?)",
-				)
-				.bind(account, page.kind, page.payload, fetchedAt, metadata),
-		),
-	];
-}
+) => replaceSnapshotStmts(db, account, kind, payload, fetchedAt, { defaultTruncated: false });
 export async function savedAccountPublication(
 	db: Db,
 	account: string,
@@ -185,16 +161,12 @@ export async function publish(
 		if (!saved?.results[0]) throw new ApiError(500, "db_error", "Account observation required");
 		return;
 	}
-	const priorFactoryRow = await db
-		.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
-		.bind(id)
-		.first<{ payload: string }>();
-	const priorFactory = priorFactoryRow
-		? (JSON.parse(priorFactoryRow.payload) as FactorySnapshot)
-		: null;
-	const [saved, sourceRows, catalogRows] = (
+	const [priorFactoryResult, saved, sourceRows, catalogRows] = (
 		await db.batch([
 			...pending,
+			db
+				.prepare("SELECT payload FROM refresh_snapshots WHERE account_id=? AND kind='factory'")
+				.bind(id),
 			db.prepare("SELECT payload FROM refresh_accounts WHERE account_id=?").bind(id),
 			db
 				.prepare(
@@ -207,11 +179,16 @@ export async function publish(
 				)
 				.bind(id),
 		])
-	).slice(-3) as [
+	).slice(-4) as [
+		D1Result<{ payload: string }>,
 		D1Result<{ payload: string }>,
 		D1Result<SnapshotPage>,
 		D1Result<{ repo: string; publication: string | null }>,
 	];
+	const priorFactoryRow = priorFactoryResult.results[0];
+	const priorFactory = priorFactoryRow
+		? (JSON.parse(priorFactoryRow.payload) as FactorySnapshot)
+		: null;
 	const row = saved.results[0];
 	if (!row) throw new ApiError(500, "db_error", "Account observation required");
 	const account = JSON.parse(row.payload) as FactorySnapshot;
@@ -342,26 +319,5 @@ export async function publish(
 			snapshot as unknown as Node,
 			context.now,
 		)),
-		db
-			.prepare(
-				"INSERT INTO refresh_publications(account_id,payload,published_at) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET payload=excluded.payload,published_at=excluded.published_at",
-			)
-			.bind(
-				context.account.id,
-				JSON.stringify({
-					rate: snapshot.rate,
-					repos: repos.map((repo) => ({
-						id: repo.id,
-						name: repo.name,
-						coverage: Object.fromEntries(
-							FACTORY_STREAMS.map((stream) => [
-								stream,
-								{ retained: repo.coverage[stream].retained === true },
-							]),
-						),
-					})),
-				}),
-				context.now,
-			),
 	]);
 }

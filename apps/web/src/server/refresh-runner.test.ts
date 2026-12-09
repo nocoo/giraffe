@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { annualContributionCalendar } from "../../../../tests/fixtures/contribution-calendar";
 import { sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import type { Env } from "./env";
-import * as warmRun from "./lib/dashboard-warm-run";
 import { createDb } from "./lib/db/d1";
 import { ApiError } from "./lib/errors";
 import * as collectionStore from "./lib/refresh-collection/store";
@@ -1649,30 +1648,24 @@ it("clears resolved failure code, drains large runs across D1 budget, and attrib
 	});
 });
 
-it("defers factory publication to the last repository and warms dashboard cache once per run", async () => {
+it("defers factory publication to the last repository", async () => {
 	const f = await setup();
-	const warmSpy = vi.spyOn(warmRun, "warmDashboardResponsesAfterPublish").mockResolvedValue();
-	try {
-		collectors.collectAccount.mockResolvedValue({
-			repos: ["octo/one", "octo/two", "octo/three"],
-			...collected(1, 1, 0),
-		});
-		const flags: boolean[] = [];
-		collectors.collectRepository.mockImplementation(async (context) => {
-			flags.push(context.publishFactorySnapshot !== false);
-			return collected(1, 1, 0);
-		});
-		const run = await startRefresh(f.env, "account", {});
-		await f.runner.alarm();
-		expect(await getRefreshRun(f.db(), "account", run.id)).toMatchObject({
-			status: "completed",
-			completedRepos: 3,
-		});
-		expect(flags).toEqual([false, false, true]);
-		expect(warmSpy).toHaveBeenCalledTimes(1);
-	} finally {
-		warmSpy.mockRestore();
-	}
+	collectors.collectAccount.mockResolvedValue({
+		repos: ["octo/one", "octo/two", "octo/three"],
+		...collected(1, 1, 0),
+	});
+	const flags: boolean[] = [];
+	collectors.collectRepository.mockImplementation(async (context) => {
+		flags.push(context.publishFactorySnapshot !== false);
+		return collected(1, 1, 0);
+	});
+	const run = await startRefresh(f.env, "account", {});
+	await f.runner.alarm();
+	expect(await getRefreshRun(f.db(), "account", run.id)).toMatchObject({
+		status: "completed",
+		completedRepos: 3,
+	});
+	expect(flags).toEqual([false, false, true]);
 });
 
 it("runs final publication when the last repository fails and absorbs publish errors safely", async () => {
@@ -1685,7 +1678,6 @@ it("runs final publication when the last repository fails and absorbs publish er
 	const publishSpy = vi
 		.spyOn(collectionStore, "publish")
 		.mockRejectedValueOnce(new Error("publish transient"));
-	const warmSpy = vi.spyOn(warmRun, "warmDashboardResponsesAfterPublish").mockResolvedValue();
 	const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 	try {
 		collectors.collectAccount.mockResolvedValue({
@@ -1703,7 +1695,6 @@ it("runs final publication when the last repository fails and absorbs publish er
 			completedRepos: 2,
 		});
 		expect(publishSpy).toHaveBeenCalledTimes(1);
-		expect(warmSpy).toHaveBeenCalledTimes(1);
 		expect(
 			warnSpy.mock.calls.some(([message]) =>
 				String(message).includes("final publish after refresh failed for account"),
@@ -1711,21 +1702,6 @@ it("runs final publication when the last repository fails and absorbs publish er
 		).toBe(true);
 	} finally {
 		publishSpy.mockRestore();
-		warmSpy.mockRestore();
 		warnSpy.mockRestore();
-	}
-});
-
-it("skips dashboard warm in test environment", async () => {
-	const f = await setup();
-	f.env.ENVIRONMENT = "test";
-	const warmSpy = vi.spyOn(warmRun, "warmDashboardResponsesAfterPublish").mockResolvedValue();
-	try {
-		const run = await startRefresh(f.env, "account", {});
-		await f.runner.alarm();
-		expect(await getRefreshRun(f.db(), "account", run.id)).toMatchObject({ status: "completed" });
-		expect(warmSpy).not.toHaveBeenCalled();
-	} finally {
-		warmSpy.mockRestore();
 	}
 });

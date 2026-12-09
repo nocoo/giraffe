@@ -22,7 +22,6 @@ import type { Db } from "./db/d1";
 import { publishedFactory } from "./db/factory-runs";
 import { readRepositorySnapshot, readSnapshot, snapshotFromRows } from "./db/snapshots";
 import { ApiError } from "./errors";
-import { factoryRateFromRow } from "./factory-rate";
 import {
 	accountReadPlan,
 	decodePublication,
@@ -48,6 +47,7 @@ import {
 	projectFactory,
 	projectSnapshot,
 	repoPolicy,
+	validFactoryRate,
 } from "./snapshot-projection";
 import type { SnapshotScope } from "./snapshot-scope";
 
@@ -286,7 +286,7 @@ export async function readMachineAccountObservation(
 	scope: SnapshotScope,
 	includeRemoved = false,
 ) {
-	const plan = accountReadPlan(db, account, resource, scope, { rate: true });
+	const plan = accountReadPlan(db, account, resource, scope);
 	const saved = plan.decode(await db.batch(plan.statements));
 	const observation = await projectObservation(
 		db,
@@ -297,10 +297,7 @@ export async function readMachineAccountObservation(
 		saved,
 	);
 	if (resource === "factory")
-		observation.data.rate = factoryRateFromRow(
-			saved.rateRows[0] ?? null,
-			observation.data.rate as FactorySnapshot["rate"],
-		);
+		observation.data.rate = validFactoryRate(observation.data.rate as FactorySnapshot["rate"]);
 	if (resource === "repos") {
 		const repos = observation.data.repos as {
 			name_with_owner: string;

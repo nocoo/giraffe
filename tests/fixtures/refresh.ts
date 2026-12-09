@@ -2,7 +2,6 @@ import type { FactorySnapshot } from "../../apps/web/src/lib/factory-types";
 import { savedContentMeta } from "../../apps/web/src/server/lib/content-version";
 import type { Db } from "../../apps/web/src/server/lib/db/d1";
 import { readSnapshot, replaceSnapshotStmts } from "../../apps/web/src/server/lib/db/snapshots";
-import { assemblePages, splitPages } from "../../apps/web/src/server/lib/snapshot-pages";
 
 export async function savedObservationStmts(
 	db: Db,
@@ -13,17 +12,6 @@ export async function savedObservationStmts(
 ) {
 	const statements = await replaceSnapshotStmts(db, account, kind, payload, at);
 	if (kind === "factory") {
-		const snapshot = assemblePages(
-			kind,
-			splitPages(kind, { ...payload, fetched_at: at, truncated: payload.truncated === true }).pages,
-		);
-		statements.push(
-			db
-				.prepare(
-					"INSERT INTO refresh_publications(account_id,payload,published_at) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET payload=excluded.payload,published_at=excluded.published_at",
-				)
-				.bind(account, JSON.stringify(snapshot), at),
-		);
 		const catalog = await readSnapshot(db, account, "repos");
 		for (const repo of (payload as FactorySnapshot).repos) {
 			const member = (catalog?.repos as Record<string, unknown>[] | undefined)?.find(

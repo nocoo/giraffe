@@ -1,9 +1,9 @@
 import type { Context } from "hono";
 import type { AppVars, Env } from "../env";
 import { catalogInclude } from "../lib/catalog-read";
-import { buildBrowserAccountSnapshot, patchBrowserReposBody } from "../lib/dashboard-builders";
+import { buildBrowserAccountSnapshot } from "../lib/dashboard-builders";
 import { accountObservationDataVersion } from "../lib/dashboard-data-version";
-import { dashboardCacheKey, respondDashboardCached } from "../lib/dashboard-response-cache";
+import { respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getActiveAccount } from "../lib/db/accounts";
 import { readRepositorySnapshot, readSnapshot } from "../lib/db/snapshots";
 import { ApiError, jsonOk } from "../lib/errors";
@@ -22,11 +22,6 @@ export async function snapshotGet(
 		const account = await getActiveAccount(db);
 		if (!account) throw new ApiError(409, "account_missing", "no active account");
 		return respondDashboardCached(c, {
-			accountId: account.id,
-			cacheKey: dashboardCacheKey(`browser:/api/${logical}`, {
-				scope,
-				...(logical === "repos" ? { includeRemoved: includeRemoved ? "1" : "0" } : {}),
-			}),
 			machine: false,
 			version: () =>
 				accountObservationDataVersion(
@@ -39,16 +34,11 @@ export async function snapshotGet(
 			build: () =>
 				buildBrowserAccountSnapshot(
 					db,
+					account.id,
 					logical as "repos" | "issues" | "prs",
 					scope,
 					includeRemoved,
 				),
-			...(logical === "repos"
-				? {
-						patch: (stored: unknown) =>
-							patchBrowserReposBody(db, account.id, stored as Record<string, unknown>),
-					}
-				: {}),
 		});
 	}
 	const account = await getActiveAccount(c.get("db"));

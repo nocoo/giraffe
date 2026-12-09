@@ -8,7 +8,6 @@ import { createApp } from "../index";
 import { createDb } from "./db/d1";
 import { publishedFactory } from "./db/factory-runs";
 import { readSnapshot } from "./db/snapshots";
-import { readFactoryRate } from "./factory-rate";
 import {
 	readCiObservation,
 	readMachineAccountObservation,
@@ -28,6 +27,7 @@ import {
 	projectFactory,
 	repoPolicy,
 	scopedSnapshot,
+	validFactoryRate,
 } from "./snapshot-projection";
 import type { SnapshotScope } from "./snapshot-scope";
 
@@ -95,7 +95,7 @@ async function browserReference(raw: D1Database, kind: string, scope: SnapshotSc
 		const freshness = factoryFreshness(projected, policy);
 		return {
 			...projected,
-			rate: await readFactoryRate(db, account, snap.rate),
+			rate: validFactoryRate(snap.rate),
 			fetched_at: freshness.latestAt ?? "",
 			freshness,
 			truncated:
@@ -167,14 +167,13 @@ it.each(resources)(
 				expect(await response.text()).toBe(expected);
 				expect(response.headers.get("cache-control")).toBe("private, no-cache");
 				expect(network).not.toHaveBeenCalled();
-				expect(profile.trips).toHaveLength(kind === "repos" || kind === "factory" ? 6 : 4);
+				expect(profile.trips).toHaveLength(kind === "repos" ? 5 : 3);
 				expect(profile.trips[0]?.statements).toBe(1);
 				expect(profile.trips[1]?.statements).toBeGreaterThan(1);
-				expect(profile.trips[2]?.statements).toBe(1);
-				expect(profile.trips[3]?.statements).toBeGreaterThan(1);
+				expect(profile.trips[2]?.statements).toBeGreaterThan(1);
 				if (kind === "repos") {
+					expect(profile.trips[3]?.statements).toBe(1);
 					expect(profile.trips[4]?.statements).toBe(1);
-					expect(profile.trips[5]?.statements).toBe(1);
 					expect(profile.queries.at(-2)?.sql).toContain("FROM repo_agent_state");
 					expect(profile.queries.at(-1)?.sql).toContain("LEFT JOIN repo_meta");
 				}
@@ -276,7 +275,7 @@ it.each(resources)("serves complete machine %s with bounded saved-input reads", 
 	};
 	await s.raw
 		.prepare(
-			"UPDATE refresh_publications SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=?",
+			"UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(?)) WHERE account_id=? AND kind='factory'",
 		)
 		.bind(JSON.stringify(rate), account)
 		.run();
@@ -288,11 +287,7 @@ it.each(resources)("serves complete machine %s with bounded saved-input reads", 
 				retained: repo.name_with_owner === "nocoo/app" ? { any: false, streams: [] } : null,
 			}));
 		if (kind === "factory")
-			expected.data.rate = await readFactoryRate(
-				createDb(s.raw),
-				account,
-				expected.data.rate as null,
-			);
+			expected.data.rate = validFactoryRate(expected.data.rate as typeof rate | null);
 		const profile = profileDb(s.raw);
 		const actual = await readMachineAccountObservation(createDb(profile.raw), account, kind, scope);
 		expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
@@ -302,10 +297,9 @@ it.each(resources)("serves complete machine %s with bounded saved-input reads", 
 	}
 });
 
-it("defers speculative malformed-rate errors until the original rate overlay stage", async () => {
+it("returns 409 for missing factory snapshots and clears expired rate observations", async () => {
 	const s = await fixture();
 	await s.raw.prepare("DELETE FROM refresh_snapshots WHERE kind IN ('factory','factory#2')").run();
-	await s.raw.prepare("DELETE FROM refresh_publications").run();
 	const request = () =>
 		createApp().request("http://localhost/api/factory", {}, {
 			DB: s.raw,
@@ -317,13 +311,17 @@ it("defers speculative malformed-rate errors until the original rate overlay sta
 		readMachineAccountObservation(createDb(s.raw), account, "factory", "all"),
 	).rejects.toMatchObject({ code: "snapshot_missing" });
 	const snap = factoryFixture();
-	await s.save(`factory`, snap);
-	expect((await request()).status).toBe(200);
-	await s.raw.prepare("UPDATE refresh_publications SET payload='invalid-json'").run();
+	snap.rate = {
+		resource: "core",
+		remaining: 100,
+		observedAt: at,
+		resetAt: "2000-01-01T00:00:00.000Z",
+	};
+	await s.save("factory", snap);
 	const response = await request();
-	expect(response.status).toBe(500);
-	expect(await response.json()).toEqual({ error: { code: "db_error", message: "d1 error" } });
-	await expect(
-		readMachineAccountObservation(createDb(s.raw), account, "factory", "all"),
-	).rejects.toMatchObject({ code: "db_error" });
+	expect(response.status).toBe(200);
+	expect(await response.json()).toMatchObject({ rate: null });
+	expect(
+		(await readMachineAccountObservation(createDb(s.raw), account, "factory", "all")).data.rate,
+	).toBeNull();
 });

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { invalidateDashboardWarmCacheSafely } from "./dashboard-response-cache";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
 import { readJson } from "./read-body";
@@ -48,6 +47,5 @@ export async function writeStar(
 		.bind(account, repo, Number(starred), source, now, reason)
 		.first<StarRow>();
 	if (!row) throw new ApiError(500, "db_error", "star result missing");
-	await invalidateDashboardWarmCacheSafely(db, account);
 	return record(row);
 }

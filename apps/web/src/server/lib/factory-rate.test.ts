@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { FactorySnapshot } from "../../lib/factory-types";
-import { createDb } from "./db/d1";
-import { latestFactoryRate, readFactoryRate } from "./factory-rate";
+import { validFactoryRate } from "./snapshot-projection";
 
 const now = Date.parse("2026-10-21T06:00:00Z");
 const rate = {
@@ -12,25 +10,7 @@ const rate = {
 	observedAt: "2026-10-21T05:59:00Z",
 };
 
-it("orders observations by their own timestamp, not reset deadlines or publication times", () => {
-	const older = {
-		...rate,
-		remaining: 200,
-		observedAt: "2026-10-21T13:58:00+08:00",
-		resetAt: "2999-01-01T00:00:00Z",
-	};
-	expect(latestFactoryRate(older, rate, null)).toEqual(rate);
-	expect(latestFactoryRate(rate, older)).toEqual(rate);
-	expect(latestFactoryRate({ ...older, observedAt: "invalid" }, null)).toBeNull();
-});
-
-it("rejects invalid, expired and undated observations without falling back to older quotas", async () => {
-	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+it("rejects invalid, expired, future, and undated rate observations", () => {
 	const invalid: FactorySnapshot["rate"][] = [
 		null,
 		{ remaining: 100, resetAt: rate.resetAt, resource: "core" },
@@ -44,22 +24,7 @@ it("rejects invalid, expired and undated observations without falling back to ol
 		{ ...rate, resetAt: "invalid" },
 		{ ...rate, resetAt: "2026-10-21T06:00:00Z" },
 	];
-	for (const candidate of invalid)
-		expect(await readFactoryRate(db, "a", candidate, now)).toBeNull();
-	expect(await readFactoryRate(db, "a", rate, now)).toEqual(rate);
-	const stale = { ...rate, observedAt: "2026-10-21T05:59:30Z", resetAt: "2026-10-21T05:59:59Z" };
-	const before = db.statements;
-	expect(await readFactoryRate(db, "a", rate, now)).toEqual(rate);
-	expect(db.statements - before).toBe(1);
-	await db
-		.prepare("INSERT INTO refresh_publications(account_id,payload,published_at) VALUES('a',?,'t')")
-		.bind(JSON.stringify({ rate: stale }))
-		.run();
-	expect(await readFactoryRate(db, "a", rate, now)).toBeNull();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('b','other','fake','fake','t','t')",
-		)
-		.run();
-	expect(await readFactoryRate(db, "b", rate, now)).toEqual(rate);
+	for (const candidate of invalid) expect(validFactoryRate(candidate, now)).toBeNull();
+	expect(validFactoryRate(undefined, now)).toBeNull();
+	expect(validFactoryRate(rate, now)).toEqual(rate);
 });

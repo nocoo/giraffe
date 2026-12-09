@@ -1,11 +1,9 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import golden from "../../../../../../tests/fixtures/refresh-publication-golden.json";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { RefreshMetricGuardEvent } from "../../../lib/refresh-types";
-import * as warmRun from "../dashboard-warm-run";
 import { createDb, type Db } from "../db/d1";
-import { factoryRateStatement } from "../factory-rate";
 import type { CollectionContext } from "../refresh-collection-contract";
 import { parseRefreshParams, refreshDays } from "../refresh-params";
 import { publicationRetentionStatement } from "../saved-observation-statements";
@@ -319,12 +317,6 @@ function goldenShape(rows: Awaited<ReturnType<typeof publishedRows>>) {
 		snapshots: rows.snapshots.map((row) =>
 			row.kind === "factory" ? { ...row, payload: JSON.stringify(summarized(row.payload)) } : row,
 		),
-		publication: rows.publication
-			? {
-					...rows.publication,
-					payload: JSON.stringify(summarized(rows.publication.payload)),
-				}
-			: rows.publication,
 	};
 }
 async function publishedRows(raw: D1Database) {
@@ -333,10 +325,7 @@ async function publishedRows(raw: D1Database) {
 			"SELECT kind,payload,fetched_at,content_meta FROM refresh_snapshots WHERE account_id='a' AND kind IN ('issues','prs','alerts','factory') ORDER BY kind",
 		)
 		.all<{ kind: string; payload: string; fetched_at: string; content_meta: string }>();
-	const accountPublication = await raw
-		.prepare("SELECT payload,published_at FROM refresh_publications WHERE account_id='a'")
-		.first<{ payload: string; published_at: string }>();
-	return { snapshots: snapshots.results, publication: accountPublication };
+	return { snapshots: snapshots.results };
 }
 
 it("publishes aggregates in batched reads and writes without changing output", async () => {
@@ -345,9 +334,8 @@ it("publishes aggregates in batched reads and writes without changing output", a
 	const context = await prepared(raw, fixtures);
 	await publish(createDb(counted.raw), context);
 	expect(counted.trips).toEqual([
-		{ rpc: 1, reads: 1, writes: 0 },
-		{ rpc: 3, reads: 3, writes: 0 },
-		{ rpc: 9, reads: 0, writes: 9 },
+		{ rpc: 4, reads: 4, writes: 0 },
+		{ rpc: 8, reads: 0, writes: 8 },
 	]);
 	expect(counted.sqls.filter((sql) => sql.includes("refresh_catalog"))).toHaveLength(2);
 	expect(counted.sqls.some((sql) => /SELECT \* FROM refresh_catalog/i.test(sql))).toBe(false);
@@ -421,7 +409,7 @@ it("republishes identical rows without extra round trips", async () => {
 	await publish(createDb(counted.raw), context);
 	const first = goldenShape(await publishedRows(raw));
 	await publish(createDb(counted.raw), context);
-	expect(counted.trips).toHaveLength(6);
+	expect(counted.trips).toHaveLength(4);
 	expect(goldenShape(await publishedRows(raw))).toEqual(first);
 });
 
@@ -565,7 +553,7 @@ it("derives factory contributionStatus from materialized partial calendar covera
 	expect(factory.contributionStatus).toBe("partial");
 });
 
-it("keeps rate and identity-fenced retention in a compact operational publication", async () => {
+it("keeps rate and identity-fenced retention in the canonical factory snapshot", async () => {
 	const raw = sqliteFixture();
 	const context = await prepared(raw, fixtures);
 	const rate = {
@@ -586,32 +574,20 @@ it("keeps rate and identity-fenced retention in a compact operational publicatio
 	const db = createDb(raw);
 	await publish(db, context);
 	const rows = await publishedRows(raw);
-	const operational = JSON.parse(rows.publication?.payload ?? "{}");
-	expect(Object.keys(operational)).toEqual(["rate", "repos"]);
-	expect(operational.rate).toEqual(rate);
-	expect(operational.repos.map((repo: { name: string }) => repo.name)).toEqual([
+	const factory = JSON.parse(rows.snapshots.find((row) => row.kind === "factory")?.payload ?? "{}");
+	expect(factory.rate).toEqual(rate);
+	expect(factory.repos.map((repo: { name: string }) => repo.name)).toEqual([
 		"owner/alpha",
 		"owner/beta",
 	]);
-	expect(Object.keys(operational.repos[0].coverage)).toHaveLength(7);
-	expect(operational.repos[0].coverage.dependencies).toEqual({ retained: true });
-	expect(operational.repos[1].coverage.dependencies).toEqual({ retained: false });
-	const compactRate = await factoryRateStatement(db, "a").first();
-	const compactRetention = await publicationRetentionStatement(
-		db,
-		"a",
-		["owner/beta"],
-		["R_1"],
-	).all<{ payload: string }>();
-	expect(compactRetention.results.map((row) => JSON.parse(row.payload).id)).toEqual(["R_1", "R_2"]);
-	await raw
-		.prepare("UPDATE refresh_publications SET payload=? WHERE account_id='a'")
-		.bind(rows.snapshots.find((row) => row.kind === "factory")?.payload)
-		.run();
-	expect(await factoryRateStatement(db, "a").first()).toEqual(compactRate);
-	expect(await publicationRetentionStatement(db, "a", ["owner/beta"], ["R_1"]).all()).toEqual(
-		compactRetention,
-	);
+	const retention = await publicationRetentionStatement(db, "a", ["owner/beta"], ["R_1"]).all<{
+		payload: string;
+	}>();
+	const parsed = retention.results.map((row) => JSON.parse(row.payload));
+	expect(parsed.map((repo) => repo.id)).toEqual(["R_1", "R_2"]);
+	expect(Object.keys(parsed[0].coverage)).toHaveLength(7);
+	expect(parsed[0].coverage.dependencies).toEqual({ retained: true });
+	expect(parsed[1].coverage.dependencies).toEqual({ retained: false });
 });
 
 it("marks mixed publications when a repository was refreshed by another run", async () => {
@@ -665,12 +641,13 @@ it("sees pending observation writes in the same publication batch", async () => 
 			),
 	]);
 	expect(counted.trips).toEqual([
-		{ rpc: 1, reads: 1, writes: 0 },
-		{ rpc: 5, reads: 3, writes: 2 },
-		{ rpc: 9, reads: 0, writes: 9 },
+		{ rpc: 6, reads: 4, writes: 2 },
+		{ rpc: 8, reads: 0, writes: 8 },
 	]);
 	const rows = await publishedRows(raw);
-	const factory = JSON.parse(rows.publication?.payload ?? "{}") as { repos: { name: string }[] };
+	const factory = JSON.parse(
+		rows.snapshots.find((row) => row.kind === "factory")?.payload ?? "{}",
+	) as { repos: { name: string }[] };
 	expect(factory.repos.map((repo) => repo.name)).toEqual([
 		"owner/alpha",
 		"owner/beta",
@@ -702,18 +679,11 @@ it("rolls back pending observation writes when a snapshot read fails in the batc
 	];
 	await raw.prepare("DROP TABLE refresh_catalog").run();
 	await expect(publish(db, context, pending)).rejects.toMatchObject({ code: "db_error" });
-	expect(counted.trips).toEqual([
-		{ rpc: 1, reads: 1, writes: 0 },
-		{ rpc: 4, reads: 3, writes: 1 },
-	]);
+	expect(counted.trips).toEqual([{ rpc: 5, reads: 4, writes: 1 }]);
 	const days = await raw
 		.prepare("SELECT COUNT(*) AS n FROM refresh_day_observations")
 		.first<{ n: number }>();
 	expect(days?.n).toBe(0);
-	const publications = await raw
-		.prepare("SELECT COUNT(*) AS n FROM refresh_publications")
-		.first<{ n: number }>();
-	expect(publications?.n).toBe(0);
 });
 
 const observationWrites = (db: Db, index: number) => {
@@ -796,9 +766,9 @@ it("publishes a full catalogue with two round trips per step", async () => {
 			digestMB: Math.round(stats.digestBytes / 1_000_000),
 		})}`,
 	);
-	expect(counted.trips).toHaveLength(183);
+	expect(counted.trips).toHaveLength(122);
 	expect(counted.trips.map((trip) => trip.rpc)).toEqual(
-		Array.from({ length: 61 }, () => [1, 3, 9]).flat(),
+		Array.from({ length: 61 }, () => [4, 8]).flat(),
 	);
 });
 it("publishes each observation step with two round trips end to end", async () => {
@@ -825,31 +795,24 @@ it("publishes each observation step with two round trips end to end", async () =
 			perStepMs: Math.round((elapsedMs / 61) * 100) / 100,
 		})}`,
 	);
-	expect(counted.trips).toHaveLength(183);
+	expect(counted.trips).toHaveLength(122);
 	expect(counted.trips).toEqual(
 		Array.from({ length: 61 }, () => [
-			{ rpc: 1, reads: 1, writes: 0 },
-			{ rpc: 7, reads: 3, writes: 4 },
-			{ rpc: 9, reads: 0, writes: 9 },
+			{ rpc: 8, reads: 4, writes: 4 },
+			{ rpc: 8, reads: 0, writes: 8 },
 		]).flat(),
 	);
 });
 
-it("does not trigger dashboard warm inside per-repository publish", async () => {
+it("publishes canonical snapshot shape without warm side effects", async () => {
 	const raw = sqliteFixture();
 	const base = await prepared(raw, fixtures);
 	const context = {
 		...base,
 		env: { ...base.env, ENVIRONMENT: "production" },
 	} as typeof base;
-	const warmSpy = vi.spyOn(warmRun, "warmDashboardResponsesAfterPublish");
-	try {
-		await publish(createDb(raw), context);
-		expect(goldenShape(await publishedRows(raw))).toEqual(golden);
-		expect(warmSpy).not.toHaveBeenCalled();
-	} finally {
-		warmSpy.mockRestore();
-	}
+	await publish(createDb(raw), context);
+	expect(goldenShape(await publishedRows(raw))).toEqual(golden);
 });
 
 it("skips full catalog snapshot reads when updateFactorySnapshot is false", async () => {

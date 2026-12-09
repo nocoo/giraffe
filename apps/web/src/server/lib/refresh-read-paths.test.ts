@@ -43,22 +43,13 @@ it("returns empty saved reads when no refresh observations exist", async () => {
 	});
 });
 
-it("reads the canonical refresh snapshot with its content metadata, not a stale publication", async () => {
-	const { raw, db } = await fixture();
+it("reads the canonical refresh snapshot with its content metadata", async () => {
+	const { db } = await fixture();
 	const publication = factoryFixture();
-	await raw
-		.prepare("INSERT INTO refresh_publications(account_id,payload,published_at) VALUES('a',?,'t')")
-		.bind(JSON.stringify(publication))
-		.run();
 	expect(await publishedFactory(db, "a")).toBeNull();
 	await db.batch(
 		await savedObservationStmts(db, "a", "factory", publication, publication.fetched_at),
 	);
-	await raw
-		.prepare(
-			"UPDATE refresh_publications SET payload=json_set(payload,'$.runId','stale') WHERE account_id='a'",
-		)
-		.run();
 	const saved = await publishedFactory(db, "a");
 	expect(saved).toMatchObject({ runId: publication.runId, truncated: false });
 	expect(storedContent(saved)?.hash).toMatch(/^sha256:[0-9a-f]{64}$/);

@@ -437,20 +437,21 @@ it("projects saved account rates independently of publication and dashboard acti
 		observedAt: new Date(Date.now() - 60_000).toISOString(),
 	};
 	for (const id of [account, other])
-		await db
-			.prepare(
-				"INSERT INTO refresh_publications(account_id,payload,published_at) VALUES(?,?,'t') ON CONFLICT(account_id) DO UPDATE SET payload=excluded.payload",
-			)
-			.bind(
+		await db.batch(
+			await replaceSnapshotStmts(
+				db,
 				id,
-				JSON.stringify({
+				"factory",
+				{
 					...publication,
 					rate: id === account ? rate : { ...rate, remaining: 999 },
-				}),
-			)
-			.run();
-	const before = (await db.prepare("SELECT * FROM refresh_publications ORDER BY account_id").all())
-		.results;
+				},
+				publication.fetched_at,
+			),
+		);
+	const before = (
+		await db.prepare("SELECT * FROM refresh_snapshots ORDER BY account_id,kind").all()
+	).results;
 	const tokenBefore = await db
 		.prepare("SELECT * FROM api_tokens WHERE id=?")
 		.bind(token.id)
@@ -460,7 +461,7 @@ it("projects saved account rates independently of publication and dashboard acti
 		data: { rate },
 	});
 	expect(
-		(await db.prepare("SELECT * FROM refresh_publications ORDER BY account_id").all()).results,
+		(await db.prepare("SELECT * FROM refresh_snapshots ORDER BY account_id,kind").all()).results,
 	).toEqual(before);
 	expect(await db.prepare("SELECT * FROM api_tokens WHERE id=?").bind(token.id).first()).toEqual(
 		tokenBefore,

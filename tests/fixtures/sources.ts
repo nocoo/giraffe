@@ -25,13 +25,6 @@ export async function sourcesFixture() {
 			)
 			.bind(account, kind, payload, at, await savedContentMeta(kind, JSON.parse(payload)))
 			.run();
-		if (kind === "factory")
-			await raw
-				.prepare(
-					"INSERT INTO refresh_publications(account_id,payload,published_at) VALUES(?,?,?) ON CONFLICT(account_id) DO UPDATE SET payload=excluded.payload,published_at=excluded.published_at",
-				)
-				.bind(account, payload, at)
-				.run();
 	};
 	await raw.prepare("CREATE TABLE _test_marker(key TEXT PRIMARY KEY,value TEXT NOT NULL)").run();
 	await raw.prepare("INSERT INTO _test_marker(key,value) VALUES('env','test')").run();

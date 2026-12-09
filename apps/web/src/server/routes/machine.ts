@@ -11,13 +11,9 @@ import {
 } from "../lib/agent-resources";
 import { authenticateApiToken, recordApiTokenUse } from "../lib/api-tokens";
 import { catalogInclude, readCatalogChanges } from "../lib/catalog-read";
-import {
-	buildMachineAccountObservation,
-	patchMachineFactoryObservation,
-	patchMachineReposObservation,
-} from "../lib/dashboard-builders";
+import { buildMachineAccountObservation } from "../lib/dashboard-builders";
 import { accountObservationDataVersion } from "../lib/dashboard-data-version";
-import { dashboardCacheKey, respondDashboardCached } from "../lib/dashboard-response-cache";
+import { respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getAccount } from "../lib/db/accounts";
 import { createDb } from "../lib/db/d1";
 import { ApiError, timedJson } from "../lib/errors";
@@ -266,11 +262,6 @@ export function machineApi() {
 		const db = c.get("db");
 		const accountId = c.get("principal").accountId;
 		return respondDashboardCached(c, {
-			accountId,
-			cacheKey: dashboardCacheKey(`machine:/accounts/${kind}`, {
-				scope,
-				...(kind === "repos" ? { includeRemoved: includeRemoved ? "1" : "0" } : {}),
-			}),
 			machine: true,
 			version: () =>
 				accountObservationDataVersion(
@@ -288,25 +279,6 @@ export function machineApi() {
 					scope,
 					includeRemoved,
 				),
-			...(kind === "factory"
-				? {
-						patch: (stored: unknown) =>
-							patchMachineFactoryObservation(
-								db,
-								accountId,
-								stored as { data: Record<string, unknown> } & Record<string, unknown>,
-							),
-					}
-				: kind === "repos"
-					? {
-							patch: (stored: unknown) =>
-								patchMachineReposObservation(
-									db,
-									accountId,
-									stored as { data: Record<string, unknown> } & Record<string, unknown>,
-								),
-						}
-					: {}),
 		});
 	});
 	app.notFound(() => {

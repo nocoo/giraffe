@@ -111,7 +111,7 @@ it.each(["complete", "pending", "unavailable"] as const)(
 		rows(snapshot("factory", publication));
 		const saved = () =>
 			rows(
-				`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM refresh_publications WHERE account_id=${quote(account)}; SELECT * FROM accounts ORDER BY id;`,
+				`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM accounts ORDER BY id;`,
 			);
 		const before = saved();
 		const countBefore = await (await fetch("http://127.0.0.1:17046/_count")).text();

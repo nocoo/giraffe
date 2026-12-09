@@ -82,7 +82,7 @@ it.each([
 			});
 		const state = () =>
 			rows(
-				`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM refresh_publications WHERE account_id=${quote(account)}; SELECT * FROM refresh_resources WHERE account_id=${quote(account)} ORDER BY repo_id,stream;`,
+				`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM refresh_resources WHERE account_id=${quote(account)} ORDER BY repo_id,stream;`,
 			);
 		try {
 			const before = state();

@@ -10,7 +10,7 @@ import type { SnapshotFreshness } from "../../apps/web/src/lib/snapshot-freshnes
 import { savedContentMeta } from "../../apps/web/src/server/lib/content-version";
 import { factoryFixture } from "../fixtures/factory-snapshot";
 import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { publicationSql, savedSnapshotSql } from "./saved-fixture";
+import { savedSnapshotSql } from "./saved-fixture";
 
 const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
 const account = "batch1aaaaaaaaaaaaaaa";
@@ -628,7 +628,6 @@ it("keeps retained stream source indexes and immutable HTTP reads consistent wit
 	const oldRun = "saved-observations-retained-old";
 	const newRun = "saved-observations-retained-new";
 	const kind = "factory";
-	const stateQuery = `SELECT * FROM refresh_publications WHERE account_id=${quote(account)}`;
 	const originalSnapshots =
 		sql(`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind`)[0]
 			?.results ?? [];
@@ -695,7 +694,6 @@ it("keeps retained stream source indexes and immutable HTTP reads consistent wit
 		sql(
 			[
 				`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind;`,
-				`${stateQuery};`,
 				`SELECT * FROM refresh_resources WHERE account_id=${quote(account)} ORDER BY repo_id,stream;`,
 				`SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
 			].join("\n"),
@@ -850,7 +848,7 @@ it("serves saved windows and never falls back to legacy rows for missing or repl
 	const countBefore = await (await fetch("http://127.0.0.1:17046/_count")).text();
 	try {
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_remove(payload,'$.repos[0].observation') WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=json_remove(payload,'$.repos[0].observation') WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 		const path = "factory/repos/nocoo/recovered/commits";
 		expect(await (await machine(path)).json()).toMatchObject({
@@ -905,7 +903,7 @@ it("reads only the canonical publication rate and hides expired or untimestamped
 	if (typeof original !== "string") throw new Error("saved publication missing");
 	try {
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify(fresh))})) WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify(fresh))})) WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 		const snapshots = sql(
 			`SELECT kind,payload FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind`,
@@ -918,19 +916,19 @@ it("reads only the canonical publication rate and hides expired or untimestamped
 			).map((statement) => statement.results),
 		).toEqual(snapshots);
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify(stale))})) WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify(stale))})) WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 		expect(await (await machine("factory")).json()).toMatchObject({ data: { rate: null } });
 		expect(await (await browser("factory")).json()).toMatchObject({ rate: null });
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify({ ...fresh, observedAt: null }))})) WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.rate',json(${quote(JSON.stringify({ ...fresh, observedAt: null }))})) WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 		expect(await (await machine("factory")).json()).toMatchObject({ data: { rate: null } });
 		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(countBefore);
 	} finally {
 		assertMarker();
 		sql(
-			`UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 	}
 });
@@ -1100,7 +1098,7 @@ it("revalidates private sources over HTTP with response-derived tags and no GET 
 	try {
 		assertMarker();
 		sql(
-			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.repos[0].coverage.commits.observed',9999) WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=json_set(payload,'$.repos[0].coverage.commits.observed',9999) WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 		const aggregateChanged = await conditionalSources(tag);
 		expect(aggregateChanged.status).toBe(304);
@@ -1115,7 +1113,7 @@ it("revalidates private sources over HTTP with response-derived tags and no GET 
 		assertMarker();
 		sql(`UPDATE refresh_resources SET payload=${quote(originalResource)} WHERE ${resourceWhere}`);
 		sql(
-			`UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'; ${publicationSql(account)}`,
+			`UPDATE refresh_snapshots SET payload=${quote(original)} WHERE account_id=${quote(account)} AND kind='factory'`,
 		);
 	}
 	expect(

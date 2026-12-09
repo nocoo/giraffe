@@ -47,12 +47,13 @@ export async function replaceSnapshotStmts(
 	logical: string,
 	payload: Record<string, unknown>,
 	fetchedAt: string,
+	options: { defaultTruncated?: boolean } = {},
 ): Promise<D1PreparedStatement[]> {
 	const [a, b] = physicalKinds(logical);
 	const { pages } = splitPages(logical, {
 		...payload,
 		fetched_at: fetchedAt,
-		truncated: payload.truncated === true,
+		...(options.defaultTruncated === false ? {} : { truncated: payload.truncated === true }),
 	});
 	const metadata = await savedContentMeta(logical, assemblePages(logical, pages));
 	const del = db

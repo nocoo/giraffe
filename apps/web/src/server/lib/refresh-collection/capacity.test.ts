@@ -359,17 +359,12 @@ async function collect(
 }
 
 async function published(raw: D1Database) {
-	const row = await raw
-		.prepare("SELECT payload FROM refresh_publications WHERE account_id='a'")
-		.first<{ payload: string }>();
 	const pages = await raw
 		.prepare(
 			"SELECT kind,payload,content_meta FROM refresh_snapshots WHERE account_id='a' AND kind LIKE 'factory%' ORDER BY kind",
 		)
 		.all<SnapshotPage>();
 	return {
-		publication: JSON.parse(row?.payload ?? "{}") as { repos: { id: string; name: string }[] },
-		publicationBytes: bytes(row?.payload ?? ""),
 		pages: pages.results,
 		snapshot: assemblePages("factory", pages.results) as unknown as FactorySnapshot,
 	};
@@ -403,10 +398,6 @@ it("compacts lookback windows so all 61 repositories survive D1 publication", as
 		observed: 0,
 		reason: "not_found",
 	});
-	expect(result.publication.repos.map((repo) => repo.name)).toEqual(
-		Array.from({ length: REPOSITORIES }, (_, index) => name(index)),
-	);
-	expect(result.publicationBytes).toBeLessThanOrEqual(D1_ROW_LIMIT);
 	expect(result.pages.every((page) => bytes(page.payload) <= PAGE_LIMIT)).toBe(true);
 	const repoBytes = result.snapshot.repos.reduce(
 		(sum, repo) => sum + bytes(JSON.stringify(repo)),
@@ -417,7 +408,6 @@ it("compacts lookback windows so all 61 repositories survive D1 publication", as
 			repositories: REPOSITORIES,
 			days: DAYS,
 			dimensions: DIMENSIONS.length,
-			publicationBytes: result.publicationBytes,
 			snapshotBytes: result.pages.reduce((sum, page) => sum + bytes(page.payload), 0),
 			repoBytes,
 			factoryPages: result.pages.length,
@@ -510,7 +500,6 @@ it("keeps unreachable-day gaps and unavailable windows separate and reports the 
 	for (const dimension of DIMENSIONS.filter((dimension) => dimension !== "commits"))
 		expect(result.snapshot.repos[0]?.coverage[dimension].completeWindows).toHaveLength(1);
 	expect(result.snapshot.repos).toHaveLength(REPOSITORIES);
-	expect(result.publicationBytes).toBeLessThanOrEqual(D1_ROW_LIMIT);
 	expect(result.pages.every((page) => bytes(page.payload) <= PAGE_LIMIT)).toBe(true);
 	const perRepoBytes = Math.round(
 		result.snapshot.repos.reduce((sum, repo) => sum + bytes(JSON.stringify(repo)), 0) /
@@ -521,7 +510,6 @@ it("keeps unreachable-day gaps and unavailable windows separate and reports the 
 			repositories: REPOSITORIES,
 			skippedCommitDays: DAYS / 2,
 			commitWindows: commitWindows.length,
-			publicationBytes: result.publicationBytes,
 			snapshotBytes: result.pages.reduce((sum, page) => sum + bytes(page.payload), 0),
 			d1RowLimit: D1_ROW_LIMIT,
 			perRepoBytes,
@@ -608,10 +596,6 @@ it("pages a fully fragmented 61-repository publication without losing repositori
 	for (const repo of result.snapshot.repos)
 		for (const dimension of DIMENSIONS)
 			expect(repo.coverage[dimension].completeWindows).toEqual(windows);
-	expect(result.publication.repos.map((repo) => repo.name)).toEqual(
-		Array.from({ length: REPOSITORIES }, (_, index) => name(index)),
-	);
-	expect(result.publicationBytes).toBeLessThanOrEqual(D1_ROW_LIMIT);
 	console.log(
 		`lookback-fragmented-store ${JSON.stringify({
 			repositories: REPOSITORIES,
@@ -619,7 +603,6 @@ it("pages a fully fragmented 61-repository publication without losing repositori
 			dimensions: DIMENSIONS.length,
 			snapshotBytes,
 			factoryPageBytes: result.pages.map((page) => bytes(page.payload)),
-			publicationBytes: result.publicationBytes,
 			d1RowLimit: D1_ROW_LIMIT,
 		})}`,
 	);
@@ -660,7 +643,6 @@ it("writes non-empty 90-day alert observations through the real collector within
 		observed: 1,
 		source: "github_rest_latest",
 	});
-	expect(result.publicationBytes).toBeLessThanOrEqual(D1_ROW_LIMIT);
 	expect(result.pages.every((page) => bytes(page.payload) <= PAGE_LIMIT)).toBe(true);
 	console.log(
 		`lookback-alert-observations ${JSON.stringify({
@@ -669,7 +651,6 @@ it("writes non-empty 90-day alert observations through the real collector within
 			alertRows: days.results.find((row) => row.dimension === "alerts")?.rows,
 			observationBytes,
 			dayStatements: Math.ceil(observationBytes / PAGE_LIMIT),
-			publicationBytes: result.publicationBytes,
 			factoryPageBytes: result.pages.map((page) => bytes(page.payload)),
 			d1RowLimit: D1_ROW_LIMIT,
 		})}`,

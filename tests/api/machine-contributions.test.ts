@@ -127,7 +127,7 @@ afterAll(() => {
 it("reads typed inclusive daily contributions and validates conditional polling without writes or upstream traffic", async () => {
 	const saved = () =>
 		rows(
-			`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM refresh_publications WHERE account_id=${quote(account)};`,
+			`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
 		);
 	const count = await (await fetch("http://127.0.0.1:17046/_count")).text();
 	const before = saved();

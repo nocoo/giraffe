@@ -4,8 +4,7 @@ import type {
 	RefreshMetricGuardEvent,
 	RefreshRun,
 } from "../lib/refresh-types";
-import { type Env, encryptionKey, envMode } from "./env";
-import { warmDashboardResponsesAfterPublishSafely } from "./lib/dashboard-warm";
+import { type Env, encryptionKey } from "./env";
 import { getAccount } from "./lib/db/accounts";
 import { createDb, type Db } from "./lib/db/d1";
 import { ApiError, jsonError } from "./lib/errors";
@@ -647,15 +646,6 @@ export class RefreshRunner implements DurableObject {
 				const detail = error instanceof Error ? error.message : String(error);
 				console.warn(`final publish after refresh failed for ${accountId}: ${detail}`);
 			}
-		}
-		if (
-			envMode(this.env.ENVIRONMENT) !== "test" &&
-			(run.status === "completed" || run.status === "partial")
-		) {
-			await warmDashboardResponsesAfterPublishSafely(
-				createDb(this.env.DB, undefined, 10_000),
-				accountId,
-			);
 		}
 	}
 	private attributedCancellation(

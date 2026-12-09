@@ -24,9 +24,5 @@
 			"fetched_at": "2026-10-29T05:00:03.000Z",
 			"content_meta": "{\"hash\":\"sha256:c417a9afa87fe53aa7dd43392d9c4d5c3d524b82ebb12bdc1a66e3a59f6350dc\",\"fullVersion\":\"sha256:b4ee6fdef4b68d176fa37780006d04690be78e01c43a4a6fad0262bc368e5b15\"}"
 		}
-	],
-	"publication": {
-		"payload": "{\"repos\":[{\"id\":\"R_1\",\"name\":\"owner/alpha\",\"coverage\":{\"commits\":{\"retained\":false},\"issues\":{\"retained\":false},\"prs\":{\"retained\":false},\"actions\":{\"retained\":false},\"releases\":{\"retained\":false},\"alerts\":{\"retained\":false},\"dependencies\":{\"retained\":false}}},{\"id\":\"R_2\",\"name\":\"owner/beta\",\"coverage\":{\"commits\":{\"retained\":false},\"issues\":{\"retained\":false},\"prs\":{\"retained\":false},\"actions\":{\"retained\":false},\"releases\":{\"retained\":false},\"alerts\":{\"retained\":false},\"dependencies\":{\"retained\":false}}}]}",
-		"published_at": "2026-10-29T06:00:00.000Z"
-	}
+	]
 }

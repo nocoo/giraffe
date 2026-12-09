@@ -58,7 +58,9 @@ export function publicationRetentionStatement(
 	return db
 		.prepare(
 			`WITH publication AS (
- SELECT payload FROM refresh_publications WHERE account_id=?
+ SELECT kind, payload FROM refresh_snapshots
+ WHERE account_id=? AND kind IN ('factory','factory#2') AND json_valid(payload,2) AND json_type(payload,'$.repos')='array'
+  AND EXISTS (SELECT 1 FROM refresh_snapshots h WHERE h.account_id=? AND h.kind='factory')
 )
 SELECT json_object('id',json_extract(repository.value,'$.id'),'name',json_extract(repository.value,'$.name'),
  'coverage',json((SELECT json_group_object(stream.value,json_object('retained',json(CASE
@@ -67,9 +69,10 @@ SELECT json_object('id',json_extract(repository.value,'$.id'),'name',json_extrac
 FROM publication,json_each(publication.payload,'$.repos') repository
 WHERE lower(json_extract(repository.value,'$.name')) IN (SELECT value FROM json_each(?))
  OR json_extract(repository.value,'$.id') IN (SELECT value FROM json_each(?))
-ORDER BY CAST(repository.key AS INTEGER)`,
+ORDER BY publication.kind, CAST(repository.key AS INTEGER)`,
 		)
 		.bind(
+			account,
 			account,
 			JSON.stringify(FACTORY_STREAMS),
 			JSON.stringify(names),

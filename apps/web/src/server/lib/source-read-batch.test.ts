@@ -65,7 +65,6 @@ it("rejects malformed filters without a trip and incomplete batch responses with
 
 it("ignores orphan canonical publication pages and retired heads", async () => {
 	const fixture = await sourcesFixture();
-	await fixture.raw.prepare("DELETE FROM refresh_publications").run();
 	await fixture.raw.prepare("DELETE FROM refresh_snapshots WHERE kind='factory'").run();
 	const publication = factoryFixture();
 	await fixture.save("factory#2", publication);

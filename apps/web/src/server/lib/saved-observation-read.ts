@@ -4,7 +4,6 @@ import type { Db } from "./db/d1";
 import { normalizePublication } from "./db/factory-runs";
 import { snapshotFromRows } from "./db/snapshots";
 import { ApiError } from "./errors";
-import { factoryRateStatement, type SavedFactoryRateRow } from "./factory-rate";
 import type { StarRow } from "./repo-stars";
 import {
 	type AccountObservationResource,
@@ -30,7 +29,6 @@ export type SavedAccountRead = {
 	repositoryPages: SnapshotPage[];
 	ciPages: SnapshotPage[];
 	stars: StarRow[];
-	rateRows: SavedFactoryRateRow[];
 	catalogHistory: CatalogRow[];
 };
 export function decodePublication(rows: PublicationPage[]): FactorySnapshot | null {
@@ -55,7 +53,6 @@ export function accountReadPlan(
 	account: SavedAccount,
 	resource: AccountObservationResource,
 	_scope: SnapshotScope,
-	options: { rate?: boolean } = {},
 ) {
 	const statements = [
 		observationAccountStatement(db, account),
@@ -71,8 +68,6 @@ export function accountReadPlan(
 		statements.push(repositoryPagesStatement(db, account, resource));
 	const ciIndex = statements.length;
 	if (resource === "ci") statements.push(ciPagesStatement(db, account));
-	const rateIndex = statements.length;
-	if (resource === "factory" && options.rate) statements.push(factoryRateStatement(db, account));
 	const historyIndex = statements.length;
 	statements.push(
 		db
@@ -95,8 +90,6 @@ export function accountReadPlan(
 				repositoryPages:
 					resource === "issues" || resource === "prs" ? rows<SnapshotPage>(repositoryIndex) : [],
 				ciPages: resource === "ci" ? rows<SnapshotPage>(ciIndex) : [],
-				rateRows:
-					resource === "factory" && options.rate ? rows<SavedFactoryRateRow>(rateIndex) : [],
 				catalogHistory: rows<CatalogRow>(historyIndex),
 			};
 		},

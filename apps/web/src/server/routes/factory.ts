@@ -8,9 +8,9 @@ import {
 } from "../../lib/factory-types";
 import type { AppVars, Env } from "../env";
 import { catalogFactoryRepo } from "../lib/catalog-read";
-import { buildBrowserFactory, patchBrowserFactoryBody } from "../lib/dashboard-builders";
+import { buildBrowserFactory } from "../lib/dashboard-builders";
 import { accountObservationDataVersion } from "../lib/dashboard-data-version";
-import { dashboardCacheKey, respondDashboardCached } from "../lib/dashboard-response-cache";
+import { respondDashboardCached } from "../lib/dashboard-response-cache";
 import { getActiveAccount } from "../lib/db/accounts";
 import { ApiError, jsonOk } from "../lib/errors";
 import { decodePublication } from "../lib/saved-observation-read";
@@ -32,12 +32,9 @@ export async function getFactory(c: Ctx): Promise<Response> {
 	const account = await getActiveAccount(db);
 	if (!account) throw new ApiError(409, "account_missing", "no active account");
 	return respondDashboardCached(c, {
-		accountId: account.id,
-		cacheKey: dashboardCacheKey("browser:/api/factory", { scope }),
 		machine: false,
 		version: () => accountObservationDataVersion(db, account.id, "factory", scope),
-		build: () => buildBrowserFactory(db, scope),
-		patch: (stored) => patchBrowserFactoryBody(db, account.id, stored as Record<string, unknown>),
+		build: () => buildBrowserFactory(db, account.id, scope),
 	});
 }
 

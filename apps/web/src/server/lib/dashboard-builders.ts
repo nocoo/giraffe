@@ -1,8 +1,6 @@
-import { readActivity } from "./activity-store";
 import type { Db } from "./db/d1";
 import { snapshotFromRows } from "./db/snapshots";
 import { ApiError } from "./errors";
-import { factoryRateFromRow, factoryRateStatement, type SavedFactoryRateRow } from "./factory-rate";
 import { projectCiObservation, readMachineAccountObservation } from "./machine-observations";
 import { enrichRepoAgentStates } from "./repo-agent-state";
 import { enrichRepoMeta } from "./repo-meta";
@@ -12,78 +10,22 @@ import {
 	type PublicationPage,
 	savedAccountPolicy,
 } from "./saved-observation-read";
-import {
-	type AccountObservationResource,
-	publicationSnapshotStatement,
-} from "./saved-observation-statements";
+import type { AccountObservationResource } from "./saved-observation-statements";
 import { assembleSnapshotGroups, latestSnapshotGroups } from "./snapshot-pages";
-import { factoryFreshness, projectFactory, projectSnapshot } from "./snapshot-projection";
+import {
+	factoryFreshness,
+	projectFactory,
+	projectSnapshot,
+	validFactoryRate,
+} from "./snapshot-projection";
 import type { SnapshotScope } from "./snapshot-scope";
 
 function missing(status: number, code: string, message: string): never {
 	throw new ApiError(status, code, message);
 }
 
-async function publishedFactoryRate(db: Db, account: string) {
-	const rows = await publicationSnapshotStatement(db, account).all<{ payload: string }>();
-	if (!rows.results[0]?.payload) return null;
-	try {
-		return (
-			JSON.parse(rows.results[0].payload) as { rate?: Parameters<typeof factoryRateFromRow>[1] }
-		).rate;
-	} catch {
-		return null;
-	}
-}
-
-function withFactoryRate<T extends Record<string, unknown>>(body: T, rate: unknown): T {
-	if (!("requests" in body)) return { ...body, rate } as T;
-	const next: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(body)) {
-		next[key] = value;
-		if (key === "requests") next.rate = rate;
-	}
-	return next as T;
-}
-
-function withoutFactoryRate<T extends Record<string, unknown>>(body: T): T {
-	const next: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(body)) {
-		if (key === "rate") continue;
-		next[key] = value;
-	}
-	return next as T;
-}
-
-export async function patchBrowserFactoryBody(
-	db: Db,
-	account: string,
-	stored: Record<string, unknown>,
-) {
-	const row = await factoryRateStatement(db, account).first<SavedFactoryRateRow>();
-	return withFactoryRate(
-		stored,
-		factoryRateFromRow(row, (await publishedFactoryRate(db, account)) ?? null),
-	);
-}
-
-export async function patchMachineFactoryObservation(
-	db: Db,
-	account: string,
-	stored: { data: Record<string, unknown> } & Record<string, unknown>,
-) {
-	const row = await factoryRateStatement(db, account).first<SavedFactoryRateRow>();
-	return {
-		...stored,
-		data: {
-			...stored.data,
-			rate: factoryRateFromRow(row, (await publishedFactoryRate(db, account)) ?? null),
-		},
-	};
-}
-
-export async function buildBrowserFactory(db: Db, scope: SnapshotScope) {
-	const plan = accountReadPlan(db, null, "factory", scope, { rate: true });
+export async function buildBrowserFactory(db: Db, accountId: string, scope: SnapshotScope) {
+	const plan = accountReadPlan(db, accountId, "factory", scope);
 	const saved = plan.decode(await db.batch(plan.statements));
 	const account = saved.account;
 	if (!account) missing(409, "account_missing", "no active account");
@@ -92,45 +34,39 @@ export async function buildBrowserFactory(db: Db, scope: SnapshotScope) {
 	if (!snap) missing(409, "snapshot_missing", "no factory snapshot");
 	const projected = projectFactory(snap, policy);
 	const freshness = factoryFreshness(projected, policy);
-	const body = withFactoryRate(
-		{
-			...projected,
-			fetched_at: freshness.latestAt ?? "",
-			freshness,
-			truncated:
-				projected.truncated === true ||
-				projected.inventory.complete !== true ||
-				freshness.missing > 0,
-			account_id: account.id,
-		},
-		factoryRateFromRow(saved.rateRows[0] ?? null, snap.rate),
-	);
 	return {
-		response: body,
-		stored: withoutFactoryRate(body),
+		...projected,
+		rate: validFactoryRate(snap.rate),
+		fetched_at: freshness.latestAt ?? "",
+		freshness,
+		truncated:
+			projected.truncated === true ||
+			projected.inventory.complete !== true ||
+			freshness.missing > 0,
+		account_id: account.id,
 	};
 }
 
-export async function buildBrowserCi(db: Db, scope: SnapshotScope) {
-	const plan = accountReadPlan(db, null, "ci", scope);
+export async function buildBrowserCi(db: Db, accountId: string, scope: SnapshotScope) {
+	const plan = accountReadPlan(db, accountId, "ci", scope);
 	const saved = plan.decode(await db.batch(plan.statements));
 	const account = saved.account;
 	if (!account) missing(409, "account_missing", "no active account");
 	const policy = savedAccountPolicy(saved, scope);
-	const body = {
+	return {
 		...projectCiObservation(policy, latestSnapshotGroups(saved.ciPages)),
 		account_id: account.id,
 	};
-	return { response: body, stored: body };
 }
 
 export async function buildBrowserAccountSnapshot(
 	db: Db,
+	accountId: string,
 	logical: "repos" | "issues" | "prs",
 	scope: SnapshotScope,
 	includeRemoved: boolean,
 ) {
-	const plan = accountReadPlan(db, null, logical, scope);
+	const plan = accountReadPlan(db, accountId, logical, scope);
 	const saved = plan.decode(await db.batch(plan.statements));
 	if (!saved.account) missing(409, "account_missing", "no active account");
 	let snap = snapshotFromRows(logical, saved.sourcePages);
@@ -148,39 +84,18 @@ export async function buildBrowserAccountSnapshot(
 	const projected = await projectSnapshot(db, saved.account.id, logical, snap, policy, () =>
 		assembleSnapshotGroups(saved.repositoryPages),
 	);
-	const body = {
-		...projected,
+	const enriched =
+		logical === "repos"
+			? await enrichRepoMeta(
+					db,
+					saved.account.id,
+					await enrichRepoAgentStates(db, saved.account.id, projected),
+				)
+			: projected;
+	return {
+		...enriched,
 		account_id: saved.account.id,
 	};
-	return { response: body, stored: body };
-}
-
-export async function buildBrowserActivity(
-	db: Db,
-	accountId: string,
-	query: Record<string, string[]>,
-) {
-	const body = await readActivity(db, accountId, query);
-	return { response: body, stored: body };
-}
-
-export async function patchBrowserReposBody(
-	db: Db,
-	accountId: string,
-	stored: Record<string, unknown>,
-) {
-	let data = await enrichRepoAgentStates(db, accountId, stored);
-	data = await enrichRepoMeta(db, accountId, data);
-	return data;
-}
-
-export async function patchMachineReposObservation(
-	db: Db,
-	accountId: string,
-	stored: { data: Record<string, unknown> } & Record<string, unknown>,
-) {
-	const enriched = await patchBrowserReposBody(db, accountId, stored.data);
-	return { ...stored, data: enriched };
 }
 
 export async function buildMachineAccountObservation(
@@ -197,11 +112,11 @@ export async function buildMachineAccountObservation(
 		scope,
 		includeRemoved,
 	);
-	if (resource === "repos") {
-		return { response: observation, stored: observation };
-	}
-	if (resource !== "factory") return { response: observation, stored: observation };
-	const stored = structuredClone(observation) as typeof observation;
-	delete (stored.data as Record<string, unknown>).rate;
-	return { response: observation, stored };
+	if (resource !== "repos") return observation;
+	const data = await enrichRepoMeta(
+		db,
+		accountId,
+		await enrichRepoAgentStates(db, accountId, observation.data as Record<string, unknown>),
+	);
+	return { ...observation, data };
 }

@@ -170,7 +170,6 @@ it("leaves repository retention unknown without a factory publication", async ()
 	await setup.db
 		.prepare("DELETE FROM refresh_snapshots WHERE kind='factory' OR kind='factory#2'")
 		.run();
-	await setup.db.prepare("DELETE FROM refresh_publications").run();
 	const repositories = await setup.get<RepositoryList>("repos");
 	expect(repositories.data.repos).toMatchObject([{ name_with_owner: "nocoo/app", retained: null }]);
 });
@@ -314,7 +313,6 @@ it.each(["without-retired-head", "with-retired-head"] as const)(
 			{ name: "nocoo/renamed", retained: { any: true, streams: ["dependencies"] } },
 		]);
 		await setup.db.prepare("DELETE FROM refresh_snapshots WHERE kind=?").bind("factory").run();
-		await setup.db.prepare("DELETE FROM refresh_publications").run();
 		expect((await setup.get<RepositoryList>("repos")).data.repos[0]?.retained).toBeNull();
 	},
 );

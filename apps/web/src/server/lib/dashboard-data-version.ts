@@ -1,17 +1,27 @@
+import type { FactorySnapshot } from "../../lib/factory-types";
 import { APP_VERSION } from "../../lib/version";
-import { activityPublicationSql } from "./activity-store";
 import type { Db } from "./db/d1";
-import { factoryRateStatement } from "./factory-rate";
 import {
 	type AccountObservationResource,
-	ciPagesStatement,
-	logicalSnapshotStatement,
 	observationStarsStatement,
-	publicationSnapshotStatement,
-	repositoryPagesStatement,
 	type SavedAccount,
 } from "./saved-observation-statements";
+import { validFactoryRate } from "./snapshot-projection";
 import type { SnapshotScope } from "./snapshot-scope";
+
+type MetaRow = {
+	kind: string;
+	content_meta: string;
+	fetched_at: string;
+	bytes: number;
+};
+
+type FactoryMetaRow = MetaRow & {
+	valid: number;
+	rate: string | null;
+	run_id?: string;
+	published_at?: string;
+};
 
 function accountId(account: SavedAccount): string {
 	if (account !== null) return account;
@@ -22,131 +32,23 @@ function starsRevision(rows: { repo: string; starred: number; updated_at: string
 	return rows.map((star) => `${star.repo}:${star.starred}:${star.updated_at}`).join("|");
 }
 
-function snapshotMetaSignature(
-	rows: { kind: string; content_meta: string | null; fetched_at?: string | null }[],
-): string {
+function snapshotMetaSignature(rows: MetaRow[]): string {
 	return rows
-		.map(
-			(row) => `${row.kind}:${row.content_meta ?? ""}${row.fetched_at ? `:${row.fetched_at}` : ""}`,
-		)
+		.map((row) => `${row.kind}:${row.content_meta}:${row.fetched_at}:${row.bytes}`)
 		.sort()
 		.join("|");
 }
 
-function publicationIdentityFromPayload(payload: string | undefined): string {
-	if (!payload) return "missing";
+function parseRate(row: FactoryMetaRow | undefined): string {
+	if (!row) return "";
+	if (!row.valid) return "malformed";
+	if (!row.rate) return "";
 	try {
-		const parsed = JSON.parse(payload) as {
-			runId?: string;
-			publication?: { runId?: string; publishedAt?: string };
-		};
-		return `${parsed.publication?.runId ?? parsed.runId ?? ""}:${parsed.publication?.publishedAt ?? ""}`;
+		const valid = validFactoryRate(JSON.parse(row.rate) as FactorySnapshot["rate"]);
+		return valid ? JSON.stringify(valid) : "";
 	} catch {
 		return "malformed";
 	}
-}
-
-export type DashboardVersionInput = {
-	app: string;
-	resource: string;
-	scope: SnapshotScope;
-	includeRemoved: boolean;
-	account: string;
-	stars: string;
-	catalog: string;
-	publication: string;
-	publicationRow: string;
-	agent: string;
-	meta: string;
-	rate: string;
-	snapshots: string;
-	repositoryPages?: string;
-	ciPages?: string;
-	activityQuery?: string;
-};
-
-export async function accountObservationVersionInput(
-	db: Db,
-	account: SavedAccount,
-	resource: AccountObservationResource,
-	scope: SnapshotScope,
-	includeRemoved = false,
-): Promise<DashboardVersionInput> {
-	const id = accountId(account);
-	const statements: D1PreparedStatement[] = [
-		observationStarsStatement(db, id),
-		db
-			.prepare(
-				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched FROM refresh_catalog WHERE account_id=? AND active=1",
-			)
-			.bind(id),
-		publicationSnapshotStatement(db, id),
-		db
-			.prepare(
-				"SELECT IFNULL(published_at,'') AS published, payload FROM refresh_publications WHERE account_id=?",
-			)
-			.bind(id),
-		db
-			.prepare(
-				"SELECT IFNULL(MAX(revision),0) AS revision, IFNULL(MAX(updated_at),'') AS updated FROM repo_agent_state WHERE account_id=?",
-			)
-			.bind(id),
-		db
-			.prepare("SELECT IFNULL(MAX(updated_at),'') AS updated FROM repo_meta WHERE account_id=?")
-			.bind(id),
-		factoryRateStatement(db, id),
-	];
-	const snapshotKinds: string[] = [];
-	if (resource === "factory") snapshotKinds.push("factory");
-	else if (resource === "ci") snapshotKinds.push("repos");
-	else snapshotKinds.push(resource);
-	if (resource === "issues" || resource === "prs") snapshotKinds.push("repos");
-	for (const kind of snapshotKinds) statements.push(logicalSnapshotStatement(db, id, kind));
-	let repositoryPagesIndex = -1;
-	if (resource === "issues" || resource === "prs") {
-		repositoryPagesIndex = statements.length;
-		statements.push(repositoryPagesStatement(db, id, resource));
-	}
-	let ciPagesIndex = -1;
-	if (resource === "ci") {
-		ciPagesIndex = statements.length;
-		statements.push(ciPagesStatement(db, id));
-	}
-	const results = await db.batch(statements);
-	const row = <T>(index: number) => results[index]?.results as T[];
-	const catalog = row<{ count: number; fetched: string }>(1)[0];
-	const publicationPayload = row<{ payload: string }>(2)[0]?.payload;
-	const publicationRow = row<{ published: string; payload: string | null }>(3)[0];
-	const agent = row<{ revision: number; updated: string }>(4)[0];
-	const meta = row<{ updated: string }>(5)[0]?.updated ?? "";
-	const rate = row<{ rate: string | null }>(6)[0]?.rate ?? "";
-	const snapshotStart = 7;
-	const snapshotParts = snapshotKinds.map((_, offset) =>
-		snapshotMetaSignature(row(snapshotStart + offset)),
-	);
-	const input: DashboardVersionInput = {
-		app: APP_VERSION,
-		resource,
-		scope,
-		includeRemoved,
-		account: id,
-		stars: starsRevision(row(0)),
-		catalog: `${catalog?.count ?? 0}:${catalog?.fetched ?? ""}`,
-		publication: publicationIdentityFromPayload(publicationPayload),
-		publicationRow: `${publicationRow?.published ?? ""}:${publicationRow?.payload ?? ""}`,
-		agent: `${agent?.revision ?? 0}:${agent?.updated ?? ""}`,
-		meta,
-		rate,
-		snapshots: snapshotParts.join("|"),
-	};
-	if (repositoryPagesIndex >= 0)
-		input.repositoryPages = snapshotMetaSignature(row(repositoryPagesIndex));
-	if (ciPagesIndex >= 0) input.ciPages = snapshotMetaSignature(row(ciPagesIndex));
-	return input;
-}
-
-export function serializeDashboardVersion(input: DashboardVersionInput): string {
-	return JSON.stringify(input);
 }
 
 export async function accountObservationDataVersion(
@@ -156,9 +58,102 @@ export async function accountObservationDataVersion(
 	scope: SnapshotScope,
 	includeRemoved = false,
 ): Promise<string> {
-	return serializeDashboardVersion(
-		await accountObservationVersionInput(db, account, resource, scope, includeRemoved),
-	);
+	const id = accountId(account);
+	const kinds =
+		resource === "issues" || resource === "prs"
+			? [resource, `${resource}#2`, "repos", "repos#2"]
+			: ["repos", "repos#2"];
+	const placeholders = kinds.map(() => "?").join(",");
+	const statements: D1PreparedStatement[] = [
+		observationStarsStatement(db, id),
+		db
+			.prepare(
+				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched, IFNULL(GROUP_CONCAT(repo_id || ':' || repo, '|'), '') AS members FROM (SELECT repo_id, repo, fetched_at FROM refresh_catalog WHERE account_id=? AND active=1 ORDER BY repo_id)",
+			)
+			.bind(id),
+		db
+			.prepare(
+				`SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes FROM refresh_snapshots WHERE account_id=? AND kind IN (${placeholders}) ORDER BY kind`,
+			)
+			.bind(id, ...kinds),
+	];
+	let factoryIndex = -1;
+	if (resource === "factory" || resource === "repos") {
+		factoryIndex = statements.length;
+		statements.push(
+			db
+				.prepare(
+					"SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes, json_valid(payload,2) AS valid, CASE WHEN json_valid(payload,2) AND json_type(payload,'$.rate')='object' THEN json_extract(payload,'$.rate') END AS rate FROM refresh_snapshots WHERE account_id=? AND kind IN ('factory','factory#2') ORDER BY kind",
+				)
+				.bind(id),
+		);
+	}
+	let agentIndex = -1;
+	let metaIndex = -1;
+	if (resource === "repos") {
+		agentIndex = statements.length;
+		statements.push(
+			db
+				.prepare(
+					"SELECT COUNT(*) AS count, IFNULL(MAX(revision),0) AS revision, IFNULL(MAX(updated_at),'') AS updated FROM repo_agent_state WHERE account_id=?",
+				)
+				.bind(id),
+		);
+		metaIndex = statements.length;
+		statements.push(
+			db
+				.prepare(
+					"SELECT COUNT(*) AS count, IFNULL(MAX(updated_at),'') AS updated, IFNULL(GROUP_CONCAT(identity_key || ':' || IFNULL(category,'') || ':' || IFNULL(exclusion_reason,''), '|'), '') AS summary FROM (SELECT identity_key, category, exclusion_reason, updated_at FROM repo_meta WHERE account_id=? ORDER BY identity_key)",
+				)
+				.bind(id),
+		);
+	}
+	let pagesIndex = -1;
+	if (resource === "issues" || resource === "prs") {
+		pagesIndex = statements.length;
+		statements.push(
+			db
+				.prepare(
+					"SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes FROM refresh_snapshots WHERE account_id=? AND (kind LIKE ? OR kind LIKE ?) ORDER BY kind",
+				)
+				.bind(id, `repo:%:${resource}`, `repo:%:${resource}#2`),
+		);
+	} else if (resource === "ci") {
+		pagesIndex = statements.length;
+		statements.push(
+			db
+				.prepare(
+					"SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes FROM refresh_snapshots WHERE account_id=? AND kind LIKE 'repo:%' AND (kind LIKE '%:actions' OR kind LIKE '%:actions#2' OR kind LIKE '%:releases' OR kind LIKE '%:releases#2' OR kind LIKE '%:details' OR kind LIKE '%:details#2') ORDER BY kind",
+				)
+				.bind(id),
+		);
+	}
+	const results = await db.batch(statements);
+	const rows = <T>(index: number) => (results[index]?.results ?? []) as T[];
+	const catalog = rows<{ count: number; fetched: string; members: string }>(1)[0];
+	const factoryRows = factoryIndex >= 0 ? rows<FactoryMetaRow>(factoryIndex) : [];
+	const headFactory = factoryRows.find((row) => row.kind === "factory");
+	const agent =
+		agentIndex >= 0
+			? rows<{ count: number; revision: number; updated: string }>(agentIndex)[0]
+			: null;
+	const meta =
+		metaIndex >= 0 ? rows<{ count: number; updated: string; summary: string }>(metaIndex)[0] : null;
+	return JSON.stringify({
+		app: APP_VERSION,
+		resource,
+		scope,
+		includeRemoved,
+		account: id,
+		stars: starsRevision(rows(0)),
+		catalog: `${catalog?.count ?? 0}:${catalog?.fetched ?? ""}:${catalog?.members ?? ""}`,
+		snapshots: snapshotMetaSignature(rows<MetaRow>(2)),
+		...(factoryIndex >= 0 ? { factory: snapshotMetaSignature(factoryRows) } : {}),
+		...(resource === "factory" ? { rate: parseRate(headFactory) } : {}),
+		...(agent ? { agent: `${agent.count}:${agent.revision}:${agent.updated}` } : {}),
+		...(meta ? { meta: `${meta.count}:${meta.updated}:${meta.summary}` } : {}),
+		...(pagesIndex >= 0 ? { pages: snapshotMetaSignature(rows<MetaRow>(pagesIndex)) } : {}),
+	});
 }
 
 export async function activityDataVersion(
@@ -167,15 +162,14 @@ export async function activityDataVersion(
 	queryKey: string,
 ): Promise<string> {
 	const results = await db.batch([
-		db.prepare(activityPublicationSql).bind(account),
 		db
 			.prepare(
-				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched FROM refresh_catalog WHERE account_id=? AND active=1",
+				"SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes, json_valid(payload,2) AS valid, CASE WHEN json_valid(payload,2) THEN IFNULL(json_extract(payload,'$.publication.runId'), IFNULL(json_extract(payload,'$.runId'), '')) ELSE 'malformed' END AS run_id, CASE WHEN json_valid(payload,2) THEN IFNULL(json_extract(payload,'$.publication.publishedAt'), '') ELSE '' END AS published_at FROM refresh_snapshots WHERE account_id=? AND kind IN ('factory','factory#2') ORDER BY kind",
 			)
 			.bind(account),
 		db
 			.prepare(
-				"SELECT IFNULL(published_at,'') AS published FROM refresh_publications WHERE account_id=?",
+				"SELECT COUNT(*) AS count, IFNULL(MAX(fetched_at),'') AS fetched FROM refresh_catalog WHERE account_id=? AND active=1",
 			)
 			.bind(account),
 		db
@@ -185,28 +179,28 @@ export async function activityDataVersion(
 			.bind(account),
 		db
 			.prepare(
-				"SELECT kind, IFNULL(content_meta,'') AS content_meta FROM refresh_snapshots WHERE account_id=? AND kind LIKE '%:actions' ORDER BY kind",
+				"SELECT kind, IFNULL(content_meta,'') AS content_meta, fetched_at, length(payload) AS bytes FROM refresh_snapshots WHERE account_id=? AND (kind LIKE '%:actions' OR kind LIKE '%:actions#2') ORDER BY kind",
 			)
 			.bind(account),
 		observationStarsStatement(db, account),
 	]);
-	const publicationPayload = (results[0]?.results[0] as { payload?: string } | undefined)?.payload;
+	const pubRows = (results[0]?.results ?? []) as FactoryMetaRow[];
+	const head = pubRows.find((row) => row.kind === "factory");
 	const catalog = results[1]?.results[0] as { count: number; fetched: string } | undefined;
-	const published = (results[2]?.results[0] as { published?: string } | undefined)?.published ?? "";
-	const repoPubs = results[3]?.results[0] as { count: number; fetched: string } | undefined;
-	const pages = (results[4]?.results ?? []) as { kind: string; content_meta: string }[];
+	const repoPubs = results[2]?.results[0] as { count: number; fetched: string } | undefined;
 	return JSON.stringify({
 		app: APP_VERSION,
 		kind: "activity",
 		account,
 		query: queryKey,
-		publication: publicationIdentityFromPayload(publicationPayload),
+		publication: head
+			? `${head.run_id ?? ""}:${head.published_at ?? ""}:${snapshotMetaSignature(pubRows)}`
+			: "missing",
 		catalog: `${catalog?.count ?? 0}:${catalog?.fetched ?? ""}`,
-		published,
 		repos: `${repoPubs?.count ?? 0}:${repoPubs?.fetched ?? ""}`,
-		pages: pages.map((row) => `${row.kind}:${row.content_meta}`).join("|"),
+		pages: snapshotMetaSignature((results[3]?.results ?? []) as MetaRow[]),
 		stars: starsRevision(
-			results[5]?.results as { repo: string; starred: number; updated_at: string }[],
+			(results[4]?.results ?? []) as { repo: string; starred: number; updated_at: string }[],
 		),
 	});
 }

@@ -1922,7 +1922,6 @@ export function buildLocalSeedSql(now = new Date()): string {
 	};
 
 	stmts.push(
-		`INSERT INTO refresh_publications (account_id, payload, published_at) VALUES (${sqlStr(ACCOUNT_ID)}, ${sqlJson(factorySnapshot)}, ${sqlStr(fetchedAt)});`,
 		`INSERT INTO refresh_snapshots (account_id, kind, payload, fetched_at, content_meta) VALUES (${sqlStr(ACCOUNT_ID)}, 'factory', ${sqlJson(factorySnapshot)}, ${sqlStr(fetchedAt)}, NULL);`,
 		`INSERT INTO refresh_snapshots (account_id, kind, payload, fetched_at, content_meta) VALUES (${sqlStr(ACCOUNT_ID)}, 'activity', ${sqlJson(activitySnapshot)}, ${sqlStr(fetchedAt)}, NULL);`,
 		`INSERT INTO refresh_snapshots (account_id, kind, payload, fetched_at, content_meta) VALUES (${sqlStr(ACCOUNT_ID)}, 'repos', ${sqlJson({ repos: catalogReposPayload, fetched_at: fetchedAt, truncated: false })}, ${sqlStr(fetchedAt)}, NULL);`,

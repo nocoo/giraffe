@@ -516,3 +516,21 @@ export function factoryFreshness(snap: FactorySnapshot, policy: Policy) {
 		policy.repos.map((repo) => observations.get(repo.name_with_owner.toLowerCase())),
 	);
 }
+
+export function validFactoryRate(
+	rate: FactorySnapshot["rate"] | undefined,
+	now = Date.now(),
+): FactorySnapshot["rate"] {
+	if (
+		!rate ||
+		!Number.isInteger(rate.remaining) ||
+		rate.remaining < 0 ||
+		!rate.resource ||
+		!Number.isFinite(Date.parse(rate.observedAt ?? "")) ||
+		Date.parse(rate.observedAt ?? "") > now ||
+		!Number.isFinite(Date.parse(rate.resetAt ?? "")) ||
+		Date.parse(rate.resetAt ?? "") <= now
+	)
+		return null;
+	return rate;
+}
