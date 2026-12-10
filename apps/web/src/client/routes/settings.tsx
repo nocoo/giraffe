@@ -228,8 +228,12 @@ export function SettingsPage() {
 														•••• {row.token_last4}
 													</span>
 												</TableCell>
-												<TableCell className="max-w-56 text-xs leading-5 text-basalt-muted-foreground">
-													<IconLabel icon={ShieldCheck} iconClassName="size-3.5">
+												<TableCell className="min-w-52 max-w-72 text-xs leading-5 text-basalt-muted-foreground">
+													<IconLabel
+														icon={ShieldCheck}
+														iconClassName="size-3.5"
+														className="giraffe-wrap max-w-full"
+													>
 														{row.scopes}
 													</IconLabel>
 												</TableCell>

@@ -486,7 +486,7 @@ export function ReposPage() {
 														return (
 															<TableRow key={row.name_with_owner}>
 																<TableCell>{starButton(row)}</TableCell>
-																<TableCell className="w-full min-w-72 max-w-0">
+																<TableCell className="w-full min-w-52 max-w-0">
 																	<ProjectSummary
 																		repo={row.name_with_owner}
 																		description={row.description}
