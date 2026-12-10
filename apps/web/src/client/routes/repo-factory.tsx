@@ -47,10 +47,10 @@ import {
 } from "../viewmodels/repo-factory";
 
 const PAGE_SIZE = 30;
+const SEVERITY_TONES = { critical: "red", high: "orange", medium: "amber", low: "gray" } as const;
 
 type Column = {
 	head: string;
-	className?: string;
 	headClassName?: string;
 	cell: (event: FactoryEvent) => ReactNode;
 };
@@ -100,208 +100,164 @@ function ReviewCell({ event }: { event: FactoryEvent }) {
 	);
 }
 
-function TimeCell({ value }: { value: string | null | undefined }) {
-	return (
+const timeCol = (
+	head: string,
+	pick: (event: FactoryEvent) => string | null | undefined,
+): Column => ({
+	head,
+	headClassName: NUM_HEAD,
+	cell: (event) => (
 		<span className={DATE_CELL}>
-			<RelativeTime value={value} />
+			<RelativeTime value={pick(event)} />
 		</span>
-	);
+	),
+});
+
+const AUTHOR_COL: Column = { head: "作者", cell: (event) => <PersonCell login={event.author} /> };
+const STATUS_COL: Column = { head: "状态", cell: (event) => <StatusChips event={event} /> };
+
+function recordMeta(stream: FactoryStreamName, event: FactoryEvent): string {
+	if (stream === "actions") return event.activityRun?.path ?? event.path ?? "";
+	if (stream === "releases") return event.tag_name ?? "";
+	if (stream === "dependencies") return [event.path, event.job].filter(Boolean).join(" · ");
+	if (stream === "commits") return "";
+	return `${recordNumber(event)}${stream === "prs" && event.base_ref ? ` · ${event.base_ref}` : ""}`;
 }
 
-const SEVERITY_TONES = {
-	critical: "red",
-	high: "orange",
-	medium: "amber",
-	low: "gray",
-} as const;
+const STREAM_COLUMNS: Record<FactoryStreamName, Column[]> = {
+	prs: [
+		STATUS_COL,
+		{ head: "审查 / CI", cell: (event) => <ReviewCell event={event} /> },
+		AUTHOR_COL,
+		{
+			head: "合并 / 更新",
+			headClassName: NUM_HEAD,
+			cell: (event) => {
+				const [label, at] = event.mergedAt
+					? ["合并", event.mergedAt]
+					: event.closedAt
+						? ["关闭", event.closedAt]
+						: ["更新", event.updatedAt ?? event.at];
+				return (
+					<span className="inline-flex flex-wrap items-center gap-1 text-xs tabular-nums text-basalt-muted-foreground">
+						<span>
+							{label} {at ? formatDate(at) : "—"}
+						</span>
+						{event.mergedAt && event.merged_by ? (
+							<UserChip login={event.merged_by} size="xs" className="max-w-36" />
+						) : null}
+					</span>
+				);
+			},
+		},
+	],
+	issues: [
+		STATUS_COL,
+		{ head: "标签", cell: (event) => <LabelChips labels={event.labels ?? []} wrap={false} /> },
+		AUTHOR_COL,
+		timeCol("创建", (e) => e.createdAt),
+		{
+			head: "关闭",
+			headClassName: NUM_HEAD,
+			cell: (event) => (
+				<span className="inline-flex flex-wrap items-center gap-1 text-xs text-basalt-muted-foreground">
+					{event.closedAt ? (
+						<>
+							<span>{formatDate(event.closedAt)}</span>
+							{event.closed_by ? (
+								<UserChip login={event.closed_by} size="xs" className="max-w-36" />
+							) : null}
+						</>
+					) : (
+						issueReason(event.state_reason) || "—"
+					)}
+				</span>
+			),
+		},
+	],
+	actions: [
+		{
+			head: "结论",
+			cell: (event) => (
+				<CandyBadge
+					tone={
+						event.conclusion === "success"
+							? "green"
+							: event.conclusion === "failure"
+								? "red"
+								: "gray"
+					}
+				>
+					{formatConclusion(event.conclusion ?? null)}
+				</CandyBadge>
+			),
+		},
+		{
+			head: "分支",
+			cell: (event) => (
+				<span className="text-xs text-basalt-muted-foreground">
+					{event.activityRun?.head_branch ?? "—"}
+				</span>
+			),
+		},
+		{ head: "触发者", cell: (event) => <PersonCell login={event.activityRun?.actor ?? null} /> },
+		{
+			head: "尝试",
+			headClassName: NUM_HEAD,
+			cell: (event) => <span className="text-xs">#{event.activityRun?.run_attempt ?? 1}</span>,
+		},
+		{
+			head: "耗时",
+			headClassName: NUM_HEAD,
+			cell: (event) => <span className="text-xs">{runDuration(event)}</span>,
+		},
+		timeCol("时间", (e) => e.at),
+	],
+	releases: [STATUS_COL, AUTHOR_COL, timeCol("发布", (e) => e.at)],
+	commits: [AUTHOR_COL, timeCol("提交时间", (e) => e.at)],
+	alerts: [
+		{
+			head: "严重级别",
+			cell: (event) => (
+				<CandyBadge
+					tone={
+						(event.severity && SEVERITY_TONES[event.severity as keyof typeof SEVERITY_TONES]) ||
+						"gray"
+					}
+				>
+					{event.severity ?? "—"}
+				</CandyBadge>
+			),
+		},
+		STATUS_COL,
+		timeCol("时间", (e) => e.at),
+	],
+	dependencies: [
+		{
+			head: "版本",
+			cell: (event) => (
+				<span className="font-mono text-xs text-basalt-muted-foreground">
+					{event.version ? event.version.slice(0, 12) : "—"}
+				</span>
+			),
+		},
+		{
+			head: "",
+			headClassName: NUM_HEAD,
+			cell: (event) => (
+				<Link href={event.url} target="_blank" rel="noreferrer" title="打开引用文件">
+					<ArrowUpRight className="size-3.5" />
+				</Link>
+			),
+		},
+	],
+};
 
 function columns(stream: FactoryStreamName): Column[] {
-	const title: Column = {
-		head: "记录",
-		cell: (event) => {
-			if (stream === "actions") {
-				return <TitleCell event={event} meta={event.activityRun?.path ?? event.path ?? ""} />;
-			}
-			if (stream === "releases") {
-				return <TitleCell event={event} meta={event.tag_name ?? ""} />;
-			}
-			if (stream === "dependencies") {
-				return (
-					<TitleCell event={event} meta={[event.path, event.job].filter(Boolean).join(" · ")} />
-				);
-			}
-			if (stream === "commits") return <TitleCell event={event} />;
-			const number = recordNumber(event);
-			const base = stream === "prs" && event.base_ref ? ` · ${event.base_ref}` : "";
-			return <TitleCell event={event} meta={`${number}${base}`} />;
-		},
-	};
-	const author: Column = {
-		head: "作者",
-		cell: (event) => <PersonCell login={event.author} />,
-	};
-	switch (stream) {
-		case "prs":
-			return [
-				title,
-				{ head: "状态", cell: (event) => <StatusChips event={event} /> },
-				{ head: "审查 / CI", cell: (event) => <ReviewCell event={event} /> },
-				author,
-				{
-					head: "合并 / 更新",
-					headClassName: NUM_HEAD,
-					cell: (event) => {
-						const [label, at] = event.mergedAt
-							? ["合并", event.mergedAt]
-							: event.closedAt
-								? ["关闭", event.closedAt]
-								: ["更新", event.updatedAt ?? event.at];
-						const actor = event.mergedAt ? event.merged_by : null;
-						return (
-							<span className="inline-flex flex-wrap items-center gap-1 text-xs tabular-nums text-basalt-muted-foreground">
-								<span>
-									{label} {at ? formatDate(at) : "—"}
-								</span>
-								{actor ? <UserChip login={actor} size="xs" className="max-w-36" /> : null}
-							</span>
-						);
-					},
-				},
-			];
-		case "issues":
-			return [
-				title,
-				{ head: "状态", cell: (event) => <StatusChips event={event} /> },
-				{
-					head: "标签",
-					cell: (event) => <LabelChips labels={event.labels ?? []} wrap={false} />,
-				},
-				author,
-				{
-					head: "创建",
-					headClassName: NUM_HEAD,
-					cell: (event) => <TimeCell value={event.createdAt} />,
-				},
-				{
-					head: "关闭",
-					headClassName: NUM_HEAD,
-					cell: (event) => (
-						<span className="inline-flex flex-wrap items-center gap-1 text-xs text-basalt-muted-foreground">
-							{event.closedAt ? (
-								<>
-									<span>{formatDate(event.closedAt)}</span>
-									{event.closed_by ? (
-										<UserChip login={event.closed_by} size="xs" className="max-w-36" />
-									) : null}
-								</>
-							) : (
-								issueReason(event.state_reason) || "—"
-							)}
-						</span>
-					),
-				},
-			];
-		case "actions":
-			return [
-				title,
-				{
-					head: "结论",
-					cell: (event) => (
-						<CandyBadge
-							tone={
-								event.conclusion === "success"
-									? "green"
-									: event.conclusion === "failure"
-										? "red"
-										: "gray"
-							}
-						>
-							{formatConclusion(event.conclusion ?? null)}
-						</CandyBadge>
-					),
-				},
-				{
-					head: "分支",
-					cell: (event) => (
-						<span className="text-xs text-basalt-muted-foreground">
-							{event.activityRun?.head_branch ?? "—"}
-						</span>
-					),
-				},
-				{
-					head: "触发者",
-					cell: (event) => <PersonCell login={event.activityRun?.actor ?? null} />,
-				},
-				{
-					head: "尝试",
-					headClassName: NUM_HEAD,
-					cell: (event) => <span className="text-xs">#{event.activityRun?.run_attempt ?? 1}</span>,
-				},
-				{
-					head: "耗时",
-					headClassName: NUM_HEAD,
-					cell: (event) => <span className="text-xs">{runDuration(event)}</span>,
-				},
-				{ head: "时间", headClassName: NUM_HEAD, cell: (event) => <TimeCell value={event.at} /> },
-			];
-		case "releases":
-			return [
-				title,
-				{ head: "状态", cell: (event) => <StatusChips event={event} /> },
-				author,
-				{ head: "发布", headClassName: NUM_HEAD, cell: (event) => <TimeCell value={event.at} /> },
-			];
-		case "commits":
-			return [
-				title,
-				author,
-				{
-					head: "提交时间",
-					headClassName: NUM_HEAD,
-					cell: (event) => <TimeCell value={event.at} />,
-				},
-			];
-		case "alerts":
-			return [
-				title,
-				{
-					head: "严重级别",
-					cell: (event) => (
-						<CandyBadge
-							tone={
-								(event.severity && SEVERITY_TONES[event.severity as keyof typeof SEVERITY_TONES]) ||
-								"gray"
-							}
-						>
-							{event.severity ?? "—"}
-						</CandyBadge>
-					),
-				},
-				{ head: "状态", cell: (event) => <StatusChips event={event} /> },
-				{ head: "时间", headClassName: NUM_HEAD, cell: (event) => <TimeCell value={event.at} /> },
-			];
-		default:
-			return [
-				title,
-				{
-					head: "版本",
-					cell: (event) => (
-						<span className="font-mono text-xs text-basalt-muted-foreground">
-							{event.version ? event.version.slice(0, 12) : "—"}
-						</span>
-					),
-				},
-				{
-					head: "",
-					headClassName: NUM_HEAD,
-					cell: (event) => (
-						<Link href={event.url} target="_blank" rel="noreferrer" title="打开引用文件">
-							<ArrowUpRight className="size-3.5" />
-						</Link>
-					),
-				},
-			];
-	}
+	return [
+		{ head: "记录", cell: (event) => <TitleCell event={event} meta={recordMeta(stream, event)} /> },
+		...STREAM_COLUMNS[stream],
+	];
 }
 
 export function RepoFactoryTab({
@@ -315,45 +271,48 @@ export function RepoFactoryTab({
 	stream: FactoryStreamName;
 	onStream: (stream: FactoryStreamName) => void;
 }) {
+	const [prevStream, setPrevStream] = useState(stream);
 	const [page, setPage] = useState(1);
 	const [state, setState] = useState(() => recordDefaultState(stream));
 	const [day, setDay] = useState("");
-	const [items, setItems] = useState<FactoryEvent[]>([]);
-	const [coverage, setCoverage] = useState<FactoryCoverage | null>(null);
-	const [total, setTotal] = useState(0);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
-	const refreshModel = useRefreshModel();
-
-	useEffect(() => {
+	if (prevStream !== stream) {
+		setPrevStream(stream);
 		setPage(1);
 		setState(recordDefaultState(stream));
-	}, [stream]);
+	}
+	const [result, setResult] = useState<{
+		items: FactoryEvent[];
+		coverage: FactoryCoverage | null;
+		total: number;
+		loading: boolean;
+		error: string;
+	}>({ items: [], coverage: null, total: 0, loading: true, error: "" });
+	const refreshModel = useRefreshModel();
 
 	useEffect(() => {
 		let cancelled = false;
 		let version = 0;
-		setLoading(true);
-		setError("");
+		setResult((old) => ({ ...old, loading: true, error: "" }));
 		function read() {
 			const request = ++version;
 			void loadFactoryDetail(repo, stream, page, state, day, "all")
 				.then((detail) => {
 					if (cancelled || request !== version) return;
-					setError("");
 					if (!detail) {
-						setError("账号已切换，请重新加载页面。");
+						setResult((old) => ({ ...old, loading: false, error: "账号已切换，请重新加载页面。" }));
 					} else {
-						setItems(detail.items);
-						setCoverage(detail.coverage);
-						setTotal(detail.total);
+						setResult({
+							items: detail.items,
+							coverage: detail.coverage,
+							total: detail.total,
+							loading: false,
+							error: "",
+						});
 					}
-					setLoading(false);
 				})
 				.catch((cause: unknown) => {
 					if (cancelled || request !== version) return;
-					setError(factoryError(cause));
-					setLoading(false);
+					setResult((old) => ({ ...old, loading: false, error: factoryError(cause) }));
 				});
 		}
 		read();
@@ -364,6 +323,7 @@ export function RepoFactoryTab({
 		};
 	}, [repo, stream, page, state, day, refreshModel]);
 
+	const { items, coverage, total, loading, error } = result;
 	const stateOptions = recordStateOptions(stream);
 	const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 	const headers = columns(stream);
@@ -375,12 +335,7 @@ export function RepoFactoryTab({
 					legend="记录类型"
 					className={INLINE_SEGMENT}
 					value={stream}
-					onValueChange={(value) => {
-						const next = value as FactoryStreamName;
-						onStream(next);
-						setPage(1);
-						setState(recordDefaultState(next));
-					}}
+					onValueChange={(value) => onStream(value as FactoryStreamName)}
 					options={(Object.keys(STREAM_LABELS) as FactoryStreamName[]).map((value) => ({
 						value,
 						label: STREAM_LABELS[value],
@@ -481,10 +436,7 @@ export function RepoFactoryTab({
 									{items.map((event) => (
 										<TableRow key={event.id}>
 											{headers.map((column) => (
-												<TableCell
-													key={`${event.id}:${column.head || "link"}`}
-													{...(column.className ? { className: column.className } : {})}
-												>
+												<TableCell key={`${event.id}:${column.head || "link"}`}>
 													{column.cell(event)}
 												</TableCell>
 											))}
