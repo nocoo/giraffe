@@ -4,6 +4,7 @@ import {
 	installRefreshUpstream,
 } from "../../../../../../../tests/fixtures/refresh-upstream";
 import { seedAccount, sqliteFixture } from "../../../../../../../tests/fixtures/sqlite";
+import type { RefreshDimension } from "../../../../lib/refresh-types";
 import type { CollectionContext } from "../model";
 
 export const now = "2026-10-29T04:00:00.000Z";
@@ -68,7 +69,7 @@ export const release = (id: string, published: string | null, created = publishe
 });
 
 export const accountPage = (
-	nodeList = [repo()],
+	nodeList: unknown[] = [repo()],
 	more = false,
 	cursor: string | null = null,
 	at = now,
@@ -91,7 +92,9 @@ export const accountPage = (
 
 export const contributionCalendarPage = (calendar: unknown, at = now) => calendarPage(calendar, at);
 
-export async function fixture() {
+export async function fixture(
+	dimensions: RefreshDimension[] = ["commits", "issues", "prs", "actions", "releases", "alerts"],
+) {
 	const db = sqliteFixture();
 	await seedAccount(db, { id: "a", login: "owner", at: now, last4: "test" });
 	return {
@@ -109,7 +112,7 @@ export async function fixture() {
 				since: "2026-10-28",
 				until: "2026-10-28",
 				timezone: "Asia/Shanghai",
-				dimensions: ["commits", "issues", "prs", "actions", "releases", "alerts"],
+				dimensions,
 				force: false,
 			},
 			requests: 0,

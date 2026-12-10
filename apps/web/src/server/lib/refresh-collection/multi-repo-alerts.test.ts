@@ -1,95 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
-import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
+import {
+	accountPage as baseAccountPage,
+	fixture as baseFixture,
+	repo as baseRepo,
+	now,
+} from "./__tests__/collection-helper";
 import { collectAccount, collectRepository } from "./index";
 import type { CollectionContext } from "./model";
 
-const now = "2026-10-29T04:00:00.000Z";
 const later = "2026-10-30T04:00:00.000Z";
 const names = ["owner/alpha", "owner/beta"] as const;
-
 const repository = (name: string, index: number) => ({
-	id: `R_${index}`,
-	nameWithOwner: name,
-	name: name.split("/")[1],
-	url: `https://github.com/${name}`,
+	...baseRepo(`R_${index}`, name),
 	description: "saved metadata",
-	owner: { login: "owner" },
-	isPrivate: false,
-	isFork: false,
-	createdAt: "2026-10-29T02:00:00Z",
-	primaryLanguage: { name: "TypeScript" },
 	defaultBranchRef: {
 		name: "main",
 		target: { oid: "head", history: { totalCount: 20 }, day0: { totalCount: 1 } },
 	},
-	issues: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	pullRequests: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	openIssues: { totalCount: 0 },
-	closedIssues: { totalCount: 0 },
-	openPrs: { totalCount: 0 },
-	closedPrs: { totalCount: 0 },
-	mergedPrs: { totalCount: 0 },
-	languages: {
-		totalSize: 10,
-		edges: [{ size: 10, node: { name: "TypeScript" } }],
-		pageInfo: { hasNextPage: false },
-	},
-	repositoryTopics: { nodes: [] },
-	releases: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] },
 });
-const accountPage = () => ({
-	viewer: {
-		login: "owner",
-		avatarUrl: "avatar",
-		repositories: {
-			nodes: names.map((name, index) => repository(name, index)),
-			totalCount: names.length,
-			pageInfo: { hasNextPage: false, endCursor: null },
-		},
-		contributionsCollection: {
-			restrictedContributionsCount: 0,
-			contributionCalendar: annualContributionCalendar(now, 2).calendar,
-		},
-	},
-	rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-});
-
-async function fixture(): Promise<CollectionContext> {
-	const db = sqliteFixture();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,avatar_url,token_ciphertext,token_last4,key_version,scopes,capabilities,is_active,created_at,updated_at) VALUES('a','owner','','encrypted','test',1,'','{}',1,?,?)",
-		)
-		.bind(now, now)
-		.run();
-	return {
-		env: { DB: db, ENVIRONMENT: "test", GITHUB_API_BASE: "http://github.test" },
-		account: { id: "a", login: "owner" },
-		token: "memory-only-fake-token",
-		now,
-		days: [
-			{ date: "2026-10-28", since: "2026-10-27T16:00:00.000Z", until: "2026-10-28T16:00:00.000Z" },
-		],
-		run: {
-			id: "run-1",
-			accountId: "a",
-			params: {
-				since: "2026-10-28",
-				until: "2026-10-28",
-				timezone: "Asia/Shanghai",
-				dimensions: ["alerts"],
-				force: false,
-			},
-			requests: 0,
-			createdAt: now,
-		},
-	} as CollectionContext;
-}
-function upstream(graphql: unknown[] = [], rest: Record<string, unknown> = {}) {
-	return installRefreshUpstream({ now, graphql, rest });
-}
+const accountPage = () => baseAccountPage(names.map((name, index) => repository(name, index)));
+const fixture = () => baseFixture(["alerts"]);
+const upstream = (graphql: unknown[] = [], rest: Record<string, unknown> = {}) =>
+	installRefreshUpstream({ now, graphql, rest });
 afterEach(() => vi.unstubAllGlobals());
 const graphqlCalls = (fetch: ReturnType<typeof upstream>) =>
 	fetch.mock.calls.filter(([url]) => String(url).endsWith("/graphql")).length;

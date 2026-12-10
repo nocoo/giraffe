@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
+import { interceptDb, sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { FactorySnapshot, FactoryStreamData } from "../../../lib/factory-types";
 import type { RefreshParams } from "../../../lib/refresh-types";
 import type { Env } from "../../env";
@@ -25,43 +25,14 @@ const bytes = (value: string) => new TextEncoder().encode(value).length;
 const name = (index: number) => `owner/repository-${String(index).padStart(3, "0")}`;
 
 /** Local SQLite ignores D1's 2MB string/row ceiling, so reject oversized bindings here. */
-function budgeted(raw: D1Database): D1Database {
-	const underlying = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
-	const bind = (sql: string, values: unknown[]) => {
-		const prepared = raw.prepare(sql);
-		return values.length ? prepared.bind(...(values as never[])) : prepared;
-	};
-	const guard = (sql: string, values: unknown[]) => {
-		for (const value of values)
-			if (typeof value === "string" && bytes(value) > D1_ROW_LIMIT)
-				throw new Error(`d1_row_limit: ${bytes(value)} bytes bound to ${sql.slice(0, 60)}`);
-	};
-	const statement = (sql: string, values: unknown[] = []): D1PreparedStatement => {
-		const prepared = bind(sql, values);
-		const wrapped = {
-			bind: (...next: unknown[]) => {
-				guard(sql, next);
-				return statement(sql, next);
-			},
-			first: () => prepared.first(),
-			all: () => prepared.all(),
-			run: () => prepared.run(),
-		} as unknown as D1PreparedStatement;
-		underlying.set(wrapped, prepared);
-		return wrapped;
-	};
-	return {
-		prepare: (sql: string) => statement(sql),
-		batch: async (statements: D1PreparedStatement[]) =>
-			raw.batch(
-				statements.map((entry) => {
-					const prepared = underlying.get(entry);
-					if (!prepared) throw new Error("foreign statement");
-					return prepared;
-				}),
-			),
-	} as unknown as D1Database;
-}
+const budgeted = (raw: D1Database): D1Database =>
+	interceptDb(raw, {
+		onBind(sql, values) {
+			for (const value of values)
+				if (typeof value === "string" && bytes(value) > D1_ROW_LIMIT)
+					throw new Error(`d1_row_limit: ${bytes(value)} bytes bound to ${sql.slice(0, 60)}`);
+		},
+	});
 
 /** `skipped` days omit the commit history alias, which the collector caches as unavailable. */
 const repositoryNode = (index: number, skipped: (day: number) => boolean) => ({

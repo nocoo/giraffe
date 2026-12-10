@@ -1,97 +1,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
-import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
+import { interceptDb } from "../../../../../../tests/fixtures/sqlite";
 import type { FactoryRepo, FactorySnapshot } from "../../../lib/factory-types";
 import type { RefreshDay, RefreshDimension, RefreshParams } from "../../../lib/refresh-types";
 import { readFactoryResource } from "../machine-observations";
 import { refreshDays } from "../refresh-params";
 import { assemblePages, type SnapshotPage } from "../snapshot-pages";
+import {
+	accountPage as baseAccountPage,
+	fixture as baseFixture,
+	repo as baseRepo,
+	now,
+} from "./__tests__/collection-helper";
 import { collectAccount, collectRepository } from "./index";
 import type { CollectionContext } from "./model";
 import { collectionDb } from "./store";
 
-const now = "2026-10-29T04:00:00.000Z";
 const repository = () => ({
-	id: "R_1",
-	nameWithOwner: "owner/project",
-	name: "project",
-	url: "https://github.com/owner/project",
+	...baseRepo(),
 	description: "saved metadata",
-	owner: { login: "owner" },
-	isPrivate: false,
-	isFork: false,
-	createdAt: "2026-10-29T02:00:00Z",
-	primaryLanguage: { name: "TypeScript" },
-	defaultBranchRef: {
-		name: "main",
-		target: { oid: "head", history: { totalCount: 20 }, day0: { totalCount: 3 } },
-	},
-	issues: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	pullRequests: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	openIssues: { totalCount: 0 },
-	closedIssues: { totalCount: 0 },
-	openPrs: { totalCount: 0 },
-	closedPrs: { totalCount: 0 },
-	mergedPrs: { totalCount: 0 },
-	languages: {
-		totalSize: 10,
-		edges: [{ size: 10, node: { name: "TypeScript" } }],
-		pageInfo: { hasNextPage: false },
-	},
 	repositoryTopics: { nodes: [{ topic: { name: "personal" } }] },
-	releases: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] },
 });
-const accountPage = () => ({
-	viewer: {
-		login: "owner",
-		avatarUrl: "avatar",
-		repositories: {
-			nodes: [repository()],
-			totalCount: 1,
-			pageInfo: { hasNextPage: false, endCursor: null },
-		},
-		contributionsCollection: {
-			restrictedContributionsCount: 0,
-			contributionCalendar: annualContributionCalendar(now, 2).calendar,
-		},
-	},
-	rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-});
-async function fixture(): Promise<CollectionContext> {
-	const db = sqliteFixture();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,avatar_url,token_ciphertext,token_last4,key_version,scopes,capabilities,is_active,created_at,updated_at) VALUES('a','owner','','encrypted','test',1,'','{}',1,?,?)",
-		)
-		.bind(now, now)
-		.run();
-	return {
-		env: { DB: db, ENVIRONMENT: "test", GITHUB_API_BASE: "http://github.test" },
-		account: { id: "a", login: "owner" },
-		token: "memory-only-fake-token",
-		now,
-		days: [
-			{ date: "2026-10-28", since: "2026-10-27T16:00:00.000Z", until: "2026-10-28T16:00:00.000Z" },
-		],
-		run: {
-			id: "run-1",
-			accountId: "a",
-			params: {
-				since: "2026-10-28",
-				until: "2026-10-28",
-				timezone: "Asia/Shanghai",
-				dimensions: ["commits", "issues", "prs", "releases"],
-				force: false,
-			},
-			requests: 0,
-			createdAt: now,
-		},
-	} as CollectionContext;
-}
-function upstream(graphql: unknown[] = [], rest: Record<string, unknown> = {}) {
-	return installRefreshUpstream({ now, graphql, rest });
-}
+const accountPage = () => baseAccountPage([repository()]);
+const fixture = () => baseFixture(["commits", "issues", "prs", "releases"]);
+const upstream = (graphql: unknown[] = [], rest: Record<string, unknown> = {}) =>
+	installRefreshUpstream({ now, graphql, rest });
 afterEach(() => vi.unstubAllGlobals());
 const graphqlCalls = (fetch: ReturnType<typeof upstream>) =>
 	fetch.mock.calls.filter(([url]) => String(url).endsWith("/graphql")).length;
@@ -205,33 +138,13 @@ async function observationRows(context: CollectionContext) {
 
 function countedD1(db: D1Database) {
 	const roundtrips: string[][] = [];
-	const records = new WeakMap<object, { query: string; statement: D1PreparedStatement }>();
-	const wrap = (statement: D1PreparedStatement, query: string): D1PreparedStatement => {
-		const wrapped = {
-			bind: (...values: unknown[]) => wrap(statement.bind(...values), query),
-			first: <T = Record<string, unknown>>(column?: string) => {
-				roundtrips.push([query]);
-				return column === undefined ? statement.first<T>() : statement.first<T>(column);
-			},
-			all: <T = Record<string, unknown>>() => {
-				roundtrips.push([query]);
-				return statement.all<T>();
-			},
-			run: () => statement.run(),
-		} as unknown as D1PreparedStatement;
-		records.set(wrapped, { query, statement });
-		return wrapped;
-	};
 	return {
 		roundtrips,
-		db: {
-			prepare: (query: string) => wrap(db.prepare(query), query),
-			batch: (statements: D1PreparedStatement[]) => {
-				const entries = statements.map((statement) => records.get(statement));
-				roundtrips.push(entries.map((entry) => entry?.query ?? ""));
-				return db.batch(entries.map((entry) => entry?.statement ?? db.prepare("SELECT 1")));
+		db: interceptDb(db, {
+			onExecute: (sqls, op) => {
+				if (op !== "run") roundtrips.push(sqls);
 			},
-		} as unknown as D1Database,
+		}),
 	};
 }
 

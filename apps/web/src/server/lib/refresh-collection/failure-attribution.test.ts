@@ -1,85 +1,18 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
-import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import { ApiError } from "../errors";
+import {
+	accountPage as baseAccountPage,
+	fixture as baseFixture,
+	now,
+	repo,
+} from "./__tests__/collection-helper";
 import { collectAccount, collectRepository } from "./index";
 import type { CollectionContext } from "./model";
 import { dimensionOfGraphqlPath, transportFailure } from "./transport";
 
-const now = "2026-10-29T04:00:00.000Z";
-const repo = () => ({
-	id: "R_1",
-	nameWithOwner: "owner/project",
-	name: "project",
-	url: "https://github.com/owner/project",
-	owner: { login: "owner" },
-	isPrivate: false,
-	isFork: false,
-	createdAt: "2026-10-29T02:00:00Z",
-	primaryLanguage: { name: "TypeScript" },
-	defaultBranchRef: {
-		name: "main",
-		target: { oid: "head", history: { totalCount: 20 }, day0: { totalCount: 3 } },
-	},
-	issues: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	pullRequests: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	openIssues: { totalCount: 0 },
-	closedIssues: { totalCount: 0 },
-	openPrs: { totalCount: 0 },
-	closedPrs: { totalCount: 0 },
-	mergedPrs: { totalCount: 0 },
-	languages: {
-		totalSize: 10,
-		edges: [{ size: 10, node: { name: "TypeScript" } }],
-		pageInfo: { hasNextPage: false },
-	},
-	repositoryTopics: { nodes: [] },
-	releases: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] },
-});
-const accountPage = () => ({
-	viewer: {
-		login: "owner",
-		avatarUrl: "avatar",
-		repositories: { nodes: [repo()], totalCount: 1, pageInfo: { hasNextPage: false } },
-		contributionsCollection: {
-			restrictedContributionsCount: 0,
-			contributionCalendar: annualContributionCalendar(now).calendar,
-		},
-	},
-	rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-});
-async function fixture(): Promise<CollectionContext> {
-	const db = sqliteFixture();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,avatar_url,token_ciphertext,token_last4,key_version,scopes,capabilities,is_active,created_at,updated_at) VALUES('a','owner','','encrypted','test',1,'','{}',1,?,?)",
-		)
-		.bind(now, now)
-		.run();
-	return {
-		env: { DB: db, ENVIRONMENT: "test", GITHUB_API_BASE: "http://github.test" },
-		account: { id: "a", login: "owner" },
-		token: "memory-only-fake-token",
-		now,
-		days: [
-			{ date: "2026-10-28", since: "2026-10-27T16:00:00.000Z", until: "2026-10-28T16:00:00.000Z" },
-		],
-		run: {
-			id: "run-1",
-			accountId: "a",
-			params: {
-				since: "2026-10-28",
-				until: "2026-10-28",
-				timezone: "Asia/Shanghai",
-				dimensions: ["commits", "actions", "releases", "alerts"],
-				force: false,
-			},
-			requests: 0,
-			createdAt: now,
-		},
-	} as unknown as CollectionContext;
-}
+const accountPage = () => baseAccountPage([repo()]);
+const fixture = () => baseFixture(["commits", "actions", "releases", "alerts"]);
 function capture(context: CollectionContext) {
 	const seen: Parameters<NonNullable<CollectionContext["onFailures"]>>[0] = [];
 	context.onFailures = (failures) => seen.push(...failures);

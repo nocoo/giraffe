@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { FactoryViewSnapshot } from "../../../lib/factory-types";
@@ -9,6 +8,7 @@ import { createDb } from "../db/d1";
 import { readFactoryResource } from "../machine-observations";
 import { readSources } from "../machine-sources";
 import { parseRefreshParams, refreshDays } from "../refresh-params";
+import { accountPage as baseAccountPage, repo } from "./__tests__/collection-helper";
 import { collectAccount, collectRepository } from "./index";
 import type { CollectionContext } from "./model";
 import { windowOf } from "./model";
@@ -28,47 +28,7 @@ const repoInput = {
 	dimensions: ["releases"],
 	repo: "owner/project",
 };
-const repo = () => ({
-	id: "R_1",
-	nameWithOwner: "owner/project",
-	name: "project",
-	url: "https://github.com/owner/project",
-	owner: { login: "owner" },
-	isPrivate: false,
-	isFork: false,
-	createdAt: "2026-10-29T02:00:00Z",
-	primaryLanguage: { name: "TypeScript" },
-	defaultBranchRef: {
-		name: "main",
-		target: { oid: "head", history: { totalCount: 20 }, day0: { totalCount: 3 } },
-	},
-	issues: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	pullRequests: { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-	openIssues: { totalCount: 0 },
-	closedIssues: { totalCount: 0 },
-	openPrs: { totalCount: 0 },
-	closedPrs: { totalCount: 0 },
-	mergedPrs: { totalCount: 0 },
-	languages: {
-		totalSize: 10,
-		edges: [{ size: 10, node: { name: "TypeScript" } }],
-		pageInfo: { hasNextPage: false },
-	},
-	repositoryTopics: { nodes: [] },
-	releases: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] },
-});
-const accountPage = () => ({
-	viewer: {
-		login: "owner",
-		avatarUrl: "avatar",
-		repositories: { nodes: [repo()], totalCount: 1, pageInfo: { hasNextPage: false } },
-		contributionsCollection: {
-			restrictedContributionsCount: 0,
-			contributionCalendar: annualContributionCalendar(accountAt).calendar,
-		},
-	},
-	rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-});
+const accountPage = () => baseAccountPage([repo()], false, null, accountAt);
 async function fixture(
 	db: D1Database,
 	id: string,

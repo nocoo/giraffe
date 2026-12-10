@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { refreshGraphqlStub } from "../../../../scripts/refresh-stub";
-import { sqliteFixture } from "../../../../tests/fixtures/sqlite";
+import { interceptDb, seedAccount, sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import type { RefreshRun } from "../lib/refresh-types";
 import type { Env } from "./env";
 import { createDb } from "./lib/db/d1";
@@ -19,12 +19,14 @@ it("finishes a real force A/serial B despite slow D1 and reuses unavailable aler
 	vi.useFakeTimers({ now: new Date("2026-10-29T04:00:00.000Z"), toFake: ["Date"] });
 	const raw = sqliteFixture();
 	const ciphertext = await encryptToken("memory-only-fake-token", parseKeyBytes("0".repeat(64)));
-	await raw
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,key_version,created_at,updated_at) VALUES('account','phase2',?,'test',1,'t','t')",
-		)
-		.bind(ciphertext)
-		.run();
+	await seedAccount(raw, {
+		id: "account",
+		login: "phase2",
+		ciphertext,
+		last4: "test",
+		isActive: false,
+		at: "t",
+	});
 	await raw
 		.prepare("INSERT INTO refresh_accounts(account_id,payload,fetched_at) VALUES('account',?,?)")
 		.bind(
@@ -53,45 +55,12 @@ it("finishes a real force A/serial B despite slow D1 and reuses unavailable aler
 		)
 		.run();
 	const calls: string[][] = [];
-	const originals = new WeakMap<
-		D1PreparedStatement,
-		{ statement: D1PreparedStatement; sql: string }
-	>();
-	const observe = (queries: string[]) => {
-		calls.push(queries);
-		vi.setSystemTime(Date.now() + 3_000);
-	};
-	const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
-		const wrapped = {
-			bind: (...values: unknown[]) => wrap(statement.bind(...values), sql),
-			first: async <Result>() => {
-				observe([sql]);
-				return statement.first<Result>();
-			},
-			all: async <Result>() => {
-				observe([sql]);
-				return statement.all<Result>();
-			},
-			run: async () => {
-				observe([sql]);
-				return statement.run();
-			},
-		} as D1PreparedStatement;
-		originals.set(wrapped, { statement, sql });
-		return wrapped;
-	};
-	const db = {
-		prepare: (sql: string) => wrap(raw.prepare(sql), sql),
-		batch: async (statements: D1PreparedStatement[]) => {
-			const entries = statements.map((statement) => {
-				const entry = originals.get(statement);
-				if (!entry) throw new Error("Foreign D1 statement");
-				return entry;
-			});
-			observe(entries.map((entry) => entry.sql));
-			return raw.batch(entries.map((entry) => entry.statement));
+	const db = interceptDb(raw, {
+		onExecute: (queries) => {
+			calls.push(queries);
+			vi.setSystemTime(Date.now() + 3_000);
 		},
-	} as D1Database;
+	});
 	const upstream = vi.fn(async (input: string, init?: RequestInit) => {
 		vi.setSystemTime(Date.now() + 100);
 		if (input.endsWith("/graphql")) {

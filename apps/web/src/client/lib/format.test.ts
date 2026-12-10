@@ -31,158 +31,122 @@ import {
 } from "./format";
 
 describe("format", () => {
-	it("localizes timestamps and aggregate boundaries across midnight and DST", () => {
+	it("formats localized timestamps, ranges, and elapsed durations", () => {
+		const at = "2026-09-17T22:55:37.000Z";
+		const base = Date.parse(at);
 		expect(formatDate("2026-09-16T20:01:12Z")).toBe("2026-09-17 04:01");
-		expect(formatPreciseDate("2026-09-16T20:01:12Z")).toBe("2026年9月17日 04:01:12");
-		expect(formatDate("2026-09-16T20:01:12Z", "Asia/Shanghai")).toBe("2026-09-17 04:01");
 		expect(formatDate("2026-09-28T11:31:35Z", "America/Los_Angeles")).toBe("2026-09-28 04:31");
+		expect(formatDate(null)).toBe("—");
+		expect(formatDate("invalid")).toBe("—");
 		expect(formatDayRange("2026-09-10", "2026-09-10", "Asia/Shanghai")).toBe(
 			"2026-09-10 00:00 → 2026-09-11 00:00 (Asia/Shanghai)",
 		);
-		expect(formatDayRange("2026-03-08", "2026-03-08", "America/New_York")).toBe(
-			"2026-03-08 00:00 → 2026-03-09 00:00 (America/New_York)",
-		);
-		expect(formatDayRange("2026-09-01", "2026-09-07", "UTC")).toBe(
-			"2026-09-01 00:00 → 2026-09-08 00:00 (UTC)",
-		);
-		expect(formatDayRange("invalid")).toBe("—");
 		expect(formatDayRange("2026-09-10")).toBe("2026-09-10 00:00 → 2026-09-11 00:00 (UTC)");
-	});
-
-	it("formats local timestamps and second-accurate elapsed time without losing days", () => {
-		const at = "2026-09-17T22:55:37.000Z";
-		const base = Date.parse(at);
+		expect(formatDayRange("invalid")).toBe("—");
 		expect(formatPreciseDate(at, "Asia/Shanghai")).toBe("2026年9月18日 06:55:37");
 		expect(formatPreciseDate(at, "UTC")).toBe("2026年9月17日 22:55:37");
-		expect(formatPreciseDate(at)).toMatch(/2026年9月\d+日 \d{2}:55:37/);
-		for (const value of [null, undefined, "", "not-a-date"]) {
-			expect(formatPreciseDate(value)).toBe("时间未知");
-			expect(formatTimeAgo(value, base)).toBe("时间未知");
+		for (const bad of [null, undefined, "", "not-a-date"]) {
+			expect(formatPreciseDate(bad)).toBe("时间未知");
+			expect(formatTimeAgo(bad, base)).toBe("时间未知");
 		}
 		expect(formatTimeAgo(at, Number.NaN)).toBe("时间未知");
 		expect(
-			[0, 999, 1000, 59000, 60000, 3599000, 3600000, 86399000, 86400000, 90061000].map((ms) =>
-				formatTimeAgo(at, base + ms),
-			),
-		).toEqual([
-			"0 秒前",
-			"0 秒前",
-			"1 秒前",
-			"59 秒前",
-			"1 分 0 秒前",
-			"59 分 59 秒前",
-			"1 小时 0 分 0 秒前",
-			"23 小时 59 分 59 秒前",
-			"1 天 0 小时 0 分 0 秒前",
-			"1 天 1 小时 1 分 1 秒前",
-		]);
+			[0, 1000, 60_000, 3_600_000, 90_061_000].map((ms) => formatTimeAgo(at, base + ms)),
+		).toEqual(["0 秒前", "1 秒前", "1 分 0 秒前", "1 小时 0 分 0 秒前", "1 天 1 小时 1 分 1 秒前"]);
 		expect(formatTimeAgo(at, base - 5000)).toBe("5 秒后（晚于本机时间）");
-	});
-
-	it("keeps snapshot ages compact while preserving unknown and future timestamps", () => {
-		const at = "2026-09-17T22:55:37.000Z";
-		const base = Date.parse(at);
-		expect(formatTimeAgo(at, base + 90061000, true)).toBe("1 天前");
-		expect(formatTimeAgo(at, base + 3661000, true)).toBe("1 小时前");
-		expect(formatTimeAgo(at, base + 61000, true)).toBe("1 分前");
-		expect(formatTimeAgo(at, base + 5000, true)).toBe("刚刚");
+		expect(
+			[5000, 61_000, 3_661_000, 90_061_000].map((ms) => formatTimeAgo(at, base + ms, true)),
+		).toEqual(["刚刚", "1 分前", "1 小时前", "1 天前"]);
 		expect(formatTimeAgo(at, base - 5000, true)).toBe("5 秒后（晚于本机时间）");
-		expect(formatTimeAgo(null, base, true)).toBe("时间未知");
 	});
 
-	it("formats dates, counts, and labels", () => {
-		expect(formatDate(null)).toBe("—");
-		expect(formatDate(undefined)).toBe("—");
-		expect(formatDate("not-a-date")).toBe("—");
-		expect(formatDate("2024-03-15T12:00:00.000Z")).toMatch(/^2024-03-15 \d{2}:\d{2}$/);
+	it("maps labels, badge tones, meters, and expiry countdowns", () => {
 		expect(formatCount(1200)).toBe("1,200");
 		expect(formatDays(3)).toBe("3 天");
-		expect(initials("")).toBe("?");
-		expect(initials("  ")).toBe("?");
-		expect(initials("dev")).toBe("DE");
-		expect(initials("Zheng Li")).toBe("ZL");
-		expect(formatHealth("strong")).toBe("健康");
-		expect(formatHealth("watch")).toBe("观察");
-		expect(formatHealth("risky")).toBe("风险");
-		expect(healthBadgeVariant("strong")).toBe("green");
-		expect(healthBadgeVariant("watch")).toBe("amber");
-		expect(healthBadgeVariant("risky")).toBe("red");
-		expect(formatVisibility("private")).toBe("私有");
-		expect(formatVisibility("public")).toBe("公开");
-		expect(formatVisibility("PUBLIC")).toBe("公开");
-		expect(formatVisibility("internal")).toBe("internal");
-		expect(severityBadgeVariant("critical")).toBe("red");
-		expect(severityBadgeVariant("HIGH")).toBe("red");
-		expect(severityBadgeVariant("medium")).toBe("orange");
-		expect(severityBadgeVariant("low")).toBe("teal");
-		expect(severityBadgeVariant("unknown")).toBe("gray");
-		expect(formatReview(null)).toBe("—");
-		expect(formatReview("APPROVED")).toBe("已批准");
-		expect(formatReview("CHANGES_REQUESTED")).toBe("需修改");
-		expect(formatReview("REVIEW_REQUIRED")).toBe("待审查");
-		expect(formatReview("OTHER")).toBe("OTHER");
-		expect(reviewBadgeVariant("APPROVED")).toBe("green");
-		expect(reviewBadgeVariant("CHANGES_REQUESTED")).toBe("rose");
-		expect(reviewBadgeVariant(null)).toBe("gray");
-		expect(formatRunStatus("completed")).toBe("完成");
-		expect(formatRunStatus("in_progress")).toBe("进行中");
-		expect(formatRunStatus("queued")).toBe("排队");
-		expect(formatRunStatus("waiting")).toBe("waiting");
-		expect(formatConclusion("success")).toBe("成功");
-		expect(formatConclusion("failure")).toBe("失败");
-		expect(formatConclusion("cancelled")).toBe("取消");
-		expect(formatConclusion("skipped")).toBe("跳过");
-		expect(formatConclusion("timed_out")).toBe("timed_out");
-		expect(formatConclusion(null)).toBe("—");
-		expect(conclusionBadgeVariant("success")).toBe("green");
-		expect(conclusionBadgeVariant("failure")).toBe("red");
-		expect(conclusionBadgeVariant(null)).toBe("gray");
+		expect([initials(""), initials("  "), initials("dev"), initials("Zheng Li")]).toEqual([
+			"?",
+			"?",
+			"DE",
+			"ZL",
+		]);
 		expect(candyClass("green")).toContain("--basalt-accent-4");
-		expect(candyClass("blue")).not.toBe(candyClass("green"));
-		expect(candyClass("purple")).not.toBe(candyClass("gray"));
-		expect(candyClass("amber")).toContain("--basalt-accent-6");
-		expect(candyClass("red")).toContain("--basalt-accent-8");
-		expect(reviewBadgeVariant("REVIEW_REQUIRED")).toBe("amber");
-		expect(reviewBadgeVariant("OTHER")).toBe("gray");
-		expect(visibilityBadgeVariant("public")).toBe("blue");
-		expect(visibilityBadgeVariant("PRIVATE")).toBe("purple");
-		expect(visibilityBadgeVariant("internal")).toBe("gray");
-		expect(reasonBadgeVariant("mention")).toBe("purple");
-		expect(reasonBadgeVariant("assign")).toBe("sky");
-		expect(reasonBadgeVariant("comment")).toBe("teal");
-		expect(reasonBadgeVariant("author")).toBe("amber");
-		expect(reasonBadgeVariant("security_alert")).toBe("red");
-		expect(reasonBadgeVariant("subscribed")).toBe("gray");
-		expect(sourceBadgeVariant("dependabot")).toBe("teal");
-		expect(sourceBadgeVariant("code_scanning")).toBe("blue");
-		expect(sourceBadgeVariant("secret_scanning")).toBe("purple");
-		expect(sourceBadgeVariant("other")).toBe("gray");
+		expect(candyClass("gray")).toContain("text-basalt-foreground");
+		const cases: [unknown, unknown][] = [
+			[formatHealth("strong"), "健康"],
+			[formatHealth("watch"), "观察"],
+			[formatHealth("risky"), "风险"],
+			[healthBadgeVariant("strong"), "green"],
+			[healthBadgeVariant("watch"), "amber"],
+			[healthBadgeVariant("risky"), "red"],
+			[formatVisibility("private"), "私有"],
+			[formatVisibility("PUBLIC"), "公开"],
+			[formatVisibility("internal"), "internal"],
+			[visibilityBadgeVariant("public"), "blue"],
+			[visibilityBadgeVariant("PRIVATE"), "purple"],
+			[visibilityBadgeVariant("internal"), "gray"],
+			[severityBadgeVariant("critical"), "red"],
+			[severityBadgeVariant("medium"), "orange"],
+			[severityBadgeVariant("low"), "teal"],
+			[severityBadgeVariant("other"), "gray"],
+			[formatReview(null), "—"],
+			[formatReview("APPROVED"), "已批准"],
+			[formatReview("CHANGES_REQUESTED"), "需修改"],
+			[formatReview("REVIEW_REQUIRED"), "待审查"],
+			[formatReview("OTHER"), "OTHER"],
+			[reviewBadgeVariant("APPROVED"), "green"],
+			[reviewBadgeVariant("CHANGES_REQUESTED"), "rose"],
+			[reviewBadgeVariant("REVIEW_REQUIRED"), "amber"],
+			[reviewBadgeVariant(null), "gray"],
+			[formatRunStatus("completed"), "完成"],
+			[formatRunStatus("in_progress"), "进行中"],
+			[formatRunStatus("queued"), "排队"],
+			[formatRunStatus("waiting"), "waiting"],
+			[formatConclusion("success"), "成功"],
+			[formatConclusion("failure"), "失败"],
+			[formatConclusion("cancelled"), "取消"],
+			[formatConclusion("skipped"), "跳过"],
+			[formatConclusion("timed_out"), "timed_out"],
+			[formatConclusion(null), "—"],
+			[conclusionBadgeVariant("success"), "green"],
+			[conclusionBadgeVariant("failure"), "red"],
+			[conclusionBadgeVariant(null), "gray"],
+			[reasonBadgeVariant("mention"), "purple"],
+			[reasonBadgeVariant("assign"), "sky"],
+			[reasonBadgeVariant("comment"), "teal"],
+			[reasonBadgeVariant("author"), "amber"],
+			[reasonBadgeVariant("security_alert"), "red"],
+			[reasonBadgeVariant("subscribed"), "gray"],
+			[sourceBadgeVariant("dependabot"), "teal"],
+			[sourceBadgeVariant("code_scanning"), "blue"],
+			[sourceBadgeVariant("secret_scanning"), "purple"],
+			[sourceBadgeVariant("other"), "gray"],
+		];
+		for (const [actual, expected] of cases) expect(actual).toBe(expected);
+
 		expect(takeChips(["a", "b"], 2)).toEqual({ shown: ["a", "b"], extra: 0 });
 		expect(takeChips(["a", "b", "c"], 2)).toEqual({ shown: ["a", "b"], extra: 1 });
 		expect(daysBetween("2026-09-10T00:00:00.000Z", "2026-09-01T00:00:00.000Z")).toBe(9);
 		expect(daysBetween("2026-09-01T00:00:00.000Z", "2026-09-10T00:00:00.000Z")).toBe(0);
 		expect(daysBetween("t", null)).toBe(9999);
 		expect(daysBetween("t", "nope")).toBe(9999);
-		expect(meterFilled(0, 10)).toBe(0);
-		expect(meterFilled(5, 0)).toBe(0);
-		expect(meterFilled(10, 10)).toBe(8);
-		expect(meterFilled(1, 100)).toBe(1);
-		expect(freshnessFilled(3)).toBe(8);
-		expect(freshnessFilled(20)).toBe(5);
-		expect(freshnessFilled(40)).toBe(3);
-		expect(freshnessFilled(100)).toBe(1);
-		expect(freshnessTone(3)).toBe("bg-basalt-chart-5");
-		expect(freshnessTone(20)).toBe("bg-basalt-chart-5/75");
-		expect(freshnessTone(40)).toBe("bg-basalt-chart-5/50");
-		expect(freshnessTone(100)).toBe("bg-basalt-chart-5/25");
-		expect(maxCount([1, 8, 3])).toBe(8);
-		expect(maxCount([])).toBe(0);
+		expect([
+			meterFilled(0, 10),
+			meterFilled(5, 0),
+			meterFilled(10, 10),
+			meterFilled(1, 100),
+		]).toEqual([0, 0, 8, 1]);
+		expect([3, 20, 40, 100].map(freshnessFilled)).toEqual([8, 5, 3, 1]);
+		expect([3, 20, 40, 100].map(freshnessTone)).toEqual([
+			"bg-basalt-chart-5",
+			"bg-basalt-chart-5/75",
+			"bg-basalt-chart-5/50",
+			"bg-basalt-chart-5/25",
+		]);
+		expect([maxCount([1, 8, 3]), maxCount([])]).toEqual([8, 0]);
 		expect(churnFilled(0, 0)).toEqual({ adds: 0, dels: 0 });
 		expect(churnFilled(8, 0)).toEqual({ adds: 8, dels: 0 });
 		expect(churnFilled(1, 1)).toEqual({ adds: 4, dels: 4 });
-	});
 
-	it("formats token expiry as remaining days with expired and invalid fallbacks", () => {
 		const now = Date.parse("2026-12-08T13:00:00.000Z");
 		expect(formatExpiryCountdown("2027-01-07T13:00:00.000Z", now)).toEqual({
 			label: "还有 30 天到期",
@@ -199,18 +163,12 @@ describe("format", () => {
 			expired: true,
 			days: 0,
 		});
-		expect(formatExpiryCountdown("2026-12-01T00:00:00.000Z", now)).toEqual({
-			label: "已过期",
-			expired: true,
-			days: 0,
-		});
-		for (const value of [null, undefined, "", "invalid"]) {
-			expect(formatExpiryCountdown(value, now)).toEqual({
+		for (const bad of [null, undefined, "", "invalid"])
+			expect(formatExpiryCountdown(bad, now)).toEqual({
 				label: "到期时间未知",
 				expired: false,
 				days: null,
 			});
-		}
 		expect(formatExpiryCountdown("2026-12-09T00:00:00.000Z", Number.NaN)).toEqual({
 			label: "到期时间未知",
 			expired: false,

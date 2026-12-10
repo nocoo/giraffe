@@ -105,3 +105,56 @@ export async function seedStars(
 			.run();
 	}
 }
+
+export type DbInterceptHooks = {
+	onPrepare?: (sql: string) => void;
+	onBind?: (sql: string, values: unknown[]) => void;
+	onExecute?: (sqls: string[], op: "first" | "all" | "run" | "batch") => void;
+};
+
+export function interceptDb(raw: D1Database, hooks: DbInterceptHooks = {}): D1Database {
+	const originals = new WeakMap<
+		D1PreparedStatement,
+		{ sql: string; statement: D1PreparedStatement }
+	>();
+	const wrap = (sql: string, statement: D1PreparedStatement): D1PreparedStatement => {
+		const wrapped = {
+			bind: (...values: unknown[]) => {
+				hooks.onBind?.(sql, values);
+				return wrap(sql, statement.bind(...values));
+			},
+			first: async <T>(column?: string) => {
+				hooks.onExecute?.([sql], "first");
+				return column === undefined ? statement.first<T>() : statement.first<T>(column);
+			},
+			all: async <T>() => {
+				hooks.onExecute?.([sql], "all");
+				return statement.all<T>();
+			},
+			run: async () => {
+				hooks.onExecute?.([sql], "run");
+				return statement.run();
+			},
+		} as unknown as D1PreparedStatement;
+		originals.set(wrapped, { sql, statement });
+		return wrapped;
+	};
+	return {
+		prepare: (sql: string) => {
+			hooks.onPrepare?.(sql);
+			return wrap(sql, raw.prepare(sql));
+		},
+		batch: async <T>(statements: D1PreparedStatement[]) => {
+			const entries = statements.map((stmt) => {
+				const entry = originals.get(stmt);
+				if (!entry) throw new Error("foreign statement");
+				return entry;
+			});
+			hooks.onExecute?.(
+				entries.map((entry) => entry.sql),
+				"batch",
+			);
+			return raw.batch<T>(entries.map((entry) => entry.statement));
+		},
+	} as unknown as D1Database;
+}

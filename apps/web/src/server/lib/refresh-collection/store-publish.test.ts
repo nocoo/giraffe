@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import golden from "../../../../../../tests/fixtures/refresh-publication-golden.json";
-import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
+import { interceptDb, sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { RefreshMetricGuardEvent } from "../../../lib/refresh-types";
 import { createDb, type Db } from "../db/d1";
 import { parseRefreshParams, refreshDays } from "../refresh-params";
@@ -30,56 +30,21 @@ it("does not replace a complete published factory snapshot with a partial one", 
 type Trip = { rpc: number; reads: number; writes: number };
 
 function countTrips(raw: D1Database) {
-	const originals = new WeakMap<
-		D1PreparedStatement,
-		{ statement: D1PreparedStatement; sql: string }
-	>();
 	const trips: Trip[] = [];
 	const sqls: string[] = [];
 	const isRead = (sql: string) => /^\s*(SELECT|WITH|EXPLAIN)\b/i.test(sql);
-	const record = (entries: { sql: string }[]) =>
-		trips.push({
-			rpc: entries.length,
-			reads: entries.filter((entry) => isRead(entry.sql)).length,
-			writes: entries.filter((entry) => !isRead(entry.sql)).length,
-		});
-	const wrap = (sql: string, statement: D1PreparedStatement): D1PreparedStatement => {
-		const wrapped = {
-			bind: (...values: unknown[]) => wrap(sql, statement.bind(...values)),
-			first: async () => {
-				record([{ sql }]);
-				return statement.first();
-			},
-			all: async () => {
-				record([{ sql }]);
-				return statement.all();
-			},
-			run: async () => {
-				record([{ sql }]);
-				return statement.run();
-			},
-		} as unknown as D1PreparedStatement;
-		originals.set(wrapped, { statement, sql });
-		return wrapped;
-	};
 	return {
 		trips,
 		sqls,
-		raw: {
-			prepare: (sql: string) => {
-				sqls.push(sql);
-				return wrap(sql, raw.prepare(sql));
-			},
-			batch: async (batch: D1PreparedStatement[]) => {
-				const resolved = batch.map((statement) => {
-					const entry = originals.get(statement);
-					if (!entry) throw new Error("foreign statement");
-					return entry;
-				});
-				record(resolved);
-				return raw.batch(resolved.map((entry) => entry.statement));
-			},
-		} as unknown as D1Database,
+		raw: interceptDb(raw, {
+			onPrepare: (sql) => void sqls.push(sql),
+			onExecute: (entries) =>
+				void trips.push({
+					rpc: entries.length,
+					reads: entries.filter(isRead).length,
+					writes: entries.filter((sql) => !isRead(sql)).length,
+				}),
+		}),
 	};
 }
 
