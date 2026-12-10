@@ -9,7 +9,6 @@ import {
 } from "@nocoo/basalt";
 import { FilterBar } from "@nocoo/basalt/components/filter-bar";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
-import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import {
 	Table,
@@ -21,7 +20,6 @@ import {
 } from "@nocoo/basalt/components/table";
 import { Box, Clock3, Star } from "@nocoo/basalt/icons";
 import { type CSSProperties, useMemo, useState } from "react";
-import type { FactoryViewSnapshot } from "../../lib/factory-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
 import {
@@ -42,12 +40,8 @@ import {
 import { ListPageSkeleton } from "../components/layout/page-skeleton";
 import { ProjectSummary } from "../components/layout/project-identity";
 import { ShareBar } from "../components/layout/rank-bars";
-import {
-	RepositoryScopeFilter,
-	ScopeEmpty,
-	useRepositoryScope,
-} from "../components/layout/repository-scope";
-import { SnapshotPending } from "../components/layout/snapshot-pending";
+import { RepositoryScopeFilter, useRepositoryScope } from "../components/layout/repository-scope";
+import { SnapshotPage, useFactoryTrend, useFilterPicks } from "../components/layout/snapshot-page";
 import { LanguageLabel, Meter, RelativeTime, SortButton } from "../components/layout/table-chrome";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { AgentStateBadge } from "../components/repo-agent-state";
@@ -72,7 +66,6 @@ import {
 } from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
 import { REPO_STATUS, reposBoard } from "../viewmodels/boards";
-import { factoryDays, factoryFreshness, loadFactory } from "../viewmodels/factory";
 import { AGE_BUCKETS, shortRepo } from "../viewmodels/overview";
 import {
 	healthMap,
@@ -102,17 +95,10 @@ export function ReposPage() {
 	const [sort, setSort] = useState<SortKey>("stars");
 	const [view, setView] = useState<ViewMode>("list");
 	const [snap, setSnap] = useState<ReposSnapshot | { missing: true } | null>(null);
-	const [factory, setFactory] = useState<FactoryViewSnapshot | null>(null);
-	useSnapshotRead(
-		loadFactory,
-		(snapshot) => setFactory("missing" in snapshot ? null : snapshot),
-		() => undefined,
-	);
+	const { days, freshness } = useFactoryTrend();
 	const [insights, setInsights] = useState<InsightsSnapshot | null>(null);
 	const [saving, setSaving] = useState<string | null>(null);
-	const [picked, setPicked] = useState(NO_FILTERS);
-	const pick = (key: keyof typeof NO_FILTERS) => (value: string) =>
-		setPicked((old) => ({ ...old, [key]: value }));
+	const { picked, pick, clear } = useFilterPicks(NO_FILTERS);
 	async function toggleStar(repo: RepoRow, enabled: boolean) {
 		if (!snap || "missing" in snap || saving) return;
 		const account = snap.account_id;
@@ -210,7 +196,6 @@ export function ReposPage() {
 		saving === null,
 	);
 
-	const days = useMemo(() => (factory ? factoryDays(factory) : []), [factory]);
 	const board = useMemo(
 		() => (snap && !("missing" in snap) ? reposBoard(snap.repos, snap.fetched_at, picked) : null),
 		[snap, picked],
@@ -222,382 +207,362 @@ export function ReposPage() {
 	const health = healthMap(insights);
 	const peakIssues = maxCount(rows.map((row) => row.open_issue_count));
 
-	const filters = (
-		<FilterBar label="仓库 筛选" className="w-full">
-			<SearchField
-				value={query}
-				onValueChange={setQuery}
-				label="搜索仓库"
-				placeholder="搜索仓库名称或描述"
-			/>
-			<SegmentControl
-				legend="排序"
-				className={INLINE_SEGMENT}
-				value={sort}
-				onValueChange={(value) => setSort(value as SortKey)}
-				options={[
-					{ value: "stars", label: "Stars" },
-					{ value: "pushed", label: "最近推送" },
-					{ value: "name", label: "名称" },
-				]}
-			/>
-		</FilterBar>
-	);
-
-	if (snap && "missing" in snap) {
-		return (
-			<div className="space-y-8">
-				<PageHeader
-					title="仓库"
-					description={PAGE_DESCRIPTIONS["/repos"]}
-					actions={<RepositoryScopeFilter />}
-				/>
-				<LayerCard>
-					<LayerCard.Body>
-						<SnapshotPending state={snap} />
-					</LayerCard.Body>
-				</LayerCard>
-			</div>
-		);
-	}
-
-	if (!snap) {
-		return (
-			<div className="space-y-8">
-				<PageHeader
-					title="仓库"
-					description={PAGE_DESCRIPTIONS["/repos"]}
-					actions={<RepositoryScopeFilter />}
-				/>
+	return (
+		<SnapshotPage
+			title="仓库"
+			description={PAGE_DESCRIPTIONS["/repos"]}
+			state={snap}
+			skeleton={
 				<ListPageSkeleton
 					label="加载仓库"
 					cards={["rank", "columns", "rank", "rank"]}
 					columns={7}
 				/>
-			</div>
-		);
-	}
-
-	const metrics = repoMetrics(snap.repos);
-	if (!board) return null;
-
-	return (
-		<div className="giraffe-page-motion space-y-6">
-			<PageHeader
-				title="仓库"
-				description={PAGE_DESCRIPTIONS["/repos"]}
-				filters={filters}
-				actions={
-					<>
-						<DataTimeSource
-							entries={[{ label: "仓库列表", at: snap.fetched_at, freshness: snap.freshness }]}
-						/>
-						<RepositoryScopeFilter />
-						{snap.truncated ? <CandyBadge tone="amber">已截断</CandyBadge> : null}
-					</>
-				}
-			/>
-			<ScopeEmpty count={snap.repos.length} />
-			{days.length ? (
-				<ChartBrick title="提交产出与覆盖面">
+			}
+			filters={
+				<FilterBar label="仓库 筛选" className="w-full">
+					<SearchField
+						value={query}
+						onValueChange={setQuery}
+						label="搜索仓库"
+						placeholder="搜索仓库名称或描述"
+					/>
+					<SegmentControl
+						legend="排序"
+						className={INLINE_SEGMENT}
+						value={sort}
+						onValueChange={(value) => setSort(value as SortKey)}
+						options={[
+							{ value: "stars", label: "Stars" },
+							{ value: "pushed", label: "最近推送" },
+							{ value: "name", label: "名称" },
+						]}
+					/>
+				</FilterBar>
+			}
+			actions={(data) => (
+				<>
 					<DataTimeSource
-						entries={[{ label: "活动统计", freshness: factoryFreshness(factory?.repos ?? []) }]}
+						entries={[{ label: "仓库列表", at: data.fetched_at, freshness: data.freshness }]}
 					/>
-					<CommitBreadthChart days={days} />
-				</ChartBrick>
-			) : null}
-			<div className="giraffe-stat-inline" data-testid="repo-summary">
-				<span>
-					<strong>{formatCount(metrics.count)}</strong>个仓库
-				</span>
-				<span>
-					<strong>{formatCount(board.privateCount)}</strong>个私有
-				</span>
-				<span>
-					Stars <strong>{formatCount(metrics.stars)}</strong>· Forks{" "}
-					<strong>{formatCount(metrics.forks)}</strong>· Open Issues{" "}
-					<strong>{formatCount(metrics.issues)}</strong>
-				</span>
-			</div>
-			<div className="giraffe-overview" style={{ "--cols": 4 } as CSSProperties}>
-				<OverviewCard title="仓库构成">
-					<ShareBar
-						label="仓库构成"
-						legend={false}
-						parts={board.status.map((st, i) => ({
-							key: st.key,
-							label: st.label,
-							value: st.value,
-							color: STATUS_COLORS[i] ?? "var(--color-basalt-border)",
-						}))}
-					/>
-					<div className="mt-4">
-						<Breakdown
-							rows={board.status.map((st, i) => ({
-								name: st.key,
-								value: st.value,
-								share: st.value / Math.max(1, board.rows.length),
-								color: STATUS_COLORS[i] ?? "var(--color-basalt-border)",
-							}))}
-							max={Math.max(1, ...board.status.map((st) => st.value))}
-							label="仓库按状态"
-							active={picked.status}
-							onSelect={pick("status")}
-							format={(k) => REPO_STATUS.find((st) => st.key === k)?.label ?? k}
-						/>
-					</div>
-				</OverviewCard>
-				<OverviewCard title="最近推送">
-					<AgeStrip
-						age={board.freshness}
-						active={picked.age}
-						onSelect={pick("age")}
-						label="仓库最近推送分布"
-					/>
-				</OverviewCard>
-				<OverviewCard title="主语言">
-					<Breakdown
-						rows={board.languages.rows.map((r) => ({ ...r, color: categoryColor(r.name) }))}
-						max={board.languages.max}
-						label="仓库按主语言"
-						active={picked.language}
-						onSelect={pick("language")}
-					/>
-				</OverviewCard>
-				<OverviewCard title="Stars 最多">
-					<Breakdown
-						rows={board.stars.rows}
-						max={board.stars.max}
-						label="Stars 最多的仓库"
-						active=""
-						format={shortRepo}
-						color="var(--color-giraffe-yellow)"
-					/>
-				</OverviewCard>
-			</div>
-			<ActiveFilters
-				filters={picked}
-				labels={{ status: "状态", age: "最近推送", language: "语言" }}
-				format={{
-					status: (k) => REPO_STATUS.find((st) => st.key === k)?.label ?? k,
-					age: (k) => AGE_BUCKETS.find((b) => b.key === k)?.label ?? k,
-				}}
-				onClear={(key) => setPicked((old) => (key ? { ...old, [key]: "" } : NO_FILTERS))}
-			/>
-			<SectionRule
-				title={
-					<IconLabel
-						icon={Box}
-						hint="星标筛选已保存快照，并决定每日默认刷新的仓库，包含 Fork 和已归档仓库。新发现的仓库仅自动刷新一次，不会自动加星。"
-						hintLabel="星标与刷新说明"
-					>
-						仓库
-					</IconLabel>
-				}
-				actions={
+					<RepositoryScopeFilter />
+					{data.truncated ? <CandyBadge tone="amber">已截断</CandyBadge> : null}
+				</>
+			)}
+			scopeCount={(data) => data.repos.length}
+		>
+			{(data) => {
+				if (!board) return null;
+				const metrics = repoMetrics(data.repos);
+				return (
 					<>
-						<ResultCount count={rows.length} total={snap.repos.length} />
-						<SegmentControl
-							legend="视图"
-							className={INLINE_SEGMENT}
-							value={view}
-							onValueChange={(value) => setView(value as ViewMode)}
-							options={[
-								{ value: "list", label: "列表" },
-								{ value: "grid", label: "网格" },
-							]}
-						/>
-					</>
-				}
-			>
-				{rows.length === 0 ? (
-					<LayerCard>
-						<LayerCard.Body>
-							<EmptyState
-								icon={<Box />}
-								title={query.trim() ? "没有匹配结果" : "还没有仓库"}
-								description={
-									query.trim()
-										? "试试其他关键词，或清除搜索查看全部内容。"
-										: "最近一次统一更新中没有相关内容。"
-								}
-								action={
-									query.trim() ? (
-										<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
-											清除搜索
-										</Button>
-									) : undefined
-								}
-							/>
-						</LayerCard.Body>
-					</LayerCard>
-				) : view === "grid" ? (
-					<div
-						className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]"
-						data-testid="repo-list"
-					>
-						{rows.map((row) => {
-							const status = health.get(row.name_with_owner);
-							return (
-								<div
-									key={row.name_with_owner}
-									className="min-w-0 rounded-basalt-lg text-basalt-foreground no-underline hover:no-underline"
-								>
-									<LayerCard
-										padding="md"
-										className="flex h-full min-w-0 flex-col transition-shadow hover:ring-1 hover:ring-basalt-border"
-									>
-										<div className="flex items-start justify-between gap-2">
-											{starButton(row)}
-											<ProjectSummary
-												repo={row.name_with_owner}
-												description={row.description}
-												card
-											/>
-											{status ? (
-												<CandyBadge tone={healthBadgeVariant(status)}>
-													{formatHealth(status)}
-												</CandyBadge>
-											) : null}
-										</div>
-
-										<div className="mt-auto flex flex-wrap items-center gap-2 pt-4 text-xs text-basalt-muted-foreground">
-											<AgentStateBadge status={row.agent_state?.status} />
-											<LanguageLabel name={row.primary_language} />
-											<span>·</span>
-											<span className="inline-flex items-center gap-1 tabular-nums">
-												<Star className="size-3 text-basalt-primary" strokeWidth={1.5} />
-												{formatCount(row.stargazer_count)}
-											</span>
-											<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
-												{formatVisibility(row.visibility)}
-											</CandyBadge>
-											{row.is_archived ? <CandyBadge tone="orange">归档</CandyBadge> : null}
-											{row.is_fork ? <CandyBadge tone="teal">Fork</CandyBadge> : null}
-										</div>
-										<p className="mt-3 flex items-center gap-1.5 text-xs tabular-nums text-basalt-muted-foreground">
-											<Clock3 className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-											推送于 {formatDate(row.pushed_at)}
-										</p>
-									</LayerCard>
+						{days.length ? (
+							<ChartBrick title="提交产出与覆盖面">
+								<DataTimeSource entries={[{ label: "活动统计", freshness }]} />
+								<CommitBreadthChart days={days} />
+							</ChartBrick>
+						) : null}
+						<div className="giraffe-stat-inline" data-testid="repo-summary">
+							<span>
+								<strong>{formatCount(metrics.count)}</strong>个仓库
+							</span>
+							<span>
+								<strong>{formatCount(board.privateCount)}</strong>个私有
+							</span>
+							<span>
+								Stars <strong>{formatCount(metrics.stars)}</strong>· Forks{" "}
+								<strong>{formatCount(metrics.forks)}</strong>· Open Issues{" "}
+								<strong>{formatCount(metrics.issues)}</strong>
+							</span>
+						</div>
+						<div className="giraffe-overview" style={{ "--cols": 4 } as CSSProperties}>
+							<OverviewCard title="仓库构成">
+								<ShareBar
+									label="仓库构成"
+									legend={false}
+									parts={board.status.map((st, i) => ({
+										key: st.key,
+										label: st.label,
+										value: st.value,
+										color: STATUS_COLORS[i] ?? "var(--color-basalt-border)",
+									}))}
+								/>
+								<div className="mt-4">
+									<Breakdown
+										rows={board.status.map((st, i) => ({
+											name: st.key,
+											value: st.value,
+											share: st.value / Math.max(1, board.rows.length),
+											color: STATUS_COLORS[i] ?? "var(--color-basalt-border)",
+										}))}
+										max={Math.max(1, ...board.status.map((st) => st.value))}
+										label="仓库按状态"
+										active={picked.status}
+										onSelect={pick("status")}
+										format={(k) => REPO_STATUS.find((st) => st.key === k)?.label ?? k}
+									/>
 								</div>
-							);
-						})}
-					</div>
-				) : (
-					<LayerCard>
-						<LayerCard.Body className="p-0">
-							<TableScroll label="仓库列表">
-								<Table className="giraffe-data-table min-w-[760px]" data-testid="repo-list">
-									<TableHeader>
-										<TableRow>
-											<TableHead>星标</TableHead>
-											<TableHead data-grow>
-												<SortButton
-													label="仓库"
-													active={sort === "name"}
-													direction="asc"
-													onClick={() => setSort("name")}
-												/>
-											</TableHead>
-
-											<TableHead>语言</TableHead>
-											<TableHead className={NUM_HEAD}>
-												<SortButton
-													label="Stars"
-													active={sort === "stars"}
-													onClick={() => setSort("stars")}
-												/>
-											</TableHead>
-											<TableHead className={NUM_HEAD}>Issues</TableHead>
-
-											<TableHead className={NUM_HEAD}>
-												<SortButton
-													label="最近推送"
-													active={sort === "pushed"}
-													onClick={() => setSort("pushed")}
-												/>
-											</TableHead>
-											{health.size > 0 ? <TableHead>健康</TableHead> : null}
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{rows.map((row) => {
-											const status = health.get(row.name_with_owner);
-											const days = daysBetween(snap.fetched_at, row.pushed_at);
-											return (
-												<TableRow key={row.name_with_owner}>
-													<TableCell>{starButton(row)}</TableCell>
-													<TableCell className="w-full min-w-72 max-w-0">
+							</OverviewCard>
+							<OverviewCard title="最近推送">
+								<AgeStrip
+									age={board.freshness}
+									active={picked.age}
+									onSelect={pick("age")}
+									label="仓库最近推送分布"
+								/>
+							</OverviewCard>
+							<OverviewCard title="主语言">
+								<Breakdown
+									rows={board.languages.rows.map((r) => ({ ...r, color: categoryColor(r.name) }))}
+									max={board.languages.max}
+									label="仓库按主语言"
+									active={picked.language}
+									onSelect={pick("language")}
+								/>
+							</OverviewCard>
+							<OverviewCard title="Stars 最多">
+								<Breakdown
+									rows={board.stars.rows}
+									max={board.stars.max}
+									label="Stars 最多的仓库"
+									active=""
+									format={shortRepo}
+									color="var(--color-giraffe-yellow)"
+								/>
+							</OverviewCard>
+						</div>
+						<ActiveFilters
+							filters={picked}
+							labels={{ status: "状态", age: "最近推送", language: "语言" }}
+							format={{
+								status: (k) => REPO_STATUS.find((st) => st.key === k)?.label ?? k,
+								age: (k) => AGE_BUCKETS.find((b) => b.key === k)?.label ?? k,
+							}}
+							onClear={clear}
+						/>
+						<SectionRule
+							title={
+								<IconLabel
+									icon={Box}
+									hint="星标筛选已保存快照，并决定每日默认刷新的仓库，包含 Fork 和已归档仓库。新发现的仓库仅自动刷新一次，不会自动加星。"
+									hintLabel="星标与刷新说明"
+								>
+									仓库
+								</IconLabel>
+							}
+							actions={
+								<>
+									<ResultCount count={rows.length} total={data.repos.length} />
+									<SegmentControl
+										legend="视图"
+										className={INLINE_SEGMENT}
+										value={view}
+										onValueChange={(value) => setView(value as ViewMode)}
+										options={[
+											{ value: "list", label: "列表" },
+											{ value: "grid", label: "网格" },
+										]}
+									/>
+								</>
+							}
+						>
+							{rows.length === 0 ? (
+								<LayerCard>
+									<LayerCard.Body>
+										<EmptyState
+											icon={<Box />}
+											title={query.trim() ? "没有匹配结果" : "还没有仓库"}
+											description={
+												query.trim()
+													? "试试其他关键词，或清除搜索查看全部内容。"
+													: "最近一次统一更新中没有相关内容。"
+											}
+											action={
+												query.trim() ? (
+													<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+														清除搜索
+													</Button>
+												) : undefined
+											}
+										/>
+									</LayerCard.Body>
+								</LayerCard>
+							) : view === "grid" ? (
+								<div
+									className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]"
+									data-testid="repo-list"
+								>
+									{rows.map((row) => {
+										const status = health.get(row.name_with_owner);
+										return (
+											<div
+												key={row.name_with_owner}
+												className="min-w-0 rounded-basalt-lg text-basalt-foreground no-underline hover:no-underline"
+											>
+												<LayerCard
+													padding="md"
+													className="flex h-full min-w-0 flex-col transition-shadow hover:ring-1 hover:ring-basalt-border"
+												>
+													<div className="flex items-start justify-between gap-2">
+														{starButton(row)}
 														<ProjectSummary
 															repo={row.name_with_owner}
 															description={row.description}
-															badges={
-																<>
-																	<AgentStateBadge status={row.agent_state?.status} />
-																	<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
-																		{formatVisibility(row.visibility)}
-																	</CandyBadge>
-																	{row.is_archived ? (
-																		<CandyBadge tone="orange">已归档</CandyBadge>
-																	) : null}
-																	{row.is_fork ? <CandyBadge tone="teal">Fork</CandyBadge> : null}
-																</>
-															}
+															card
 														/>
-													</TableCell>
-													<TableCell>
-														<LanguageLabel name={row.primary_language} />
-													</TableCell>
-													<TableCell className={NUM_CELL}>
-														<div>{formatCount(row.stargazer_count)}</div>
-														{row.fork_count > 0 ? (
-															<div className="text-xs text-basalt-muted-foreground">
-																{formatCount(row.fork_count)} fork
-															</div>
+														{status ? (
+															<CandyBadge tone={healthBadgeVariant(status)}>
+																{formatHealth(status)}
+															</CandyBadge>
 														) : null}
-													</TableCell>
-													<TableCell>
-														<div className="flex items-center justify-end gap-2">
-															<Meter
-																filled={meterFilled(row.open_issue_count, peakIssues)}
-																tone="bg-basalt-chart-1"
-																label={`${row.name_with_owner} issues`}
+													</div>
+
+													<div className="mt-auto flex flex-wrap items-center gap-2 pt-4 text-xs text-basalt-muted-foreground">
+														<AgentStateBadge status={row.agent_state?.status} />
+														<LanguageLabel name={row.primary_language} />
+														<span>·</span>
+														<span className="inline-flex items-center gap-1 tabular-nums">
+															<Star className="size-3 text-basalt-primary" strokeWidth={1.5} />
+															{formatCount(row.stargazer_count)}
+														</span>
+														<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
+															{formatVisibility(row.visibility)}
+														</CandyBadge>
+														{row.is_archived ? <CandyBadge tone="orange">归档</CandyBadge> : null}
+														{row.is_fork ? <CandyBadge tone="teal">Fork</CandyBadge> : null}
+													</div>
+													<p className="mt-3 flex items-center gap-1.5 text-xs tabular-nums text-basalt-muted-foreground">
+														<Clock3
+															className="size-3.5 shrink-0"
+															strokeWidth={1.5}
+															aria-hidden="true"
+														/>
+														推送于 {formatDate(row.pushed_at)}
+													</p>
+												</LayerCard>
+											</div>
+										);
+									})}
+								</div>
+							) : (
+								<LayerCard>
+									<LayerCard.Body className="p-0">
+										<TableScroll label="仓库列表">
+											<Table className="giraffe-data-table min-w-[760px]" data-testid="repo-list">
+												<TableHeader>
+													<TableRow>
+														<TableHead>星标</TableHead>
+														<TableHead data-grow>
+															<SortButton
+																label="仓库"
+																active={sort === "name"}
+																direction="asc"
+																onClick={() => setSort("name")}
 															/>
-															<span className={NUM_CELL}>{formatCount(row.open_issue_count)}</span>
-														</div>
-													</TableCell>
-													<TableCell className={DATE_CELL}>
-														<div className="flex items-center justify-end gap-2">
-															<Meter
-																filled={freshnessFilled(days)}
-																tone={freshnessTone(days)}
-																label={`${row.name_with_owner} activity`}
+														</TableHead>
+														<TableHead>语言</TableHead>
+														<TableHead className={NUM_HEAD}>
+															<SortButton
+																label="Stars"
+																active={sort === "stars"}
+																onClick={() => setSort("stars")}
 															/>
-															<RelativeTime value={row.pushed_at} />
-														</div>
-													</TableCell>
-													{health.size > 0 ? (
-														<TableCell>
-															{status ? (
-																<CandyBadge tone={healthBadgeVariant(status)}>
-																	{formatHealth(status)}
-																</CandyBadge>
-															) : (
-																"—"
-															)}
-														</TableCell>
-													) : null}
-												</TableRow>
-											);
-										})}
-									</TableBody>
-								</Table>
-							</TableScroll>
-						</LayerCard.Body>
-					</LayerCard>
-				)}
-			</SectionRule>
-		</div>
+														</TableHead>
+														<TableHead className={NUM_HEAD}>Issues</TableHead>
+														<TableHead className={NUM_HEAD}>
+															<SortButton
+																label="最近推送"
+																active={sort === "pushed"}
+																onClick={() => setSort("pushed")}
+															/>
+														</TableHead>
+														{health.size > 0 ? <TableHead>健康</TableHead> : null}
+													</TableRow>
+												</TableHeader>
+												<TableBody>
+													{rows.map((row) => {
+														const status = health.get(row.name_with_owner);
+														const pushedDays = daysBetween(data.fetched_at, row.pushed_at);
+														return (
+															<TableRow key={row.name_with_owner}>
+																<TableCell>{starButton(row)}</TableCell>
+																<TableCell className="w-full min-w-72 max-w-0">
+																	<ProjectSummary
+																		repo={row.name_with_owner}
+																		description={row.description}
+																		badges={
+																			<>
+																				<AgentStateBadge status={row.agent_state?.status} />
+																				<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
+																					{formatVisibility(row.visibility)}
+																				</CandyBadge>
+																				{row.is_archived ? (
+																					<CandyBadge tone="orange">已归档</CandyBadge>
+																				) : null}
+																				{row.is_fork ? (
+																					<CandyBadge tone="teal">Fork</CandyBadge>
+																				) : null}
+																			</>
+																		}
+																	/>
+																</TableCell>
+																<TableCell>
+																	<LanguageLabel name={row.primary_language} />
+																</TableCell>
+																<TableCell className={NUM_CELL}>
+																	<div>{formatCount(row.stargazer_count)}</div>
+																	{row.fork_count > 0 ? (
+																		<div className="text-xs text-basalt-muted-foreground">
+																			{formatCount(row.fork_count)} fork
+																		</div>
+																	) : null}
+																</TableCell>
+																<TableCell>
+																	<div className="flex items-center justify-end gap-2">
+																		<Meter
+																			filled={meterFilled(row.open_issue_count, peakIssues)}
+																			tone="bg-basalt-chart-1"
+																			label={`${row.name_with_owner} issues`}
+																		/>
+																		<span className={NUM_CELL}>
+																			{formatCount(row.open_issue_count)}
+																		</span>
+																	</div>
+																</TableCell>
+																<TableCell className={DATE_CELL}>
+																	<div className="flex items-center justify-end gap-2">
+																		<Meter
+																			filled={freshnessFilled(pushedDays)}
+																			tone={freshnessTone(pushedDays)}
+																			label={`${row.name_with_owner} activity`}
+																		/>
+																		<RelativeTime value={row.pushed_at} />
+																	</div>
+																</TableCell>
+																{health.size > 0 ? (
+																	<TableCell>
+																		{status ? (
+																			<CandyBadge tone={healthBadgeVariant(status)}>
+																				{formatHealth(status)}
+																			</CandyBadge>
+																		) : (
+																			"—"
+																		)}
+																	</TableCell>
+																) : null}
+															</TableRow>
+														);
+													})}
+												</TableBody>
+											</Table>
+										</TableScroll>
+									</LayerCard.Body>
+								</LayerCard>
+							)}
+						</SectionRule>
+					</>
+				);
+			}}
+		</SnapshotPage>
 	);
 }

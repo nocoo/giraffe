@@ -1,6 +1,4 @@
-import { Link, toast } from "@nocoo/basalt";
-import { LayerCard } from "@nocoo/basalt/components/layer-card";
-import { PageHeader } from "@nocoo/basalt/components/page-header";
+import { Link } from "@nocoo/basalt";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
 import {
 	Activity,
@@ -11,8 +9,7 @@ import {
 	Layers3,
 	ShieldCheck,
 } from "@nocoo/basalt/icons";
-import { useMemo, useState } from "react";
-import type { FactoryViewSnapshot } from "../../lib/factory-types";
+import { useMemo } from "react";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick, ChartEmpty, ChartRow } from "../components/layout/chart-brick";
 import {
@@ -25,21 +22,17 @@ import { DataTimeSource } from "../components/layout/data-time";
 import { IconLabel } from "../components/layout/icon-label";
 import { InsightsSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLabel } from "../components/layout/project-identity";
-import { RepositoryScopeFilter, ScopeEmpty } from "../components/layout/repository-scope";
-import { SnapshotPending } from "../components/layout/snapshot-pending";
-import { useSnapshotRead } from "../components/layout/use-snapshot-read";
+import { RepositoryScopeFilter } from "../components/layout/repository-scope";
+import {
+	SnapshotPage,
+	useFactoryTrend,
+	useSnapshotState,
+} from "../components/layout/snapshot-page";
 import { chartColor } from "../lib/chart-theme";
-import { catchLoad } from "../lib/error-ui";
 import { formatCount, formatDate } from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
-import { factoryDays, factoryFreshness, loadFactory } from "../viewmodels/factory";
 import { focusFindings, focusRanking } from "../viewmodels/focus";
-import {
-	buildInsightsCharts,
-	healthTiles,
-	type InsightsBoard,
-	loadInsightsBoard,
-} from "../viewmodels/insights";
+import { buildInsightsCharts, healthTiles, loadInsightsBoard } from "../viewmodels/insights";
 import { FocusSection } from "./insights-focus";
 
 const ISSUE_PR_SERIES = [
@@ -115,27 +108,11 @@ function StockTrend({ days }: { days: StockDay[] }) {
 }
 
 export function InsightsPage() {
-	const [board, setBoard] = useState<InsightsBoard | { missing: true } | null>(null);
-	const [factory, setFactory] = useState<FactoryViewSnapshot | null>(null);
-	useSnapshotRead(
-		loadFactory,
-		(snapshot) => setFactory("missing" in snapshot ? null : snapshot),
-		() => undefined,
-	);
-
-	useSnapshotRead(loadInsightsBoard, setBoard, (err) => {
-		const missing = catchLoad(err, (message) => {
-			toast.danger(message);
-		});
-		if (missing) {
-			setBoard(missing);
-		}
-	});
+	const [board] = useSnapshotState(loadInsightsBoard);
+	const { days, freshness } = useFactoryTrend();
 
 	const charts = useMemo(() => {
-		if (!board || "missing" in board) {
-			return null;
-		}
+		if (!board || "missing" in board) return null;
 		return buildInsightsCharts(
 			board.insights.insights,
 			board.issues?.issues ?? null,
@@ -143,7 +120,6 @@ export function InsightsPage() {
 			board.insights.fetched_at,
 		);
 	}, [board]);
-	const days = useMemo(() => (factory ? factoryDays(factory) : []), [factory]);
 	const rest = charts?.workloadByRepo.find((p) => p.x === "其他");
 	const tiles = useMemo(
 		() => (board && !("missing" in board) ? healthTiles(board.insights.insights) : []),
@@ -161,277 +137,254 @@ export function InsightsPage() {
 		return { ranked: focusRanking(src), findings: focusFindings(src) };
 	}, [board]);
 
-	if (board && "missing" in board) {
-		return (
-			<div className="space-y-8">
-				<PageHeader
-					title="Insights"
-					description={PAGE_DESCRIPTIONS["/insights"]}
-					actions={<RepositoryScopeFilter />}
-				/>
-				<LayerCard>
-					<LayerCard.Body>
-						<SnapshotPending state={board} />
-					</LayerCard.Body>
-				</LayerCard>
-			</div>
-		);
-	}
-
-	if (!board || !charts || !focus) {
-		return (
-			<div className="space-y-8">
-				<PageHeader
-					title="Insights"
-					description={PAGE_DESCRIPTIONS["/insights"]}
-					actions={<RepositoryScopeFilter />}
-				/>
-				<InsightsSkeleton label="加载 Insights" />
-			</div>
-		);
-	}
-
 	return (
-		<div className="giraffe-page-motion space-y-8">
-			<PageHeader
-				title="Insights"
-				description={PAGE_DESCRIPTIONS["/insights"]}
-				actions={
-					<>
-						<DataTimeSource
-							entries={[
-								{
-									label: "Insights",
-									at: board.insights.fetched_at,
-									freshness: board.insights.freshness,
-								},
-							]}
-						/>
-						<RepositoryScopeFilter />
-						{board.insights.truncated ? <CandyBadge tone="amber">已截断</CandyBadge> : null}
-						<DataTimeSource
-							entries={[
-								{
-									label: "Issues",
-									at: board.issues?.fetched_at,
-									freshness: board.issues?.freshness,
-								},
-								{
-									label: "Pull Requests",
-									at: board.pulls?.fetched_at,
-									freshness: board.pulls?.freshness,
-								},
-								{ label: "CI 与发布", at: board.ci?.fetched_at, freshness: board.ci?.freshness },
-							]}
-						/>
-					</>
-				}
-			/>
-			<ScopeEmpty count={board.insights.insights.length} />
-			{days.length ? (
-				<ChartBrick title="待办存量" description="日终 open 存量由当前值按每日事件倒推。">
+		<SnapshotPage
+			title="Insights"
+			description={PAGE_DESCRIPTIONS["/insights"]}
+			className="space-y-8"
+			state={board}
+			skeleton={<InsightsSkeleton label="加载 Insights" />}
+			actions={(data) => (
+				<>
 					<DataTimeSource
-						entries={[{ label: "活动统计", freshness: factoryFreshness(factory?.repos ?? []) }]}
+						entries={[
+							{
+								label: "Insights",
+								at: data.insights.fetched_at,
+								freshness: data.insights.freshness,
+							},
+						]}
 					/>
-					<StockTrend
-						days={days.map((day) => ({
-							x: day.date,
-							issues: day.openIssues,
-							prs: day.openPrs,
-						}))}
+					<RepositoryScopeFilter />
+					{data.insights.truncated ? <CandyBadge tone="amber">已截断</CandyBadge> : null}
+					<DataTimeSource
+						entries={[
+							{ label: "Issues", at: data.issues?.fetched_at, freshness: data.issues?.freshness },
+							{
+								label: "Pull Requests",
+								at: data.pulls?.fetched_at,
+								freshness: data.pulls?.freshness,
+							},
+							{ label: "CI 与发布", at: data.ci?.fetched_at, freshness: data.ci?.freshness },
+						]}
 					/>
-				</ChartBrick>
-			) : null}
-			<FocusSection {...focus} />
-			<SectionRule title={<IconLabel icon={Layers3}>工作量</IconLabel>}>
-				<div className="space-y-3" data-testid="insight-metrics">
-					<p className="giraffe-stat-inline">
-						<span className="inline-flex items-center gap-1.5">
-							<CircleDot
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-hidden="true"
-							/>
-							<strong>{formatCount(charts.issueCount)}</strong>个 open Issue ·{" "}
-							<strong>{formatCount(charts.reposWithIssues + charts.reposWithBoth)}</strong>个仓库
-						</span>
-						<span className="inline-flex items-center gap-1.5">
-							<GitPullRequest
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-hidden="true"
-							/>
-							<strong>{formatCount(charts.prCount)}</strong>个 open PR ·{" "}
-							<strong>{formatCount(charts.reposWithPrs + charts.reposWithBoth)}</strong>个仓库
-						</span>
-						<span className="inline-flex items-center gap-1.5">
-							<Box
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-hidden="true"
-							/>
-							<strong>{formatCount(charts.reposQuiet)}</strong>个仓库无待办
-						</span>
-					</p>
-					<ChartRow>
-						<ChartBrick title="仓内 Issue / PR">
-							{charts.workloadByRepo.length > 0 ? (
-								<>
-									<StackedBarChart
-										data={charts.workloadByRepo.filter((p) => p.x !== "其他")}
-										series={ISSUE_PR_SERIES}
-										ariaLabel="issues and pull requests by repository"
-										className="h-56 w-full"
-										showAxes
-										showLegend
-										valueFormatter={formatCount}
-									/>
-									{rest ? (
-										<p className="mt-2 text-xs text-basalt-muted-foreground">
-											其余仓库合计 {formatCount((rest.y ?? 0) + (rest.y2 ?? 0))} 项（Issue{" "}
-											{formatCount(rest.y ?? 0)} · PR {formatCount(rest.y2 ?? 0)}）
-										</p>
-									) : null}
-								</>
-							) : (
-								<ChartEmpty label="没有打开的 Issue 或 Pull Request" />
-							)}
-						</ChartBrick>
-						<ChartBrick title="仓库覆盖">
-							{charts.coverage.length > 0 ? (
-								<DonutChart
-									data={charts.coverage}
-									series={COVERAGE_SERIES}
-									ariaLabel="repositories with issues or pull requests"
-									className="h-56 w-full"
-									showLegend
-									valueFormatter={formatCount}
+				</>
+			)}
+			scopeCount={(data) => data.insights.insights.length}
+		>
+			{() => {
+				if (!charts || !focus) return null;
+				return (
+					<>
+						{days.length ? (
+							<ChartBrick title="待办存量" description="日终 open 存量由当前值按每日事件倒推。">
+								<DataTimeSource entries={[{ label: "活动统计", freshness }]} />
+								<StockTrend
+									days={days.map((day) => ({
+										x: day.date,
+										issues: day.openIssues,
+										prs: day.openPrs,
+									}))}
 								/>
-							) : (
-								<ChartEmpty label="没有仓库覆盖数据" />
-							)}
-						</ChartBrick>
-					</ChartRow>
-				</div>
-			</SectionRule>
-			<SectionRule title={<IconLabel icon={GitPullRequest}>审查与节奏</IconLabel>}>
-				<div className="space-y-3">
-					<p className="giraffe-stat-inline">
-						<span>
-							草稿 <strong>{formatCount(charts.draftCount)}</strong>
-						</span>
-						<span>
-							待审查 <strong>{formatCount(charts.reviewRequiredCount)}</strong>
-						</span>
-						<span>
-							需修改 <strong>{formatCount(charts.changesRequestedCount)}</strong>
-						</span>
-						<span>
-							已批准 <strong>{formatCount(charts.approvedCount)}</strong>
-						</span>
-					</p>
-					<ChartRow>
-						<ChartBrick title="近 8 周新建">
-							<BarChart
-								data={charts.activity}
-								series={ISSUE_PR_SERIES}
-								ariaLabel="issues and pull requests opened by week"
-								className="h-56 w-full"
-								showAxes
-								showLegend
-								valueFormatter={formatCount}
-							/>
-						</ChartBrick>
-						<ChartBrick title="PR 状态">
-							{charts.prStatus.length > 0 ? (
-								<DonutChart
-									data={charts.prStatus}
-									series={PR_STATUS_SERIES}
-									ariaLabel="pull request review status"
-									summary={
-										<span className="sr-only">
-											{charts.prStatus
-												.map((item) => `${item.name} ${formatCount(item.value)} 个`)
-												.join("，")}
-										</span>
-									}
-									className="h-56 w-full"
-									showLegend
-									valueFormatter={formatCount}
-								/>
-							) : (
-								<ChartEmpty label="没有打开的 Pull Request" />
-							)}
-						</ChartBrick>
-					</ChartRow>
-				</div>
-			</SectionRule>
-			<SectionRule title={<IconLabel icon={Activity}>健康与活跃</IconLabel>}>
-				<div className="space-y-3">
-					<p className="giraffe-stat-inline">
-						<span className="inline-flex items-center gap-1.5">
-							<ShieldCheck
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-hidden="true"
-							/>
-							健康 <strong>{formatCount(charts.strongCount)}</strong>
-						</span>
-						<span className="inline-flex items-center gap-1.5">
-							<Eye
-								className="size-3.5 shrink-0 text-basalt-muted-foreground"
-								strokeWidth={1.5}
-								aria-hidden="true"
-							/>
-							观察 <strong>{formatCount(charts.watchCount)}</strong>
-						</span>
-						<span>
-							风险 <strong>{formatCount(charts.riskyCount)}</strong>
-						</span>
-						<span>
-							90 天以上未推送 <strong>{formatCount(charts.staleCount)}</strong>
-						</span>
-					</p>
-					<ChartBrick title="仓库健康地图" description="按风险优先排列，方块内为距最近推送天数。">
-						<HealthMap tiles={tiles} />
-					</ChartBrick>
-					<ChartRow>
-						<ChartBrick title="距上次推送" description="以数据更新时间为基准（天）。">
-							<BarChart
-								data={charts.freshness}
-								series={[{ key: "y", label: "仓库数", color: chartColor(0) }]}
-								ariaLabel="days since last push"
-								className="h-56 w-full"
-								showAxes
-								showLegend
-								valueFormatter={formatCount}
-							/>
-						</ChartBrick>
-						<ChartBrick title="健康分布">
-							{charts.health.length > 0 ? (
-								<DonutChart
-									data={charts.health}
-									series={HEALTH_SERIES}
-									ariaLabel="repository health"
-									summary={
-										<span className="sr-only">
-											{charts.health
-												.map((item) => `${item.name} ${formatCount(item.value)} 个`)
-												.join("，")}
-										</span>
-									}
-									className="h-56 w-full"
-									showLegend
-									valueFormatter={formatCount}
-								/>
-							) : (
-								<ChartEmpty label="没有健康数据" />
-							)}
-						</ChartBrick>
-					</ChartRow>
-				</div>
-			</SectionRule>
-		</div>
+							</ChartBrick>
+						) : null}
+						<FocusSection {...focus} />
+						<SectionRule title={<IconLabel icon={Layers3}>工作量</IconLabel>}>
+							<div className="space-y-3" data-testid="insight-metrics">
+								<p className="giraffe-stat-inline">
+									<span className="inline-flex items-center gap-1.5">
+										<CircleDot
+											className="size-3.5 shrink-0 text-basalt-muted-foreground"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										<strong>{formatCount(charts.issueCount)}</strong>个 open Issue ·{" "}
+										<strong>{formatCount(charts.reposWithIssues + charts.reposWithBoth)}</strong>
+										个仓库
+									</span>
+									<span className="inline-flex items-center gap-1.5">
+										<GitPullRequest
+											className="size-3.5 shrink-0 text-basalt-muted-foreground"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										<strong>{formatCount(charts.prCount)}</strong>个 open PR ·{" "}
+										<strong>{formatCount(charts.reposWithPrs + charts.reposWithBoth)}</strong>个仓库
+									</span>
+									<span className="inline-flex items-center gap-1.5">
+										<Box
+											className="size-3.5 shrink-0 text-basalt-muted-foreground"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										<strong>{formatCount(charts.reposQuiet)}</strong>个仓库无待办
+									</span>
+								</p>
+								<ChartRow>
+									<ChartBrick title="仓内 Issue / PR">
+										{charts.workloadByRepo.length > 0 ? (
+											<>
+												<StackedBarChart
+													data={charts.workloadByRepo.filter((p) => p.x !== "其他")}
+													series={ISSUE_PR_SERIES}
+													ariaLabel="issues and pull requests by repository"
+													className="h-56 w-full"
+													showAxes
+													showLegend
+													valueFormatter={formatCount}
+												/>
+												{rest ? (
+													<p className="mt-2 text-xs text-basalt-muted-foreground">
+														其余仓库合计 {formatCount((rest.y ?? 0) + (rest.y2 ?? 0))} 项（Issue{" "}
+														{formatCount(rest.y ?? 0)} · PR {formatCount(rest.y2 ?? 0)}）
+													</p>
+												) : null}
+											</>
+										) : (
+											<ChartEmpty label="没有打开的 Issue 或 Pull Request" />
+										)}
+									</ChartBrick>
+									<ChartBrick title="仓库覆盖">
+										{charts.coverage.length > 0 ? (
+											<DonutChart
+												data={charts.coverage}
+												series={COVERAGE_SERIES}
+												ariaLabel="repositories with issues or pull requests"
+												className="h-56 w-full"
+												showLegend
+												valueFormatter={formatCount}
+											/>
+										) : (
+											<ChartEmpty label="没有仓库覆盖数据" />
+										)}
+									</ChartBrick>
+								</ChartRow>
+							</div>
+						</SectionRule>
+						<SectionRule title={<IconLabel icon={GitPullRequest}>审查与节奏</IconLabel>}>
+							<div className="space-y-3">
+								<p className="giraffe-stat-inline">
+									<span>
+										草稿 <strong>{formatCount(charts.draftCount)}</strong>
+									</span>
+									<span>
+										待审查 <strong>{formatCount(charts.reviewRequiredCount)}</strong>
+									</span>
+									<span>
+										需修改 <strong>{formatCount(charts.changesRequestedCount)}</strong>
+									</span>
+									<span>
+										已批准 <strong>{formatCount(charts.approvedCount)}</strong>
+									</span>
+								</p>
+								<ChartRow>
+									<ChartBrick title="近 8 周新建">
+										<BarChart
+											data={charts.activity}
+											series={ISSUE_PR_SERIES}
+											ariaLabel="issues and pull requests opened by week"
+											className="h-56 w-full"
+											showAxes
+											showLegend
+											valueFormatter={formatCount}
+										/>
+									</ChartBrick>
+									<ChartBrick title="PR 状态">
+										{charts.prStatus.length > 0 ? (
+											<DonutChart
+												data={charts.prStatus}
+												series={PR_STATUS_SERIES}
+												ariaLabel="pull request review status"
+												summary={
+													<span className="sr-only">
+														{charts.prStatus
+															.map((item) => `${item.name} ${formatCount(item.value)} 个`)
+															.join("，")}
+													</span>
+												}
+												className="h-56 w-full"
+												showLegend
+												valueFormatter={formatCount}
+											/>
+										) : (
+											<ChartEmpty label="没有打开的 Pull Request" />
+										)}
+									</ChartBrick>
+								</ChartRow>
+							</div>
+						</SectionRule>
+						<SectionRule title={<IconLabel icon={Activity}>健康与活跃</IconLabel>}>
+							<div className="space-y-3">
+								<p className="giraffe-stat-inline">
+									<span className="inline-flex items-center gap-1.5">
+										<ShieldCheck
+											className="size-3.5 shrink-0 text-basalt-muted-foreground"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										健康 <strong>{formatCount(charts.strongCount)}</strong>
+									</span>
+									<span className="inline-flex items-center gap-1.5">
+										<Eye
+											className="size-3.5 shrink-0 text-basalt-muted-foreground"
+											strokeWidth={1.5}
+											aria-hidden="true"
+										/>
+										观察 <strong>{formatCount(charts.watchCount)}</strong>
+									</span>
+									<span>
+										风险 <strong>{formatCount(charts.riskyCount)}</strong>
+									</span>
+									<span>
+										90 天以上未推送 <strong>{formatCount(charts.staleCount)}</strong>
+									</span>
+								</p>
+								<ChartBrick
+									title="仓库健康地图"
+									description="按风险优先排列，方块内为距最近推送天数。"
+								>
+									<HealthMap tiles={tiles} />
+								</ChartBrick>
+								<ChartRow>
+									<ChartBrick title="距上次推送" description="以数据更新时间为基准（天）。">
+										<BarChart
+											data={charts.freshness}
+											series={[{ key: "y", label: "仓库数", color: chartColor(0) }]}
+											ariaLabel="days since last push"
+											className="h-56 w-full"
+											showAxes
+											showLegend
+											valueFormatter={formatCount}
+										/>
+									</ChartBrick>
+									<ChartBrick title="健康分布">
+										{charts.health.length > 0 ? (
+											<DonutChart
+												data={charts.health}
+												series={HEALTH_SERIES}
+												ariaLabel="repository health"
+												summary={
+													<span className="sr-only">
+														{charts.health
+															.map((item) => `${item.name} ${formatCount(item.value)} 个`)
+															.join("，")}
+													</span>
+												}
+												className="h-56 w-full"
+												showLegend
+												valueFormatter={formatCount}
+											/>
+										) : (
+											<ChartEmpty label="没有健康数据" />
+										)}
+									</ChartBrick>
+								</ChartRow>
+							</div>
+						</SectionRule>
+					</>
+				);
+			}}
+		</SnapshotPage>
 	);
 }
 

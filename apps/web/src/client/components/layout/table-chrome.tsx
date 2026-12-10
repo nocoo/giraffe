@@ -1,7 +1,17 @@
-import { Button } from "@nocoo/basalt";
-import { ArrowDown, ArrowUp, ArrowUpDown, Clock3 } from "@nocoo/basalt/icons";
+import { Button, Link } from "@nocoo/basalt";
+import { ArrowDown, ArrowUp, ArrowUpDown, Clock3, type LucideIcon } from "@nocoo/basalt/icons";
+import type { ReactNode } from "react";
 import { categoryColor } from "../../lib/chart-theme";
-import { formatPreciseDate, formatTimeAgo, takeChips } from "../../lib/format";
+import {
+	churnFilled,
+	formatCount,
+	formatPreciseDate,
+	formatReview,
+	formatTimeAgo,
+	NUM_CELL,
+	reviewBadgeVariant,
+	takeChips,
+} from "../../lib/format";
 import { UserChip } from "../github-user";
 import { CandyBadge } from "./candy-badge";
 import { SlotBarChart } from "./charts";
@@ -142,5 +152,88 @@ export function ChurnMeter({ adds, dels, label }: { adds: number; dels: number; 
 	];
 	return (
 		<SlotBarChart items={items} ariaLabel={label} heightClass="h-5" className="w-16 shrink-0" />
+	);
+}
+
+export function RecordTitleCell({
+	icon: Icon,
+	iconClassName = "text-basalt-muted-foreground",
+	href,
+	title,
+	titleClassName = "font-medium",
+	meta,
+}: {
+	icon: LucideIcon;
+	iconClassName?: string;
+	href: string;
+	title: string;
+	titleClassName?: string;
+	meta?: ReactNode;
+}) {
+	return (
+		<div className="flex min-w-0 items-start gap-2">
+			<Icon
+				className={`mt-0.5 size-4 shrink-0 ${iconClassName}`}
+				strokeWidth={1.5}
+				aria-hidden="true"
+			/>
+			<div className="min-w-0">
+				<Link
+					href={href}
+					target="_blank"
+					rel="noreferrer"
+					className={`${titleClassName} text-basalt-foreground giraffe-wrap [overflow-wrap:anywhere] hover:text-basalt-primary`}
+				>
+					{title}
+				</Link>
+				{meta ? (
+					<div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
+						{meta}
+					</div>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+export function PrStatusCell({
+	draft,
+	reviewDecision,
+}: {
+	draft: boolean;
+	reviewDecision: string | null | undefined;
+}) {
+	return (
+		<div className="flex flex-wrap gap-1">
+			{draft ? <CandyBadge tone="purple">草稿</CandyBadge> : null}
+			{reviewDecision ? (
+				<CandyBadge tone={reviewBadgeVariant(reviewDecision)}>
+					{formatReview(reviewDecision)}
+				</CandyBadge>
+			) : null}
+			{!draft && !reviewDecision ? <span className="text-basalt-muted-foreground">—</span> : null}
+		</div>
+	);
+}
+
+export function PrChurnCell({
+	additions,
+	deletions,
+	label,
+}: {
+	additions: number;
+	deletions: number;
+	label: string;
+}) {
+	const churn = churnFilled(additions, deletions);
+	return (
+		<div className="flex items-center justify-end gap-2">
+			<ChurnMeter adds={churn.adds} dels={churn.dels} label={label} />
+			<span className={NUM_CELL}>
+				<span className="text-basalt-primary">+{formatCount(additions)}</span>
+				<span className="text-basalt-muted-foreground">/</span>
+				<span className="text-basalt-danger">−{formatCount(deletions)}</span>
+			</span>
+		</div>
 	);
 }
