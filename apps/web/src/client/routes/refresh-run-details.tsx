@@ -1,4 +1,5 @@
 import { Button, Link } from "@nocoo/basalt";
+import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import {
 	Table,
@@ -25,6 +26,7 @@ import type { RefreshDimension, RefreshRun } from "../../lib/refresh-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { EmptyState } from "../components/layout/empty-state";
 import { ProjectLabel } from "../components/layout/project-identity";
+import { RefreshProgressBar, refreshStatusTone } from "../components/layout/refresh-fields";
 import { formatCount, formatPreciseDate, NUM_CELL, NUM_HEAD } from "../lib/format";
 import { REFRESH_LABELS, refreshActive, refreshStatus } from "../viewmodels/refresh";
 import {
@@ -67,34 +69,37 @@ const STEP_ICON = {
 	unknown: Info,
 };
 
+const DIM_PILL_CLASS: Record<RefreshStepStatus, string> = {
+	complete: "bg-basalt-primary/12 text-basalt-primary",
+	partial: "bg-basalt-warning-tint text-basalt-warning",
+	failed: "bg-basalt-danger-tint text-basalt-danger",
+	running: "bg-basalt-primary/15 text-basalt-primary",
+	pending: "bg-basalt-secondary text-basalt-muted-foreground",
+	skipped: "bg-basalt-secondary text-basalt-muted-foreground",
+	interrupted: "bg-basalt-secondary text-basalt-muted-foreground",
+	unknown: "bg-basalt-secondary text-basalt-muted-foreground",
+};
+
 function stepIcon(status: RefreshStepStatus) {
 	const Icon = STEP_ICON[status];
-	return <Icon aria-hidden="true" className={status === "running" ? "animate-spin" : ""} />;
-}
-
-function statusTone(status: RefreshRun["status"]) {
-	if (status === "completed") return "green" as const;
-	if (status === "partial") return "amber" as const;
-	if (status === "failed") return "red" as const;
-	if (status === "cancelled") return "gray" as const;
-	return "blue" as const;
+	return (
+		<Icon
+			aria-hidden="true"
+			className={status === "running" ? "size-3.5 animate-spin" : "size-3.5"}
+		/>
+	);
 }
 
 function reasonGroups(run: RefreshRun) {
-	const account = (run.partialReasons ?? [])
-		.filter((reason) => reason.repo === null)
-		.flatMap(refreshReasons);
-	const repos = [
-		...new Set((run.partialReasons ?? []).flatMap((reason) => (reason.repo ? [reason.repo] : []))),
-	];
+	const list = run.partialReasons ?? [];
+	const account = list.filter((reason) => reason.repo === null).flatMap(refreshReasons);
+	const repos = [...new Set(list.flatMap((reason) => (reason.repo ? [reason.repo] : [])))];
 	const groups = [
 		...(account.length ? [{ key: "account", label: "账号 / 页面", reasons: account }] : []),
 		...repos.map((repo) => ({
 			key: repo,
 			label: repo,
-			reasons: (run.partialReasons ?? [])
-				.filter((reason) => reason.repo === repo)
-				.flatMap(refreshReasons),
+			reasons: list.filter((reason) => reason.repo === repo).flatMap(refreshReasons),
 		})),
 	];
 	if (!groups.length && run.errorCode)
@@ -116,17 +121,26 @@ function timingText(timing: ReturnType<typeof refreshStepTiming>): string | null
 	return `${boundary} · 耗时 ${timing.durationLabel} · 尝试 ${timing.attempts} 次`;
 }
 
+function phaseBadgeClass(complete: boolean, warning: boolean, skipped: boolean) {
+	if (warning) return "bg-basalt-warning-tint text-basalt-warning";
+	if (complete && !skipped) return "bg-basalt-primary/12 text-basalt-primary";
+	return "bg-basalt-secondary text-basalt-muted-foreground";
+}
+
 function ReasonList({ reasons, repo }: { reasons: RefreshReason[]; repo?: string }) {
 	return (
-		<ul>
+		<ul className="space-y-2 text-xs">
 			{reasons.map((reason) => (
 				<li
 					key={`${reason.dimension ?? "run"}:${reason.code}`}
 					data-info={reason.informational || reason.dimension === null}
+					className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-basalt-border pl-2.5"
 				>
-					<strong>{reason.label}</strong>
+					<strong className="font-medium text-basalt-foreground">{reason.label}</strong>
 					{reason.failures.map((failure) => (
-						<span key={refreshFailureText(failure)}>{refreshFailureText(failure)}</span>
+						<span key={refreshFailureText(failure)} className="text-basalt-muted-foreground">
+							{refreshFailureText(failure)}
+						</span>
 					))}
 					{reason.informational && repo ? (
 						<Button asChild size="sm" variant="secondary">
@@ -148,45 +162,74 @@ function ReasonList({ reasons, repo }: { reasons: RefreshReason[]; repo?: string
 function RepoRow({ row }: { row: RefreshRepoRow }) {
 	const problems = row.reasons.length;
 	return (
-		<details className="refresh-run-row" data-status={row.status} open={row.status === "running"}>
-			<summary>
-				<ChevronRight className="refresh-disclosure" aria-hidden="true" />
-				<span className="refresh-queue-repo">
-					<strong>
+		<details
+			className="group border-t border-basalt-border first:border-t-0"
+			data-status={row.status}
+			open={row.status === "running"}
+		>
+			<summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-2.5 text-sm hover:bg-basalt-secondary/60">
+				<ChevronRight
+					className="size-4 shrink-0 text-basalt-muted-foreground transition-transform group-open:rotate-90"
+					aria-hidden="true"
+				/>
+				<span className="flex min-w-0 flex-1 flex-col">
+					<strong className="truncate font-medium text-basalt-foreground">
 						<ProjectLabel repo={row.repo} />
 					</strong>
-					<small>
+					<small className="text-xs text-basalt-muted-foreground">
 						{row.label}
 						{row.timing ? ` · 耗时 ${row.timing.durationLabel}` : ""}
 						{problems ? ` · ${problems} 项原因` : ""}
 					</small>
 				</span>
-				<span className="refresh-mini-dims" role="img" aria-label={`${row.repo} 各维度状态`}>
+				<span
+					className="flex flex-wrap items-center gap-1"
+					role="img"
+					aria-label={`${row.repo} 各维度状态`}
+				>
 					{row.dimensions.map((dimension) => (
-						<span key={dimension.dimension} data-state={dimension.state} title={dimension.label}>
+						<span
+							key={dimension.dimension}
+							data-state={dimension.state}
+							title={dimension.label}
+							className={`rounded px-1.5 py-0.5 text-xs ${DIM_PILL_CLASS[dimension.state]}`}
+						>
 							{DIMENSION_SHORT[dimension.dimension]}
 						</span>
 					))}
 				</span>
-				<span className="refresh-queue-count">
+				<span className="text-xs tabular-nums text-basalt-muted-foreground">
 					{row.dimensions.filter((dimension) => dimension.state === "complete").length} /{" "}
 					{row.dimensions.length} 维度
 				</span>
 			</summary>
-			<div className="refresh-repo-steps">
-				<ul className="refresh-dimension-list">
+			<div className="space-y-2 border-t border-basalt-border/60 bg-basalt-secondary/30 px-4 py-3 text-xs">
+				<ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
 					{row.dimensions.map((dimension) => (
-						<li key={dimension.dimension} data-state={dimension.state}>
-							<strong>{REFRESH_LABELS[dimension.dimension]}</strong>
-							<span>{dimension.label.split(" · ")[1]}</span>
+						<li
+							key={dimension.dimension}
+							data-state={dimension.state}
+							className="flex flex-wrap items-baseline gap-1.5 rounded-md border border-basalt-border/60 bg-basalt-card px-2.5 py-1.5"
+						>
+							<strong className="font-medium text-basalt-foreground">
+								{REFRESH_LABELS[dimension.dimension]}
+							</strong>
+							<span className="text-basalt-muted-foreground">
+								{dimension.label.split(" · ")[1]}
+							</span>
 							{dimension.reasons.map((reason) => (
-								<em key={`${reason.dimension ?? "run"}:${reason.code}`}>{reason.label}</em>
+								<em
+									key={`${reason.dimension ?? "run"}:${reason.code}`}
+									className="not-italic text-basalt-warning"
+								>
+									{reason.label}
+								</em>
 							))}
 						</li>
 					))}
 				</ul>
 				{row.reasons.some((reason) => reason.dimension === null) ? (
-					<p className="refresh-step-time">
+					<p className="text-basalt-muted-foreground">
 						{row.reasons
 							.filter((reason) => reason.dimension === null)
 							.map((reason) => reason.label)
@@ -194,7 +237,7 @@ function RepoRow({ row }: { row: RefreshRepoRow }) {
 					</p>
 				) : null}
 				{timingText(row.timing) ? (
-					<p className="refresh-step-time">{timingText(row.timing)}</p>
+					<p className="text-basalt-muted-foreground">{timingText(row.timing)}</p>
 				) : null}
 			</div>
 		</details>
@@ -221,6 +264,7 @@ export function RefreshRunDetails({
 	const problems = refreshProblemRepos(run);
 	const active = refreshActive(run);
 	const cancelable = canCancelRefresh(run) && onCancel !== undefined;
+	const timings = refreshTimingRows(run, now);
 	const bProcessed = rows.filter(
 		(row) => row.status === "complete" || row.status === "partial" || row.status === "unknown",
 	).length;
@@ -243,99 +287,78 @@ export function RefreshRunDetails({
 							: bProcessed
 								? "partial"
 								: "skipped";
+	const legendItems = [
+		...(progress.unknown > 0
+			? [{ key: "unknown", icon: Info, label: `未记录 ${progress.unknown}`, color: "" }]
+			: []),
+		{
+			key: "complete",
+			icon: Check,
+			label: `已完成 ${progress.complete}`,
+			color: "text-basalt-primary",
+		},
+		{
+			key: "partial",
+			icon: AlertCircle,
+			label: `部分 ${progress.partial}`,
+			color: "text-basalt-warning",
+		},
+		{ key: "pending", icon: Clock3, label: `待处理 ${progress.pending}`, color: "" },
+		{ key: "skipped", icon: Minus, label: `未完成 ${progress.skipped}`, color: "" },
+	];
 	return (
-		<div className="refresh-run-details">
-			<LayerCard className="refresh-run-overview" aria-label="本次刷新进度">
-				<LayerCard.Body className="refresh-run-overview-well">
-					<div className="refresh-run-overview-heading">
+		<div className="grid gap-basalt-layout lg:grid-cols-2">
+			<LayerCard className="lg:col-span-2" aria-label="本次刷新进度">
+				<LayerCard.Body className="space-y-4">
+					<div className="flex flex-wrap items-baseline justify-between gap-3">
 						<div>
-							<p className="refresh-eyebrow">
+							<p className="text-xs text-basalt-muted-foreground">
 								{refreshScopeLabel(run)} · {run.trigger === "scheduled" ? "每日自动" : "手动发起"}
 							</p>
-							<h3>
+							<h3 className="text-base font-semibold text-basalt-foreground">
 								{refreshStatus(run)} · {refreshWindowLabel(run)}
 							</h3>
 						</div>
-						<div className="refresh-run-fraction">
-							<strong>
+						<div className="flex items-baseline gap-1.5 tabular-nums">
+							<strong className="text-2xl font-semibold text-basalt-foreground">
 								{progress.processed}
-								<span> / {progress.total}</span>
+								<span className="text-sm font-normal text-basalt-muted-foreground">
+									{" "}
+									/ {progress.total}
+								</span>
 							</strong>
-							<small>步已处理</small>
+							<small className="text-xs text-basalt-muted-foreground">步已处理</small>
 						</div>
 					</div>
-					<div className="refresh-progress-track">
-						<progress
-							className="sr-only"
-							max={progress.total}
-							value={progress.processed}
-							aria-label="本次刷新进度"
-						/>
-						<div className="refresh-progress-segments" aria-hidden="true">
-							<span
-								data-status="complete"
-								style={{ width: `${(progress.complete / progress.total) * 100}%` }}
-							/>
-							<span
-								data-status="partial"
-								style={{ width: `${(progress.partial / progress.total) * 100}%` }}
-							/>
-							<span
-								data-status="unknown"
-								style={{ width: `${(progress.unknown / progress.total) * 100}%` }}
-							/>
-							<span
-								data-status="pending"
-								style={{ width: `${(progress.pending / progress.total) * 100}%` }}
-							/>
-							<span
-								data-status="skipped"
-								style={{ width: `${(progress.skipped / progress.total) * 100}%` }}
-							/>
-						</div>
-					</div>
-					<div className="refresh-progress-legend">
-						{progress.unknown > 0 ? (
-							<span data-status="unknown">
-								<Info aria-hidden="true" />
-								未记录 {progress.unknown}
+					<RefreshProgressBar run={run} label="本次刷新进度" includeUnknown />
+					<div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-basalt-muted-foreground">
+						{legendItems.map(({ key, icon: Icon, label, color }) => (
+							<span key={key} data-status={key} className="inline-flex items-center gap-1">
+								<Icon aria-hidden="true" className={`size-3.5 ${color}`} />
+								{label}
 							</span>
-						) : null}
-						<span data-status="complete">
-							<Check aria-hidden="true" />
-							已完成 {progress.complete}
-						</span>
-						<span data-status="partial">
-							<AlertCircle aria-hidden="true" />
-							部分 {progress.partial}
-						</span>
-						<span data-status="pending">
-							<Clock3 aria-hidden="true" />
-							待处理 {progress.pending}
-						</span>
-						<span data-status="skipped">
-							<Minus aria-hidden="true" />
-							未完成 {progress.skipped}
-						</span>
-						<span className="ml-auto">
-							<Clock3 aria-hidden="true" />
-							耗时 {refreshTimingRows(run, now).at(-1)?.value ?? "—"}
+						))}
+						<span className="ml-auto inline-flex items-center gap-1">
+							<Clock3 aria-hidden="true" className="size-3.5" />
+							耗时 {timings.at(-1)?.value ?? "—"}
 						</span>
 					</div>
-					<p className="refresh-current-step" role="status">
+					<p className="text-sm text-basalt-muted-foreground" role="status">
 						{refreshCurrentStep(run)}
 						{run.cancelRequested ? " · 已请求取消，当前步骤结束后停止。" : ""}
 					</p>
-					<ol className="refresh-run-phases" aria-label="刷新阶段">
-						<li
-							data-complete={account.status === "complete"}
-							data-warning={account.status === "partial" || account.status === "failed"}
-							data-skipped={account.status === "skipped"}
-						>
-							<span className="refresh-phase-number">{stepIcon(account.status)}</span>
-							<div>
-								<strong>A · 账号信息、贡献与仓库清单</strong>
-								<small>
+					<ol className="grid gap-3 md:grid-cols-2" aria-label="刷新阶段">
+						<li className="flex items-start gap-2.5 rounded-md border border-basalt-border p-3">
+							<span
+								className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs ${phaseBadgeClass(account.status === "complete", account.status === "partial" || account.status === "failed", account.status === "skipped")}`}
+							>
+								{stepIcon(account.status)}
+							</span>
+							<div className="min-w-0">
+								<strong className="block text-sm font-medium text-basalt-foreground">
+									A · 账号信息、贡献与仓库清单
+								</strong>
+								<small className="block text-xs text-basalt-muted-foreground">
 									{account.label}
 									{account.requests.graphql !== null || account.requests.rest !== null
 										? ` · GraphQL ${account.requests.graphql ?? "—"} / REST ${account.requests.rest ?? "—"}`
@@ -345,15 +368,17 @@ export function RefreshRunDetails({
 								</small>
 							</div>
 						</li>
-						<li
-							data-complete={bStatus === "complete"}
-							data-warning={bPartial > 0 || bStatus === "failed"}
-							data-skipped={rows.length > 0 && bProcessed === 0}
-						>
-							<span className="refresh-phase-number">{rows.length ? stepIcon(bStatus) : "2"}</span>
-							<div>
-								<strong>B · 仓库串行刷新</strong>
-								<small>
+						<li className="flex items-start gap-2.5 rounded-md border border-basalt-border p-3">
+							<span
+								className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs ${phaseBadgeClass(bStatus === "complete", bPartial > 0 || bStatus === "failed", rows.length > 0 && bProcessed === 0)}`}
+							>
+								{rows.length ? stepIcon(bStatus) : "2"}
+							</span>
+							<div className="min-w-0">
+								<strong className="block text-sm font-medium text-basalt-foreground">
+									B · 仓库串行刷新
+								</strong>
+								<small className="block text-xs text-basalt-muted-foreground">
 									{bProcessed} / {rows.length} 个仓库已处理
 									{bStatus === "failed"
 										? " · 有仓库失败"
@@ -366,25 +391,25 @@ export function RefreshRunDetails({
 							</div>
 						</li>
 					</ol>
-					<dl className="refresh-run-times">
-						{refreshTimingRows(run, now).map((row) => (
-							<div key={row.label}>
-								<dt>{row.label}</dt>
-								<dd>{row.value}</dd>
-							</div>
+					<DescriptionList columns={3} className="border-t border-basalt-border pt-3 tabular-nums">
+						{timings.map((row) => (
+							<DescriptionList.Item key={row.label} term={row.label}>
+								{row.value}
+							</DescriptionList.Item>
 						))}
-						<div>
-							<dt>状态</dt>
-							<dd>
-								<CandyBadge tone={statusTone(run.status)}>{refreshStatus(run)}</CandyBadge>
-							</dd>
-						</div>
-					</dl>
+						<DescriptionList.Item term="状态">
+							<CandyBadge tone={refreshStatusTone(run.status)}>{refreshStatus(run)}</CandyBadge>
+						</DescriptionList.Item>
+					</DescriptionList>
 					{cancelable || run.cancelRequested ? (
-						<div className="refresh-active-controls">
+						<div className="flex flex-wrap items-center justify-between gap-3 border-t border-basalt-border pt-3">
 							<div>
-								<strong>{run.cancelRequested ? "已请求取消" : "结束本次刷新"}</strong>
-								<p>已写入的观测和数据保留，不会回滚。</p>
+								<strong className="block text-sm font-medium">
+									{run.cancelRequested ? "已请求取消" : "结束本次刷新"}
+								</strong>
+								<p className="text-xs text-basalt-muted-foreground">
+									已写入的观测和数据保留，不会回滚。
+								</p>
 							</div>
 							{cancelable ? (
 								<Button size="sm" variant="secondary" disabled={cancelling} onClick={onCancel}>
@@ -401,7 +426,7 @@ export function RefreshRunDetails({
 					<h3 className="text-sm font-medium">GitHub 请求 · A / B 拆分</h3>
 				</LayerCard.Header>
 				<LayerCard.Body>
-					<Table className="refresh-request-table">
+					<Table>
 						<TableHeader>
 							<TableRow>
 								<TableHead>阶段</TableHead>
@@ -427,30 +452,42 @@ export function RefreshRunDetails({
 							))}
 						</TableBody>
 					</Table>
-					{requestNote ? <p className="refresh-request-note">{requestNote}</p> : null}
+					{requestNote ? (
+						<p className="mt-2 text-xs text-basalt-muted-foreground">{requestNote}</p>
+					) : null}
 				</LayerCard.Body>
 			</LayerCard>
-			<LayerCard className="refresh-run-issues" aria-label="部分数据原因">
+			<LayerCard aria-label="部分数据原因">
 				<LayerCard.Header>
 					<h3 className="text-sm font-medium">部分数据与原因</h3>
 				</LayerCard.Header>
-				<LayerCard.Body>
+				<LayerCard.Body className="space-y-2">
 					{groups.length ? (
 						<>
-							<div className="refresh-section-heading">
-								<span>
-									{problems.length ? `${problems.length} 个范围需要关注` : "仅运行级原因"}
-								</span>
-							</div>
+							<p className="text-xs text-basalt-muted-foreground">
+								{problems.length ? `${problems.length} 个范围需要关注` : "仅运行级原因"}
+							</p>
 							{groups.map((group, index) => (
-								<details key={group.key} className="refresh-issue" open={index === 0}>
-									<summary>
-										<AlertCircle aria-hidden="true" />
-										<strong>{group.label}</strong>
-										<span>{group.reasons.length} 项原因</span>
-										<ChevronRight className="refresh-disclosure" aria-hidden="true" />
+								<details
+									key={group.key}
+									className="group rounded-md border border-basalt-border"
+									open={index === 0}
+								>
+									<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
+										<AlertCircle
+											className="size-4 shrink-0 text-basalt-warning"
+											aria-hidden="true"
+										/>
+										<strong className="min-w-0 flex-1 truncate font-medium">{group.label}</strong>
+										<span className="text-xs text-basalt-muted-foreground">
+											{group.reasons.length} 项原因
+										</span>
+										<ChevronRight
+											className="size-4 shrink-0 text-basalt-muted-foreground transition-transform group-open:rotate-90"
+											aria-hidden="true"
+										/>
 									</summary>
-									<div className="refresh-issue-body">
+									<div className="border-t border-basalt-border px-3 py-2.5">
 										<ReasonList
 											reasons={group.reasons}
 											{...(group.key === "account" || group.key === "error"
@@ -462,14 +499,14 @@ export function RefreshRunDetails({
 							))}
 						</>
 					) : (
-						<p className="refresh-console-note">
-							<Info aria-hidden="true" />
+						<p className="flex items-center gap-2 text-xs text-basalt-muted-foreground">
+							<Info className="size-4 shrink-0" aria-hidden="true" />
 							无异常原因。
 						</p>
 					)}
 				</LayerCard.Body>
 			</LayerCard>
-			<section className="refresh-run-repositories" aria-label="逐仓库刷新进度">
+			<section className="lg:col-span-2" aria-label="逐仓库刷新进度">
 				<LayerCard>
 					<LayerCard.Header>
 						<h3 className="text-base font-semibold">仓库进度 · A 之后的串行 B</h3>
@@ -487,24 +524,27 @@ export function RefreshRunDetails({
 					</LayerCard.Body>
 				</LayerCard>
 			</section>
-			<details className="refresh-diagnostics">
-				<summary>运行信息</summary>
-				<p>
-					运行编号 <code>{run.id}</code> · {run.trigger === "scheduled" ? "每日自动" : "手动"} ·
-					账号 <code>{run.accountId}</code>
-				</p>
-				<p>
-					观测窗口 {run.params.since} → {run.params.until}（{run.params.timezone}），维度{" "}
-					{run.params.dimensions.map((dimension) => REFRESH_LABELS[dimension]).join("、")}
-					{run.params.force ? " · 强制重采" : ""}
-					{run.params.repo ? ` · 指定仓库 ${run.params.repo}` : ""}
-				</p>
-				<p>
-					已处理 {run.completedRepos} / {run.repos.length} 个仓库 · 共 {formatCount(run.requests)}{" "}
-					次请求
-					{run.aReused ? " · A 复用当日账号数据" : ""}
-					{run.errorCode ? ` · 错误代码 ${run.errorCode}` : ""}
-				</p>
+			<details className="rounded-md border border-basalt-border px-3.5 py-2.5 text-xs text-basalt-muted-foreground lg:col-span-2">
+				<summary className="cursor-pointer font-medium text-basalt-foreground">运行信息</summary>
+				<div className="mt-2 space-y-1">
+					<p>
+						运行编号 <code className="text-basalt-foreground">{run.id}</code> ·{" "}
+						{run.trigger === "scheduled" ? "每日自动" : "手动"} · 账号{" "}
+						<code className="text-basalt-foreground">{run.accountId}</code>
+					</p>
+					<p>
+						观测窗口 {run.params.since} → {run.params.until}（{run.params.timezone}），维度{" "}
+						{run.params.dimensions.map((dimension) => REFRESH_LABELS[dimension]).join("、")}
+						{run.params.force ? " · 强制重采" : ""}
+						{run.params.repo ? ` · 指定仓库 ${run.params.repo}` : ""}
+					</p>
+					<p>
+						已处理 {run.completedRepos} / {run.repos.length} 个仓库 · 共 {formatCount(run.requests)}{" "}
+						次请求
+						{run.aReused ? " · A 复用当日账号数据" : ""}
+						{run.errorCode ? ` · 错误代码 ${run.errorCode}` : ""}
+					</p>
+				</div>
 			</details>
 		</div>
 	);

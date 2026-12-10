@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input } from "@nocoo/basalt";
+import { Button } from "@nocoo/basalt";
 import {
 	Popover,
 	PopoverContent,
@@ -7,18 +7,16 @@ import {
 } from "@nocoo/basalt/components/popover";
 import { RefreshCw } from "@nocoo/basalt/icons";
 import { useId, useState, useSyncExternalStore } from "react";
-import { REFRESH_DIMENSIONS } from "../../../lib/refresh-types";
 import { formatDate } from "../../lib/format";
 import { isRemoteReadOnly } from "../../lib/local-environment";
 import {
 	defaultRefreshParams,
-	REFRESH_LABELS,
 	refreshActive,
 	refreshProgress,
 	refreshStatus,
-	refreshTimezone,
 } from "../../viewmodels/refresh";
 import { refreshScopeLabel } from "../../viewmodels/refresh-center";
+import { RefreshParamFields } from "./refresh-fields";
 import { useRefreshModel } from "./refresh-provider";
 
 export function RefreshControl({ repo }: { repo?: string }) {
@@ -116,73 +114,14 @@ function RefreshPanel({
 							<summary className="cursor-pointer text-sm">
 								日期与维度 · 默认昨日（{params.timezone}）
 							</summary>
-							<div className="mt-3 space-y-3">
-								<div className="grid grid-cols-2 gap-3">
-									<label htmlFor={`${title}-since`} className="space-y-1 text-xs">
-										开始日期
-										<Input
-											id={`${title}-since`}
-											type="date"
-											aria-label="开始日期"
-											value={params.since}
-											onChange={(event) => setParams({ ...params, since: event.target.value })}
-										/>
-									</label>
-									<label htmlFor={`${title}-until`} className="space-y-1 text-xs">
-										结束日期
-										<Input
-											id={`${title}-until`}
-											type="date"
-											aria-label="结束日期"
-											value={params.until}
-											onChange={(event) => setParams({ ...params, until: event.target.value })}
-										/>
-									</label>
-								</div>
-								<label htmlFor={`${title}-timezone`} className="block space-y-1 text-xs">
-									显示时区
-									<Input
-										id={`${title}-timezone`}
-										aria-label="显示时区"
-										value={params.timezone}
-										onChange={(event) => setParams(refreshTimezone(params, event.target.value))}
-									/>
-								</label>
-								<p className="text-xs text-basalt-muted-foreground">
-									仅刷新已结束的自然日，最多 31 天。
-								</p>
-								<fieldset aria-label="刷新维度" className="grid grid-cols-2 gap-2">
-									{REFRESH_DIMENSIONS.map((dimension) => (
-										<label
-											htmlFor={`${title}-${dimension}`}
-											key={dimension}
-											className="flex items-center gap-2 text-xs"
-										>
-											<Checkbox
-												id={`${title}-${dimension}`}
-												checked={params.dimensions.includes(dimension)}
-												onCheckedChange={(checked) =>
-													setParams({
-														...params,
-														dimensions:
-															checked === true
-																? [...params.dimensions, dimension]
-																: params.dimensions.filter((value) => value !== dimension),
-													})
-												}
-											/>
-											{REFRESH_LABELS[dimension]}
-										</label>
-									))}
-								</fieldset>
-								<label htmlFor={`${title}-force`} className="flex items-center gap-2 text-xs">
-									<Checkbox
-										id={`${title}-force`}
-										checked={params.force}
-										onCheckedChange={(checked) => setParams({ ...params, force: checked === true })}
-									/>
-									强制重采已缓存日期
-								</label>
+							<div className="mt-3">
+								<RefreshParamFields
+									idPrefix={title}
+									params={params}
+									onChange={setParams}
+									timezoneLabel="显示时区"
+									compact
+								/>
 							</div>
 						</details>
 						<Button type="submit" size="sm" disabled={disabled}>

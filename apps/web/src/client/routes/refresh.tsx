@@ -1,5 +1,4 @@
-import "./refresh.css";
-import { Button, Checkbox, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt";
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from "@nocoo/basalt";
 import { Banner } from "@nocoo/basalt/components/banner";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -24,20 +23,22 @@ import {
 	Square,
 } from "@nocoo/basalt/icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { REFRESH_DIMENSIONS, type RefreshRun } from "../../lib/refresh-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { TableScroll } from "../components/layout/collection-chrome";
 import { EmptyState } from "../components/layout/empty-state";
 import { RefreshSkeleton } from "../components/layout/page-skeleton";
+import {
+	RefreshParamFields,
+	RefreshProgressBar,
+	refreshStatusTone,
+} from "../components/layout/refresh-fields";
 import { useRefreshModel } from "../components/layout/refresh-provider";
 import { NUM_CELL, NUM_HEAD } from "../lib/format";
 import { isRemoteReadOnly } from "../lib/local-environment";
 import {
 	defaultRefreshParams,
-	REFRESH_LABELS,
 	refreshActive,
 	refreshStatus,
-	refreshTimezone,
 	validateRefreshParams,
 } from "../viewmodels/refresh";
 import {
@@ -51,46 +52,6 @@ import {
 import { RefreshRunDetails } from "./refresh-run-details";
 
 type RefreshModel = NonNullable<ReturnType<typeof useRefreshModel>>;
-
-function historyTone(status: RefreshRun["status"]) {
-	if (status === "completed") return "green" as const;
-	if (status === "partial") return "amber" as const;
-	if (status === "failed") return "red" as const;
-	if (status === "cancelled") return "gray" as const;
-	return "blue" as const;
-}
-
-function ProgressBar({ run, label }: { run: RefreshRun; label: string }) {
-	const progress = refreshProgressOf(run);
-	return (
-		<div className="refresh-progress-track">
-			<progress
-				className="sr-only"
-				max={progress.total}
-				value={progress.processed}
-				aria-label={label}
-			/>
-			<div className="refresh-progress-segments" aria-hidden="true">
-				<span
-					data-status="complete"
-					style={{ width: `${(progress.complete / progress.total) * 100}%` }}
-				/>
-				<span
-					data-status="partial"
-					style={{ width: `${(progress.partial / progress.total) * 100}%` }}
-				/>
-				<span
-					data-status="pending"
-					style={{ width: `${(progress.pending / progress.total) * 100}%` }}
-				/>
-				<span
-					data-status="skipped"
-					style={{ width: `${(progress.skipped / progress.total) * 100}%` }}
-				/>
-			</div>
-		</div>
-	);
-}
 
 function PlanForm({
 	center,
@@ -106,116 +67,53 @@ function PlanForm({
 	const disabled =
 		busy || live.loading || live.reading || !live.ready || !live.available || readOnly;
 	return (
-		<form
-			className="refresh-plan"
-			aria-label="发起统一刷新"
-			onSubmit={(event) => {
-				event.preventDefault();
-				if (disabled || invalid) return;
-				void center.start(params);
-			}}
-		>
-			<div className="refresh-plan-scope">
-				<p>留空刷新默认范围（星标及上海当日新仓库），不自动加星。</p>
-			</div>
-			<div className="refresh-plan-grid">
-				<label className="refresh-plan-field" data-wide="true" htmlFor="refresh-repo">
-					指定仓库（可选）
-					<Input
-						id="refresh-repo"
-						aria-label="指定仓库 owner/name"
-						placeholder="owner/name；留空刷新默认范围"
-						value={params.repo ?? ""}
-						onChange={(event) => {
-							const { repo: _repo, ...rest } = params;
-							const value = event.target.value.trim();
-							setParams(value ? { ...rest, repo: value } : rest);
-						}}
+		<LayerCard>
+			<LayerCard.Body>
+				<form
+					className="space-y-4"
+					aria-label="发起统一刷新"
+					onSubmit={(event) => {
+						event.preventDefault();
+						if (disabled || invalid) return;
+						void center.start(params);
+					}}
+				>
+					<p className="text-sm text-basalt-muted-foreground">
+						留空刷新默认范围（星标及上海当日新仓库），不自动加星。
+					</p>
+					<RefreshParamFields
+						idPrefix="refresh"
+						params={params}
+						onChange={setParams}
+						timezoneLabel="显示与缓存时区"
+						showRepo
 					/>
-				</label>
-				<label className="refresh-plan-field" htmlFor="refresh-since">
-					开始日期
-					<Input
-						id="refresh-since"
-						type="date"
-						aria-label="开始日期"
-						value={params.since}
-						onChange={(event) => setParams({ ...params, since: event.target.value })}
-					/>
-				</label>
-				<label className="refresh-plan-field" htmlFor="refresh-until">
-					结束日期
-					<Input
-						id="refresh-until"
-						type="date"
-						aria-label="结束日期"
-						value={params.until}
-						onChange={(event) => setParams({ ...params, until: event.target.value })}
-					/>
-				</label>
-				<label className="refresh-plan-field" htmlFor="refresh-timezone">
-					显示与缓存时区
-					<Input
-						id="refresh-timezone"
-						aria-label="显示与缓存时区"
-						value={params.timezone}
-						onChange={(event) => setParams(refreshTimezone(params, event.target.value))}
-					/>
-				</label>
-				<label className="refresh-plan-field" data-wide="true" htmlFor="refresh-force">
-					<span className="flex items-center gap-basalt-space-lg">
-						<Checkbox
-							id="refresh-force"
-							checked={params.force}
-							onCheckedChange={(checked) => setParams({ ...params, force: checked === true })}
-						/>
-						强制重采已缓存日期
-					</span>
-				</label>
-				<fieldset className="refresh-plan-dims" aria-label="刷新维度">
-					<legend className="sr-only">刷新维度</legend>
-					{REFRESH_DIMENSIONS.map((dimension) => (
-						<label key={dimension} htmlFor={`refresh-dimension-${dimension}`}>
-							<Checkbox
-								id={`refresh-dimension-${dimension}`}
-								checked={params.dimensions.includes(dimension)}
-								onCheckedChange={(checked) =>
-									setParams({
-										...params,
-										dimensions:
-											checked === true
-												? [...params.dimensions, dimension]
-												: params.dimensions.filter((value) => value !== dimension),
-									})
-								}
-							/>
-							{REFRESH_LABELS[dimension]}
-						</label>
-					))}
-				</fieldset>
-			</div>
-			<p className="refresh-request-note">仅刷新已结束的自然日，最多 31 天。</p>
-			{invalid ? (
-				<p className="refresh-request-note" role="status">
-					{invalid}
-				</p>
-			) : null}
-			{readOnly ? (
-				<p className="refresh-request-note">线上数据为只读，请切回 Local 后刷新。</p>
-			) : null}
-			{!live.available ? (
-				<p className="refresh-request-note">当前采集不可用，已有快照仍可查看。</p>
-			) : null}
-			<div className="refresh-plan-footer">
-				<p>任务在后台执行，离开页面不影响。</p>
-				<div>
-					<Button type="submit" size="sm" disabled={disabled || Boolean(invalid)}>
-						<Play className="size-3.5" aria-hidden="true" />
-						{live.starting ? "正在发起…" : busy ? "刷新进行中" : "开始刷新"}
-					</Button>
-				</div>
-			</div>
-		</form>
+					<p className="text-xs text-basalt-muted-foreground">仅刷新已结束的自然日，最多 31 天。</p>
+					{invalid ? (
+						<p className="text-xs text-basalt-danger" role="status">
+							{invalid}
+						</p>
+					) : null}
+					{readOnly ? (
+						<p className="text-xs text-basalt-muted-foreground">
+							线上数据为只读，请切回 Local 后刷新。
+						</p>
+					) : null}
+					{!live.available ? (
+						<p className="text-xs text-basalt-muted-foreground">
+							当前采集不可用，已有快照仍可查看。
+						</p>
+					) : null}
+					<div className="flex flex-wrap items-center justify-between gap-3 border-t border-basalt-border pt-3">
+						<p className="text-xs text-basalt-muted-foreground">任务在后台执行，离开页面不影响。</p>
+						<Button type="submit" size="sm" disabled={disabled || Boolean(invalid)}>
+							<Play className="size-3.5" aria-hidden="true" />
+							{live.starting ? "正在发起…" : busy ? "刷新进行中" : "开始刷新"}
+						</Button>
+					</div>
+				</form>
+			</LayerCard.Body>
+		</LayerCard>
 	);
 }
 
@@ -234,35 +132,32 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 		<Check aria-hidden="true" />
 	);
 	return (
-		<div className="refresh-center space-y-basalt-layout">
+		<div className="space-y-basalt-layout tabular-nums">
 			<PageHeader
 				title="刷新中心"
 				description="统一管理账号 A、仓库 B 的刷新进度、运行记录与每日自动计划"
 			/>
-			<section
-				className="refresh-health"
-				data-tone={current?.status === "failed" ? "warning" : "info"}
-				aria-label="当前刷新状态"
-			>
+			<section className="space-y-2" aria-label="当前刷新状态">
 				<Banner
 					size="sm"
 					tone={current?.status === "failed" ? "warning" : "neutral"}
-					className="refresh-health-message"
 					icon={bannerIcon}
 					description={
 						current ? (
-							<div className="refresh-health-summary">
-								<strong>
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+								<strong className="text-sm font-medium text-basalt-foreground">
 									{refreshStatus(current)} · {refreshScopeLabel(current)}
 								</strong>
 								<span>{refreshCurrentStep(current)}</span>
-								<span>
+								<span className="text-basalt-muted-foreground">
 									{current.params.since} → {current.params.until} · {current.params.timezone}
 								</span>
 							</div>
 						) : (
-							<div className="refresh-health-summary">
-								<strong>还没有刷新记录</strong>
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+								<strong className="text-sm font-medium text-basalt-foreground">
+									还没有刷新记录
+								</strong>
 								<span>发起刷新后将在此展示进度与历史记录。</span>
 							</div>
 						)
@@ -275,13 +170,13 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 					}
 				/>
 				{current && currentActive ? (
-					<div className="refresh-banner-progress">
-						<div className="refresh-banner-run-label" role="status">
-							<Clock3 aria-hidden="true" />
+					<div className="flex flex-wrap items-center gap-3 rounded-md border border-basalt-border bg-basalt-secondary/60 px-3.5 py-2 text-xs">
+						<div className="flex items-center gap-1.5 text-basalt-foreground" role="status">
+							<Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
 							<span>{refreshCurrentStep(current)}</span>
 						</div>
-						<ProgressBar run={current} label="当前刷新进度" />
-						<span className="refresh-banner-count">
+						<RefreshProgressBar run={current} label="当前刷新进度" />
+						<span className="text-basalt-muted-foreground">
 							{currentProgress?.processed} / {currentProgress?.total} 步
 						</span>
 						<Button
@@ -300,38 +195,48 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 					</div>
 				) : null}
 			</section>
-			<section className="refresh-console" aria-label="刷新管理">
-				<Tabs value={tab} onValueChange={setTab} className="refresh-console-tabs">
-					<div className="refresh-console-tabbar">
+			<section aria-label="刷新管理">
+				<Tabs value={tab} onValueChange={setTab} className="space-y-basalt-layout">
+					<div className="flex flex-wrap items-center justify-between gap-2">
 						<TabsList aria-label="刷新中心功能">
 							<TabsTrigger value="progress">刷新进度</TabsTrigger>
 							<TabsTrigger value="plan">发起刷新</TabsTrigger>
 							<TabsTrigger value="schedule">自动刷新</TabsTrigger>
 						</TabsList>
-						<span>
+						<span className="text-xs text-basalt-muted-foreground">
 							{state.runs.length} 次运行 · {current?.repos.length ?? 0} 个仓库
 						</span>
 					</div>
 					{state.live.error ? (
-						<div role="alert" className="refresh-console-error">
-							<AlertCircle aria-hidden="true" />
-							<p>{state.live.error}</p>
-							<Button size="sm" variant="secondary" onClick={() => void center.refreshAll()}>
-								重试读取
-							</Button>
-						</div>
+						<Banner
+							role="alert"
+							size="sm"
+							tone="danger"
+							icon={<AlertCircle aria-hidden="true" />}
+							description={state.live.error}
+							action={
+								<Banner.Action variant="secondary" onClick={() => void center.refreshAll()}>
+									重试读取
+								</Banner.Action>
+							}
+						/>
 					) : null}
 					{state.error ? (
-						<div role="alert" className="refresh-console-error">
-							<AlertCircle aria-hidden="true" />
-							<p>{state.error}</p>
-							<Button size="sm" variant="secondary" onClick={() => void center.load()}>
-								重试读取记录
-							</Button>
-						</div>
+						<Banner
+							role="alert"
+							size="sm"
+							tone="danger"
+							icon={<AlertCircle aria-hidden="true" />}
+							description={state.error}
+							action={
+								<Banner.Action variant="secondary" onClick={() => void center.load()}>
+									重试读取记录
+								</Banner.Action>
+							}
+						/>
 					) : null}
 					<TabsContent value="progress" className="space-y-basalt-layout">
-						<div className="refresh-history-toolbar">
+						<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-basalt-muted-foreground">
 							<span role="status">
 								{state.loading && !state.runs.length
 									? "正在读取刷新记录…"
@@ -339,7 +244,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 										? "正在查看历史运行"
 										: ""}
 							</span>
-							<div>
+							<div className="flex items-center gap-2">
 								{state.selectedId ? (
 									<Button size="sm" variant="ghost" onClick={() => center.select("")}>
 										回到当前
@@ -383,7 +288,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 								</LayerCard.Header>
 								<LayerCard.Body className="p-0">
 									<TableScroll label="刷新记录">
-										<Table className="refresh-history-table">
+										<Table>
 											<TableHeader>
 												<TableRow>
 													<TableHead>时间</TableHead>
@@ -401,10 +306,16 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 													if (!run) return null;
 													const viewing = state.selected?.id === row.id;
 													return (
-														<TableRow key={row.id} aria-current={viewing ? "true" : undefined}>
+														<TableRow
+															key={row.id}
+															aria-current={viewing ? "true" : undefined}
+															{...(viewing ? { className: "bg-basalt-primary/10" } : {})}
+														>
 															<TableCell className="whitespace-nowrap">{row.at}</TableCell>
 															<TableCell>
-																<CandyBadge tone={historyTone(run.status)}>{row.status}</CandyBadge>
+																<CandyBadge tone={refreshStatusTone(run.status)}>
+																	{row.status}
+																</CandyBadge>
 															</TableCell>
 															<TableCell>
 																<span className="block">{row.scope}</span>
@@ -423,7 +334,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 																	{row.problems}
 																</span>
 															</TableCell>
-															<TableCell>
+															<TableCell className="text-right">
 																<Button
 																	size="sm"
 																	variant="ghost"
@@ -449,27 +360,35 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 						<PlanForm center={center} live={state.live} />
 					</TabsContent>
 					<TabsContent value="schedule" className="space-y-basalt-layout">
-						<div className="refresh-plan-scope">
-							<p>每日北京时间 03:00 自动执行。</p>
-							<CandyBadge tone="green">
-								<CalendarClock aria-hidden="true" />
-								每日 03:00
-							</CandyBadge>
-						</div>
-						<div className="refresh-schedule">
-							<div>
-								<h4>每日 03:00 Asia/Shanghai</h4>
-								<p>同账号当日自动去重；已有任务进行时排队执行。</p>
-							</div>
-							<div>
-								<h4>默认范围</h4>
-								<p>星标仓库及上海当日未观测的新建非 fork 仓库，不自动加星。</p>
-							</div>
-						</div>
-						<p className="refresh-request-note">
-							<Info className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" />
-							计划时间固定，临时补采请使用「发起刷新」。
-						</p>
+						<LayerCard>
+							<LayerCard.Body className="space-y-4">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<p className="text-sm text-basalt-foreground">每日北京时间 03:00 自动执行。</p>
+									<CandyBadge tone="green">
+										<CalendarClock aria-hidden="true" />
+										每日 03:00
+									</CandyBadge>
+								</div>
+								<div className="grid gap-3 md:grid-cols-2">
+									<div className="rounded-md border border-basalt-border p-3">
+										<h4 className="text-sm font-medium">每日 03:00 Asia/Shanghai</h4>
+										<p className="mt-1 text-xs text-basalt-muted-foreground">
+											同账号当日自动去重；已有任务进行时排队执行。
+										</p>
+									</div>
+									<div className="rounded-md border border-basalt-border p-3">
+										<h4 className="text-sm font-medium">默认范围</h4>
+										<p className="mt-1 text-xs text-basalt-muted-foreground">
+											星标仓库及上海当日未观测的新建非 fork 仓库，不自动加星。
+										</p>
+									</div>
+								</div>
+								<p className="text-xs text-basalt-muted-foreground">
+									<Info className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" />
+									计划时间固定，临时补采请使用「发起刷新」。
+								</p>
+							</LayerCard.Body>
+						</LayerCard>
 					</TabsContent>
 				</Tabs>
 			</section>
@@ -484,16 +403,12 @@ export function RefreshCenter({ model }: { model: RefreshModel }) {
 		setCenter(next);
 		return () => next.dispose();
 	}, [model]);
-	if (!center) {
-		return <RefreshSkeleton label="加载刷新中心" />;
-	}
+	if (!center) return <RefreshSkeleton label="加载刷新中心" />;
 	return <RefreshCenterBody center={center} />;
 }
 
 export function RefreshPage() {
 	const model = useRefreshModel();
-	if (!model) {
-		return <RefreshSkeleton label="加载刷新中心" />;
-	}
+	if (!model) return <RefreshSkeleton label="加载刷新中心" />;
 	return <RefreshCenter model={model} />;
 }
