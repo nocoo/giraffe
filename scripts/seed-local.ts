@@ -44,7 +44,7 @@ export function seedLocalDemo(options: { force?: boolean } = {}): boolean {
 
 export function seedLocalDemoIfEmpty(): void {
 	if (seedLocalDemo({ force: false })) {
-		console.log("Seeded local D1 with anonymized 36-repo demo data.");
+		console.log("Seeded local D1 with anonymized demo data.");
 	}
 }
 
@@ -54,7 +54,7 @@ if (import.meta.main) {
 	const seeded = seedLocalDemo({ force });
 	console.log(
 		seeded
-			? "Seeded local D1 with anonymized 36-repo demo data."
+			? "Seeded local D1 with anonymized demo data."
 			: "Local D1 already has account data; pass --force to replace it with demo data.",
 	);
 }
