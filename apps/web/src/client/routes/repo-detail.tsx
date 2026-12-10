@@ -56,7 +56,11 @@ import {
 	RepoDetailSkeleton,
 	TableSkeleton,
 } from "../components/layout/page-skeleton";
-import { ProjectLinks, ProjectName } from "../components/layout/project-identity";
+import {
+	ProjectLinks,
+	ProjectName,
+	useProjectIdentity,
+} from "../components/layout/project-identity";
 import { RefreshControl } from "../components/layout/refresh-control";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
 import {
@@ -65,10 +69,8 @@ import {
 	PersonCell,
 	RelativeTime,
 } from "../components/layout/table-chrome";
-import { useProjectIdentity } from "../components/layout/use-project-identity";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
-import { RepoAgentStateCard } from "../components/repo-agent-state";
-import { RepoMetaCard } from "../components/repo-meta";
+import { RepoAgentStateCard, RepoMetaCard } from "../components/repo-agent-state";
 import { categoryColor, chartColor, FLOW_COLORS } from "../lib/chart-theme";
 import { catchLoad } from "../lib/error-ui";
 import {

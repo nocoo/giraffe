@@ -48,8 +48,7 @@ import { initials } from "../../lib/format";
 import { NAV_GROUPS, NAV_ITEMS, paletteItems } from "../../lib/navigation";
 import { displayName, loadMe, type MeIdentity } from "../../viewmodels/me";
 import { cachedRepoRows } from "../../viewmodels/repos";
-import { ProjectLabel, ProjectMark } from "./project-identity";
-import { useProjectIdentity } from "./use-project-identity";
+import { ProjectLabel, ProjectMark, useProjectIdentity } from "./project-identity";
 
 const ICONS: Record<string, LucideIcon> = {
 	CalendarDays,

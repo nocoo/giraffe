@@ -34,16 +34,16 @@ import {
 	type FactoryStreamName,
 	type FactoryViewSnapshot,
 } from "../../lib/factory-types";
+import { INLINE_SEGMENT } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { IconLabel } from "../components/layout/icon-label";
 import { Kpi, KpiRow } from "../components/layout/kpi";
-import { LanguageLabel } from "../components/layout/labels";
 import { PageSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLabel } from "../components/layout/project-identity";
 import { ShareBar } from "../components/layout/rank-bars";
 import { RepositoryScopeFilter, ScopeEmpty } from "../components/layout/repository-scope";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SelectField } from "../components/layout/select-field";
+import { LanguageLabel } from "../components/layout/table-chrome";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { FLOW_COLORS } from "../lib/chart-theme";
 import { reportError } from "../lib/error-ui";

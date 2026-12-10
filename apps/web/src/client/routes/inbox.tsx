@@ -14,7 +14,7 @@ import { TablePager } from "@nocoo/basalt/components/table-pager";
 import { Bell, CheckCheck, Inbox, MailCheck, MailOpen } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { CandyBadge } from "../components/layout/candy-badge";
-import { ResultCount, TableScroll } from "../components/layout/collection-chrome";
+import { INLINE_SEGMENT, ResultCount, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
@@ -31,7 +31,6 @@ import {
 	ScopeEmpty,
 	useRepositoryScope,
 } from "../components/layout/repository-scope";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
 import { RelativeTime } from "../components/layout/table-chrome";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";

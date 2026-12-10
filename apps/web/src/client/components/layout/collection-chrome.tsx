@@ -4,6 +4,9 @@ import { Search, X } from "@nocoo/basalt/icons";
 import { type ReactNode, useRef } from "react";
 import { formatCount } from "../../lib/format";
 
+export const INLINE_SEGMENT =
+	"[&>legend]:sr-only [&_[data-slot=segment-control-viewport]]:px-basalt-space-sm [&_[data-slot=segment-control-viewport]]:py-0";
+
 // Product compositions: Basalt owns input behavior, focus styling and scrolling.
 export function SearchField({
 	value,

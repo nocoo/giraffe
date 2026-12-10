@@ -13,11 +13,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { FactoryCoverage, FactoryEvent, FactoryStreamName } from "../../lib/factory-types";
 import { UserChip } from "../components/github-user";
 import { CandyBadge } from "../components/layout/candy-badge";
-import { TableScroll } from "../components/layout/collection-chrome";
+import { INLINE_SEGMENT, TableScroll } from "../components/layout/collection-chrome";
 import { EmptyState } from "../components/layout/empty-state";
 import { TableSkeleton } from "../components/layout/page-skeleton";
 import { useRefreshModel } from "../components/layout/refresh-provider";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SelectField } from "../components/layout/select-field";
 import { LabelChips, PersonCell, RelativeTime } from "../components/layout/table-chrome";
 import {

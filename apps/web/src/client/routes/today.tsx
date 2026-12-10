@@ -10,7 +10,6 @@ import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { catchLoad } from "../lib/error-ui";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
 import { loadActivity } from "../viewmodels/activity";
-import { CompactRepoActivity } from "./activity-compact";
 import { ActivityContent, ActivityReadError } from "./activity-panels";
 
 function ActivityRead({ repository, compact }: { repository?: string; compact?: boolean }) {
@@ -65,11 +64,7 @@ function ActivityReadState({
 					最新读取失败，以下保留上次成功读取的已保存窗口。
 				</p>
 			) : null}
-			{compact ? (
-				<CompactRepoActivity snapshot={snapshot} />
-			) : (
-				<ActivityContent snapshot={snapshot} repository={!!repository} />
-			)}
+			<ActivityContent snapshot={snapshot} repository={!!repository} compact={!!compact} />
 		</>
 	);
 }

@@ -15,9 +15,9 @@ import { AppSidebar, PersistedSidebarProvider } from "./app-sidebar";
 import { DataTimeControl, DataTimeProvider } from "./data-time";
 import { EmptyState } from "./empty-state";
 import { EnvironmentSwitch } from "./environment-switch";
+import { useProjectIdentity } from "./project-identity";
 import { RefreshControl } from "./refresh-control";
 import { useRepositoryScope } from "./repository-scope";
-import { useProjectIdentity } from "./use-project-identity";
 
 function useIsMobile() {
 	const [mobile, setMobile] = useState(false);

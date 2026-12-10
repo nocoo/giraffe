@@ -65,30 +65,16 @@ export function SettingsPage() {
 		});
 	}
 
-	function reload() {
-		return Promise.all([loadMe(), loadAccounts()]).then(([identity, rows]) => {
-			setMe(identity);
+	function reloadAccounts() {
+		return loadAccounts().then((rows) => {
 			setAccounts(rows);
-			if (rows.some((row) => row.is_active)) {
-				reportOk();
-			}
+			if (rows.some((row) => row.is_active)) reportOk();
 		});
 	}
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: initial settings load runs once on mount
 	useEffect(() => {
-		void Promise.all([loadMe(), loadAccounts()])
-			.then(([identity, rows]) => {
-				setMe(identity);
-				setAccounts(rows);
-				if (rows.some((row) => row.is_active)) {
-					reportOk();
-				}
-			})
-			.catch((err: unknown) => {
-				catchLoad(err, (message) => {
-					toast.danger(message);
-				});
-			});
+		void Promise.all([loadMe().then(setMe), reloadAccounts()]).catch(onLoadError);
 	}, []);
 
 	async function onSubmit(event: FormEvent) {
@@ -104,7 +90,7 @@ export function SettingsPage() {
 			await createAccount(value, (next) => {
 				setPhase(next);
 			});
-			await reload();
+			await reloadAccounts();
 			toast.success("已添加账号");
 		} catch (err) {
 			reportError(err);
@@ -271,7 +257,7 @@ export function SettingsPage() {
 																void activateAccount(row.id)
 																	.then(() => {
 																		toast.success("已激活");
-																		return reload();
+																		return reloadAccounts();
 																	})
 																	.catch(onLoadError)
 																	.finally(() => {
@@ -322,7 +308,7 @@ export function SettingsPage() {
 						.then(() => {
 							toast.success("已删除");
 							setPendingId(null);
-							return reload();
+							return reloadAccounts();
 						})
 						.catch(onLoadError);
 				}}

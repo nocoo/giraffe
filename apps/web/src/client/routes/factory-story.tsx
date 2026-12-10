@@ -22,7 +22,7 @@ import {
 	ZAxis,
 } from "recharts";
 import { ChartFrame, chartAxisLabel, TimeSeriesChart } from "../components/layout/charts";
-import { LanguageLabel } from "../components/layout/labels";
+import { LanguageLabel } from "../components/layout/table-chrome";
 import { categoryColor, FLOW_COLORS } from "../lib/chart-theme";
 import { formatDayRange } from "../lib/format";
 import {

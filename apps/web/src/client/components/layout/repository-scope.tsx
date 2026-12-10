@@ -7,8 +7,8 @@ import {
 	setRepositoryScope,
 	subscribeRepositoryScope,
 } from "../../viewmodels/scope";
+import { INLINE_SEGMENT } from "./collection-chrome";
 import { EmptyState } from "./empty-state";
-import { INLINE_SEGMENT } from "./segment";
 
 export function useRepositoryScope() {
 	return useSyncExternalStore(subscribeRepositoryScope, getRepositoryScope, getRepositoryScope);

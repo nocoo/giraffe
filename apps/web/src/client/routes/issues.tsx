@@ -16,7 +16,12 @@ import { useMemo, useState } from "react";
 import type { FactoryViewSnapshot } from "../../lib/factory-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
-import { ResultCount, SearchField, TableScroll } from "../components/layout/collection-chrome";
+import {
+	INLINE_SEGMENT,
+	ResultCount,
+	SearchField,
+	TableScroll,
+} from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
@@ -30,7 +35,6 @@ import {
 import { ListPageSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLink } from "../components/layout/project-identity";
 import { RepositoryScopeFilter, ScopeEmpty } from "../components/layout/repository-scope";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
 import {
 	LabelChips,

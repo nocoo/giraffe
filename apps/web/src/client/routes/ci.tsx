@@ -27,7 +27,7 @@ import { CI_IDLE_DAYS, CI_RECENT, type CiReportResponse } from "../../lib/ci-hea
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
 import { TimeSeriesChart } from "../components/layout/charts";
-import { SearchField, TableScroll } from "../components/layout/collection-chrome";
+import { INLINE_SEGMENT, SearchField, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { HelpTooltip } from "../components/layout/help-tooltip";
@@ -36,7 +36,6 @@ import { CiSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLink } from "../components/layout/project-identity";
 import { ShareBar } from "../components/layout/rank-bars";
 import { RepositoryScopeFilter, ScopeEmpty } from "../components/layout/repository-scope";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { catchLoad } from "../lib/error-ui";

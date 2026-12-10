@@ -2,10 +2,12 @@ import { Button } from "@nocoo/basalt";
 import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { AgentStateStatus, RepoAgentState } from "../../lib/repo-agent-state";
+import type { RepoMeta } from "../../lib/repo-meta";
 import { formatDate } from "../lib/format";
 import { agentStatePresentation, loadRepoAgentState } from "../viewmodels/repo-agent-state";
+import { categoryLabel, loadRepoMeta } from "../viewmodels/repo-meta";
 import { CandyBadge } from "./layout/candy-badge";
 
 export function AgentStateBadge({ status }: { status: AgentStateStatus | null | undefined }) {
@@ -18,63 +20,77 @@ export function AgentStateBadge({ status }: { status: AgentStateStatus | null | 
 	);
 }
 
-export function RepoAgentStateCard({ owner, name }: { owner: string; name: string }) {
-	const [attempt, setAttempt] = useState(0);
-	return (
-		<RepoAgentStateRead
-			key={`${owner}/${name}/${attempt}`}
-			owner={owner}
-			name={name}
-			retry={() => setAttempt((value) => value + 1)}
-		/>
-	);
-}
-
-function RepoAgentStateRead({
+function AsyncRepoCard<T>({
 	owner,
 	name,
-	retry,
+	title,
+	load,
+	isEmpty,
+	render,
 }: {
 	owner: string;
 	name: string;
-	retry: () => void;
+	title: string;
+	load: (owner: string, name: string) => Promise<T | { missing: true }>;
+	isEmpty: (value: T | { missing: true }) => boolean;
+	render: (value: T) => ReactNode;
 }) {
-	const [state, setState] = useState<RepoAgentState | { missing: true } | null>(null);
-	const [failed, setFailed] = useState(false);
+	const [attempt, setAttempt] = useState(0);
+	const [state, setState] = useState<{
+		key: string;
+		value: T | { missing: true } | null;
+		failed: boolean;
+	}>({ key: "", value: null, failed: false });
+	const key = `${owner}/${name}/${attempt}`;
 	useEffect(() => {
 		let cancelled = false;
-		setState(null);
-		setFailed(false);
-		void loadRepoAgentState(owner, name)
+		void load(owner, name)
 			.then((value) => {
-				if (!cancelled) setState(value);
+				if (!cancelled) setState({ key, value, failed: false });
 			})
 			.catch(() => {
-				if (!cancelled) setFailed(true);
+				if (!cancelled) setState({ key, value: null, failed: true });
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [owner, name]);
-	const saved = state && !("missing" in state) ? state : null;
-	const presentation = agentStatePresentation(saved?.payload ?? null);
+	}, [owner, name, key, load]);
+	const current = state.key === key ? state : { value: null, failed: false };
 	return (
-		<SectionRule title="管家备注">
+		<SectionRule title={title}>
 			<LayerCard padding="md">
-				{failed ? (
+				{current.failed ? (
 					<div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-						<span>管家备注暂时不可用</span>
-						<Button size="sm" variant="outline" onClick={retry}>
+						<span>{title}暂时不可用</span>
+						<Button size="sm" variant="outline" onClick={() => setAttempt((v) => v + 1)}>
 							重试
 						</Button>
 					</div>
-				) : !state ? (
+				) : !current.value ? (
 					<p role="status" className="text-sm text-basalt-muted-foreground">
-						读取管家备注…
+						读取{title}…
 					</p>
-				) : !saved?.payload ? (
-					<p className="text-sm text-basalt-muted-foreground">暂无管家备注</p>
+				) : isEmpty(current.value) ? (
+					<p className="text-sm text-basalt-muted-foreground">暂无{title}</p>
 				) : (
+					render(current.value as T)
+				)}
+			</LayerCard>
+		</SectionRule>
+	);
+}
+
+export function RepoAgentStateCard({ owner, name }: { owner: string; name: string }) {
+	return (
+		<AsyncRepoCard<RepoAgentState>
+			owner={owner}
+			name={name}
+			title="管家备注"
+			load={loadRepoAgentState}
+			isEmpty={(value) => "missing" in value || !value.payload}
+			render={(saved) => {
+				const presentation = agentStatePresentation(saved.payload);
+				return (
 					<div className="space-y-3">
 						<div className="flex flex-wrap items-center gap-2">
 							<AgentStateBadge status={presentation.status} />
@@ -93,8 +109,26 @@ function RepoAgentStateRead({
 							<DescriptionList.Item term="修订">{saved.revision}</DescriptionList.Item>
 						</DescriptionList>
 					</div>
-				)}
-			</LayerCard>
-		</SectionRule>
+				);
+			}}
+		/>
+	);
+}
+
+export function RepoMetaCard({ owner, name }: { owner: string; name: string }) {
+	return (
+		<AsyncRepoCard<RepoMeta>
+			owner={owner}
+			name={name}
+			title="仓库档案"
+			load={loadRepoMeta}
+			isEmpty={(value) => "missing" in value}
+			render={(meta) => (
+				<DescriptionList columns={2}>
+					<DescriptionList.Item term="创建时间">{formatDate(meta.created_at)}</DescriptionList.Item>
+					<DescriptionList.Item term="分类">{categoryLabel(meta.category)}</DescriptionList.Item>
+				</DescriptionList>
+			)}
+		/>
 	);
 }

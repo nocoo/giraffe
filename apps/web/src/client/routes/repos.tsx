@@ -24,11 +24,15 @@ import { type CSSProperties, useMemo, useState } from "react";
 import type { FactoryViewSnapshot } from "../../lib/factory-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
-import { ResultCount, SearchField, TableScroll } from "../components/layout/collection-chrome";
+import {
+	INLINE_SEGMENT,
+	ResultCount,
+	SearchField,
+	TableScroll,
+} from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
-import { LanguageLabel } from "../components/layout/labels";
 import {
 	ActiveFilters,
 	AgeStrip,
@@ -43,9 +47,8 @@ import {
 	ScopeEmpty,
 	useRepositoryScope,
 } from "../components/layout/repository-scope";
-import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
-import { Meter, RelativeTime, SortButton } from "../components/layout/table-chrome";
+import { LanguageLabel, Meter, RelativeTime, SortButton } from "../components/layout/table-chrome";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { AgentStateBadge } from "../components/repo-agent-state";
 import { categoryColor } from "../lib/chart-theme";

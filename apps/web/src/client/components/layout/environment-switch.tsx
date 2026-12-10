@@ -2,7 +2,7 @@ import { ConfirmDialog, SegmentControl, useConfirm } from "@nocoo/basalt";
 import { useState } from "react";
 import { apiPost } from "../../lib/api";
 import { getLocalEnvironment } from "../../lib/local-environment";
-import { INLINE_SEGMENT } from "./segment";
+import { INLINE_SEGMENT } from "./collection-chrome";
 
 export function EnvironmentSwitch() {
 	const environment = getLocalEnvironment();

@@ -1,9 +1,24 @@
 import { Button } from "@nocoo/basalt";
 import { ArrowDown, ArrowUp, ArrowUpDown, Clock3 } from "@nocoo/basalt/icons";
+import { categoryColor } from "../../lib/chart-theme";
 import { formatPreciseDate, formatTimeAgo, takeChips } from "../../lib/format";
 import { UserChip } from "../github-user";
 import { CandyBadge } from "./candy-badge";
 import { SlotBarChart } from "./charts";
+
+export function LanguageLabel({ name }: { name: string | null | undefined }) {
+	if (!name) return <span className="text-basalt-muted-foreground">—</span>;
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<span
+				className="size-2 shrink-0 rounded-full"
+				style={{ backgroundColor: categoryColor(name) }}
+				aria-hidden="true"
+			/>
+			{name}
+		</span>
+	);
+}
 
 export function RelativeTime({
 	value,
@@ -129,5 +144,3 @@ export function ChurnMeter({ adds, dels, label }: { adds: number; dels: number; 
 		<SlotBarChart items={items} ariaLabel={label} heightClass="h-5" className="w-16 shrink-0" />
 	);
 }
-
-import { categoryColor } from "../../lib/chart-theme";
