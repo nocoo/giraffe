@@ -6,7 +6,7 @@ import { AppShell } from "./components/layout/app-shell";
 import { RouteSkeleton } from "./components/layout/page-skeleton";
 import { RefreshProvider } from "./components/layout/refresh-provider";
 import { BusinessOutlet } from "./components/layout/repository-scope";
-import { APP_PATHS, type AppPath } from "./lib/routes";
+import { APP_PATHS, type AppPath } from "./lib/navigation";
 
 const TodayPage = lazy(() => import("./routes/today").then((m) => ({ default: m.TodayPage })));
 const AlertsPage = lazy(() => import("./routes/alerts").then((m) => ({ default: m.AlertsPage })));
@@ -62,7 +62,7 @@ export function RouterLink({
 	);
 }
 
-const PAGES: Record<(typeof APP_PATHS)[number], ReactNode> = {
+const PAGES: Record<AppPath, ReactNode> = {
 	"/": <Navigate to="/factory" replace />,
 	"/factory": <FactoryPage />,
 	"/today": <TodayPage />,

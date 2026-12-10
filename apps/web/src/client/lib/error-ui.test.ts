@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+	ApiError,
+	asErrorCode,
 	catchLoad,
 	errorUi,
 	missingTitle,
@@ -7,7 +9,6 @@ import {
 	reportOk,
 	subscribeErrorUi,
 } from "./error-ui";
-import { ApiError, asErrorCode } from "./errors";
 
 describe("errorUi", () => {
 	it("maps envelope codes to page, empty, field, or toast", () => {

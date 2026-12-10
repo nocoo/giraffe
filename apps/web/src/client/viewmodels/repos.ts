@@ -2,7 +2,7 @@ import type { RepoAgentStateSummary } from "../../lib/repo-agent-state";
 import type { RepoMetaFields } from "../../lib/repo-meta";
 import type { SnapshotFreshness } from "../../lib/snapshot-freshness";
 import { apiPost } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { getActiveAccountId } from "./session";
 import { loadKind } from "./snapshot";

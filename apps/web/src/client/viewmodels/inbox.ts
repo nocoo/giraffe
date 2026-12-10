@@ -1,6 +1,6 @@
 import type { SnapshotFreshness } from "../../lib/snapshot-freshness";
 import { apiPost } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { ensureSession } from "./session";
 import { loadKind } from "./snapshot";

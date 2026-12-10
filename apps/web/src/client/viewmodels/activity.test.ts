@@ -6,7 +6,7 @@ import {
 	activityRun,
 } from "../../../../../tests/e2e/activity-fixtures";
 import { apiGet } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import {
 	activityCount,
 	activityObservedCount,

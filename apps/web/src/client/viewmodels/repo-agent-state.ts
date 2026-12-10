@@ -1,5 +1,5 @@
 import { agentStateSummary, type RepoAgentState } from "../../lib/repo-agent-state";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import type { CandyTone } from "../lib/format";
 import { isValidRepoPart } from "./repo-detail";
 import { loadKind } from "./snapshot";

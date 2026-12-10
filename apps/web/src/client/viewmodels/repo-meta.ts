@@ -1,5 +1,5 @@
 import type { RepoMeta } from "../../lib/repo-meta";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { isValidRepoPart } from "./repo-detail";
 import { loadKind } from "./snapshot";
 

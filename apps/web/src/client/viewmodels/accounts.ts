@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPost } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { getActiveAccountId, setActiveAccountId } from "./session";
 
 export type PublicAccount = {

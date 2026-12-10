@@ -31,10 +31,12 @@ const CANDY_CLASS: Record<CandyTone, string> = {
 };
 
 export function candyClass(tone: CandyTone): string {
-	const foreground =
+	const fg =
 		tone === "gray" ? "text-basalt-foreground basalt-dark:text-basalt-background" : "text-white";
-	return `border-transparent ${foreground} ${CANDY_CLASS[tone]}`;
+	return `border-transparent ${fg} ${CANDY_CLASS[tone]}`;
 }
+
+const COUNT_FMT = new Intl.NumberFormat("zh-CN");
 
 export function formatDate(value: string | null | undefined, timeZone = DISPLAY_TIMEZONE): string {
 	const timestamp = value ? Date.parse(value) : Number.NaN;
@@ -97,7 +99,7 @@ export function formatTimeAgo(
 }
 
 export function formatCount(value: number): string {
-	return new Intl.NumberFormat("zh-CN").format(value);
+	return COUNT_FMT.format(value);
 }
 
 export function formatDays(value: number): string {
@@ -113,260 +115,125 @@ export function formatExpiryCountdown(
 		return { label: "到期时间未知", expired: false, days: null };
 	}
 	const remainingMs = target - now;
-	if (remainingMs <= 0) {
-		return { label: "已过期", expired: true, days: 0 };
-	}
+	if (remainingMs <= 0) return { label: "已过期", expired: true, days: 0 };
 	const days = Math.ceil(remainingMs / 86_400_000);
 	return { label: `还有 ${formatDays(days)}到期`, expired: false, days };
 }
 
 export function initials(name: string): string {
 	const trimmed = name.trim();
-	if (trimmed === "") {
-		return "?";
-	}
+	if (trimmed === "") return "?";
 	const gap = trimmed.lastIndexOf(" ");
-	if (gap < 0) {
-		return trimmed.slice(0, 2).toUpperCase();
-	}
-	return `${trimmed.slice(0, 1)}${trimmed.slice(gap + 1, gap + 2)}`.toUpperCase();
+	return (
+		gap < 0 ? trimmed.slice(0, 2) : `${trimmed.slice(0, 1)}${trimmed.slice(gap + 1, gap + 2)}`
+	).toUpperCase();
 }
 
-export function formatHealth(health: "strong" | "watch" | "risky"): string {
-	if (health === "strong") {
-		return "健康";
-	}
-	if (health === "watch") {
-		return "观察";
-	}
-	return "风险";
-}
+const HEALTH: Record<"strong" | "watch" | "risky", [string, CandyTone]> = {
+	strong: ["健康", "green"],
+	watch: ["观察", "amber"],
+	risky: ["风险", "red"],
+};
+const VISIBILITY: Record<string, [string, CandyTone]> = {
+	private: ["私有", "purple"],
+	public: ["公开", "blue"],
+};
+const REVIEW: Record<string, [string, CandyTone]> = {
+	APPROVED: ["已批准", "green"],
+	CHANGES_REQUESTED: ["需修改", "rose"],
+	REVIEW_REQUIRED: ["待审查", "amber"],
+};
+const SEVERITY_TONE: Record<string, CandyTone> = {
+	critical: "red",
+	high: "red",
+	medium: "orange",
+	moderate: "orange",
+	low: "teal",
+};
+const REASON_TONE: Record<string, CandyTone> = {
+	assign: "sky",
+	review_requested: "sky",
+	mention: "purple",
+	team_mention: "purple",
+	comment: "teal",
+	ci_activity: "teal",
+	author: "amber",
+	state_change: "amber",
+	security_alert: "red",
+};
+const SOURCE_TONES: readonly [string, CandyTone][] = [
+	["dependabot", "teal"],
+	["code", "blue"],
+	["secret", "purple"],
+];
+const CONCLUSION: Record<string, [string, CandyTone]> = {
+	success: ["成功", "green"],
+	failure: ["失败", "red"],
+	cancelled: ["取消", "gray"],
+	skipped: ["跳过", "gray"],
+};
+const RUN_STATUS: Record<string, string> = {
+	completed: "完成",
+	in_progress: "进行中",
+	queued: "排队",
+};
+const FRESHNESS_FALLBACK = [Number.POSITIVE_INFINITY, 1, "bg-basalt-chart-5/25"] as const;
+const FRESHNESS: readonly (readonly [number, number, string])[] = [
+	[7, 8, "bg-basalt-chart-5"],
+	[30, 5, "bg-basalt-chart-5/75"],
+	[90, 3, "bg-basalt-chart-5/50"],
+];
+const freshnessBand = (days: number) =>
+	FRESHNESS.find(([limit]) => days <= limit) ?? FRESHNESS_FALLBACK;
 
-export function healthBadgeVariant(health: "strong" | "watch" | "risky"): CandyTone {
-	if (health === "strong") {
-		return "green";
-	}
-	if (health === "watch") {
-		return "amber";
-	}
-	return "red";
-}
-
-export function formatVisibility(value: string): string {
-	const key = value.toLowerCase();
-	if (key === "private") {
-		return "私有";
-	}
-	if (key === "public") {
-		return "公开";
-	}
-	return value;
-}
-
-export function severityBadgeVariant(severity: string): CandyTone {
-	const key = severity.toLowerCase();
-	if (key === "critical" || key === "high") {
-		return "red";
-	}
-	if (key === "medium" || key === "moderate") {
-		return "orange";
-	}
-	if (key === "low") {
-		return "teal";
-	}
-	return "gray";
-}
-
-export function formatReview(decision: string | null): string {
-	if (!decision) {
-		return "—";
-	}
-	if (decision === "APPROVED") {
-		return "已批准";
-	}
-	if (decision === "CHANGES_REQUESTED") {
-		return "需修改";
-	}
-	if (decision === "REVIEW_REQUIRED") {
-		return "待审查";
-	}
-	return decision;
-}
-
-export function reviewBadgeVariant(decision: string | null): CandyTone {
-	if (decision === "APPROVED") {
-		return "green";
-	}
-	if (decision === "CHANGES_REQUESTED") {
-		return "rose";
-	}
-	if (decision === "REVIEW_REQUIRED") {
-		return "amber";
-	}
-	return "gray";
-}
-
-export function visibilityBadgeVariant(value: string): CandyTone {
-	const key = value.toLowerCase();
-	if (key === "public") {
-		return "blue";
-	}
-	if (key === "private") {
-		return "purple";
-	}
-	return "gray";
-}
-
-export function reasonBadgeVariant(reason: string): CandyTone {
-	if (reason === "assign" || reason === "review_requested") {
-		return "sky";
-	}
-	if (reason === "mention" || reason === "team_mention") {
-		return "purple";
-	}
-	if (reason === "comment" || reason === "ci_activity") {
-		return "teal";
-	}
-	if (reason === "author" || reason === "state_change") {
-		return "amber";
-	}
-	if (reason === "security_alert") {
-		return "red";
-	}
-	return "gray";
-}
-
-export function sourceBadgeVariant(source: string): CandyTone {
+export const formatHealth = (health: "strong" | "watch" | "risky"): string => HEALTH[health][0];
+export const healthBadgeVariant = (health: "strong" | "watch" | "risky"): CandyTone =>
+	HEALTH[health][1];
+export const formatVisibility = (value: string): string =>
+	VISIBILITY[value.toLowerCase()]?.[0] ?? value;
+export const visibilityBadgeVariant = (value: string): CandyTone =>
+	VISIBILITY[value.toLowerCase()]?.[1] ?? "gray";
+export const severityBadgeVariant = (severity: string): CandyTone =>
+	SEVERITY_TONE[severity.toLowerCase()] ?? "gray";
+export const formatReview = (decision: string | null): string =>
+	decision ? (REVIEW[decision]?.[0] ?? decision) : "—";
+export const reviewBadgeVariant = (decision: string | null): CandyTone =>
+	(decision && REVIEW[decision]?.[1]) || "gray";
+export const reasonBadgeVariant = (reason: string): CandyTone => REASON_TONE[reason] ?? "gray";
+export const sourceBadgeVariant = (source: string): CandyTone => {
 	const key = source.toLowerCase();
-	if (key.includes("dependabot")) {
-		return "teal";
-	}
-	if (key.includes("code")) {
-		return "blue";
-	}
-	if (key.includes("secret")) {
-		return "purple";
-	}
-	return "gray";
-}
-
-export function conclusionBadgeVariant(conclusion: string | null): CandyTone {
-	if (conclusion === "success") {
-		return "green";
-	}
-	if (conclusion === "failure") {
-		return "red";
-	}
-	return "gray";
-}
+	return SOURCE_TONES.find(([token]) => key.includes(token))?.[1] ?? "gray";
+};
+export const conclusionBadgeVariant = (conclusion: string | null): CandyTone =>
+	(conclusion && CONCLUSION[conclusion]?.[1]) || "gray";
+export const formatConclusion = (conclusion: string | null): string =>
+	conclusion ? (CONCLUSION[conclusion]?.[0] ?? conclusion) : "—";
+export const formatRunStatus = (status: string): string => RUN_STATUS[status] ?? status;
+export const freshnessFilled = (days: number): number => freshnessBand(days)[1];
+export const freshnessTone = (days: number): string => freshnessBand(days)[2];
 
 export function takeChips<T>(items: T[], limit = 2): { shown: T[]; extra: number } {
-	if (items.length <= limit) {
-		return { shown: items, extra: 0 };
-	}
-	return { shown: items.slice(0, limit), extra: items.length - limit };
+	return items.length <= limit
+		? { shown: items, extra: 0 }
+		: { shown: items.slice(0, limit), extra: items.length - limit };
 }
 
 export function daysBetween(fetchedAt: string, earlier: string | null): number {
-	if (!earlier) {
-		return 9999;
-	}
+	if (!earlier) return 9999;
 	const ms = Date.parse(fetchedAt) - Date.parse(earlier);
-	if (!Number.isFinite(ms)) {
-		return 9999;
-	}
-	if (ms < 0) {
-		return 0;
-	}
-	return Math.floor(ms / 86_400_000);
+	return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 86_400_000)) : 9999;
 }
 
 export function meterFilled(value: number, max: number, total = 8): number {
-	if (value <= 0 || max <= 0) {
-		return 0;
-	}
-	return Math.max(1, Math.round((value / max) * total));
+	return value <= 0 || max <= 0 ? 0 : Math.max(1, Math.round((value / max) * total));
 }
 
-export function freshnessFilled(days: number): number {
-	if (days <= 7) {
-		return 8;
-	}
-	if (days <= 30) {
-		return 5;
-	}
-	if (days <= 90) {
-		return 3;
-	}
-	return 1;
-}
+export const maxCount = (values: number[]): number =>
+	values.reduce((max, value) => (value > max ? value : max), 0);
 
-export function freshnessTone(days: number): string {
-	if (days <= 7) {
-		return "bg-basalt-chart-5";
-	}
-	if (days <= 30) {
-		return "bg-basalt-chart-5/75";
-	}
-	if (days <= 90) {
-		return "bg-basalt-chart-5/50";
-	}
-	return "bg-basalt-chart-5/25";
-}
-
-export function maxCount(values: number[]): number {
-	let max = 0;
-	for (const value of values) {
-		if (value > max) {
-			max = value;
-		}
-	}
-	return max;
-}
-
-export function churnFilled(
-	additions: number,
-	deletions: number,
-): {
-	adds: number;
-	dels: number;
-} {
+export function churnFilled(additions: number, deletions: number): { adds: number; dels: number } {
 	const total = additions + deletions;
-	if (total <= 0) {
-		return { adds: 0, dels: 0 };
-	}
+	if (total <= 0) return { adds: 0, dels: 0 };
 	const adds = Math.round((additions / total) * 8);
 	return { adds, dels: 8 - adds };
-}
-
-export function formatRunStatus(status: string): string {
-	if (status === "completed") {
-		return "完成";
-	}
-	if (status === "in_progress") {
-		return "进行中";
-	}
-	if (status === "queued") {
-		return "排队";
-	}
-	return status;
-}
-
-export function formatConclusion(conclusion: string | null): string {
-	if (!conclusion) {
-		return "—";
-	}
-	if (conclusion === "success") {
-		return "成功";
-	}
-	if (conclusion === "failure") {
-		return "失败";
-	}
-	if (conclusion === "cancelled") {
-		return "取消";
-	}
-	if (conclusion === "skipped") {
-		return "跳过";
-	}
-	return conclusion;
 }

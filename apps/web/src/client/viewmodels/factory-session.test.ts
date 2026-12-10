@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { apiGet, apiPost } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import {
 	factoryError,
 	formatFactoryCount,

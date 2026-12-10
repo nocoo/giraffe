@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import {
 	cacheGeneration,
 	ensureSession,

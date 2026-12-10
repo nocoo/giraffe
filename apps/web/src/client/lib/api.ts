@@ -1,29 +1,28 @@
-import { ApiError, asErrorCode } from "./errors";
+import { ApiError, asErrorCode } from "./error-ui";
 import { getLocalEnvironment, isRemoteReadOnly } from "./local-environment";
 
-async function send(resource: string, init?: RequestInit): Promise<Response> {
+async function request<T>(resource: string, method?: string, body?: unknown): Promise<T> {
 	const environment = getLocalEnvironment();
 	const selection = resource === "__local/environment";
-	if (isRemoteReadOnly() && !selection && init?.method && init.method !== "GET") {
+	if (isRemoteReadOnly() && !selection && method && method !== "GET") {
 		throw new ApiError(403, "local_read_only", "线上数据为只读，请切回 Local 后操作");
 	}
-	const headers = new Headers(init?.headers);
+	const headers = new Headers();
+	if (body !== undefined) headers.set("content-type", "application/json");
 	if (environment) {
 		headers.set("x-giraffe-local-instance", environment.instanceId);
 		if (selection) headers.set("x-giraffe-local-csrf", environment.csrfToken);
 	}
-	return fetch(`/api/${resource}`, { credentials: "same-origin", ...init, headers });
-}
-
-async function parse<T>(res: Response): Promise<T> {
-	if (res.status === 204) {
-		return undefined as T;
-	}
-	const body: unknown = await res.json();
+	const init: RequestInit = { credentials: "same-origin", headers };
+	if (method) init.method = method;
+	if (body !== undefined) init.body = JSON.stringify(body);
+	const res = await fetch(`/api/${resource}`, init);
+	if (res.status === 204) return undefined as T;
+	const parsed: unknown = await res.json();
 	if (!res.ok) {
 		const err =
-			body && typeof body === "object" && "error" in body
-				? (body as { error?: { code?: string; message?: string } }).error
+			parsed && typeof parsed === "object" && "error" in parsed
+				? (parsed as { error?: { code?: string; message?: string } }).error
 				: undefined;
 		throw new ApiError(
 			res.status,
@@ -31,36 +30,17 @@ async function parse<T>(res: Response): Promise<T> {
 			typeof err?.message === "string" ? err.message : "request failed",
 		);
 	}
-	return body as T;
+	return parsed as T;
 }
 
-export async function apiGet<T>(resource: string): Promise<T> {
-	return parse<T>(await send(resource));
-}
-
-export async function apiPost<T>(resource: string, body?: unknown): Promise<T> {
-	const init: RequestInit = { method: "POST" };
-	if (body !== undefined) {
-		init.headers = { "content-type": "application/json" };
-		init.body = JSON.stringify(body);
-	}
-	return parse<T>(await send(resource, init));
-}
-
-export async function apiDelete(resource: string): Promise<void> {
-	await parse(await send(resource, { method: "DELETE" }));
-}
-
-export async function apiWrite<T>(
+export const apiGet = <T>(resource: string): Promise<T> => request<T>(resource);
+export const apiPost = <T>(resource: string, body?: unknown): Promise<T> =>
+	request<T>(resource, "POST", body);
+export const apiDelete = async (resource: string): Promise<void> => {
+	await request(resource, "DELETE");
+};
+export const apiWrite = <T>(
 	resource: string,
 	method: "PATCH" | "DELETE",
 	body: unknown,
-): Promise<T> {
-	return parse<T>(
-		await send(resource, {
-			method,
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
-		}),
-	);
-}
+): Promise<T> => request<T>(resource, method, body);

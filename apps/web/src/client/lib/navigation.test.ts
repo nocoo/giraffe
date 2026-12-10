@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	APP_PATHS,
 	breadcrumbsFor,
 	documentTitle,
 	headerTitle,
@@ -7,7 +8,6 @@ import {
 	NAV_ITEMS,
 	paletteItems,
 } from "./navigation";
-import { APP_PATHS } from "./routes";
 
 describe("navigation", () => {
 	it("keeps every saved-data destination, the restored refresh center and no analysis page", () => {

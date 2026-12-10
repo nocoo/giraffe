@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RefreshRun } from "../../lib/refresh-types";
 import { apiGet, apiPost } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import {
 	defaultRefreshParams,
 	RefreshViewModel,

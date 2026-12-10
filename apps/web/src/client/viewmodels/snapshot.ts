@@ -1,5 +1,5 @@
 import { apiGet } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { ensureSession, getActiveAccountId } from "./session";
 
 export async function fetchKindAs<T extends { account_id: string }>(

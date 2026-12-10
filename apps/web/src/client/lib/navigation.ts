@@ -1,3 +1,21 @@
+export const APP_PATHS = [
+	"/",
+	"/factory",
+	"/today",
+	"/repos",
+	"/issues",
+	"/pulls",
+	"/insights",
+	"/ci",
+	"/alerts",
+	"/inbox",
+	"/refresh",
+	"/repos/:owner/:name",
+	"/settings",
+] as const;
+
+export type AppPath = (typeof APP_PATHS)[number];
+
 export type NavItem = { href: string; label: string; icon: string };
 
 export type NavGroup = { label: string; items: readonly NavItem[] };
@@ -57,17 +75,9 @@ export type PaletteItem = { href: string; label: string; icon: string };
 export function paletteItems(
 	repos: { name_with_owner: string; owner_login: string; name: string }[] | null,
 ): PaletteItem[] {
-	const items: PaletteItem[] = NAV_ITEMS.map((item) => ({
-		href: item.href,
-		label: item.label,
-		icon: item.icon,
-	}));
-	if (!repos) {
-		return items;
-	}
 	return [
-		...items,
-		...repos.map((row) => ({
+		...NAV_ITEMS.map(({ href, label, icon }) => ({ href, label, icon })),
+		...(repos ?? []).map((row) => ({
 			href: `/repos/${row.owner_login}/${row.name}`,
 			label: row.name_with_owner,
 			icon: "Box",
@@ -76,9 +86,7 @@ export function paletteItems(
 }
 
 export function breadcrumbsFor(pathname: string): { href: string; label: string }[] {
-	if (pathname === "/") {
-		return [{ href: "/factory", label: "软件工厂" }];
-	}
+	if (pathname === "/") return [{ href: "/factory", label: "软件工厂" }];
 	const repo = /^\/repos\/([^/]+)\/([^/]+)/.exec(pathname);
 	if (repo?.[1] && repo[2]) {
 		return [
@@ -87,21 +95,10 @@ export function breadcrumbsFor(pathname: string): { href: string; label: string 
 		];
 	}
 	const item = NAV_ITEMS.find((row) => row.href === pathname);
-	if (item) {
-		return [{ href: item.href, label: item.label }];
-	}
-	return [{ href: pathname, label: "未找到" }];
+	return item ? [{ href: item.href, label: item.label }] : [{ href: pathname, label: "未找到" }];
 }
 
-export function headerTitle(pathname: string): string {
-	const crumbs = breadcrumbsFor(pathname);
-	let label = "未找到";
-	for (const crumb of crumbs) {
-		label = crumb.label;
-	}
-	return label;
-}
+export const headerTitle = (pathname: string): string =>
+	breadcrumbsFor(pathname).at(-1)?.label ?? "未找到";
 
-export function documentTitle(pathname: string): string {
-	return `${headerTitle(pathname)} · Giraffe`;
-}
+export const documentTitle = (pathname: string): string => `${headerTitle(pathname)} · Giraffe`;

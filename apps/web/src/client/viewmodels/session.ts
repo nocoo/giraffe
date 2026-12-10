@@ -1,5 +1,5 @@
 import { apiGet } from "../lib/api";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 
 export type AccountRow = {
 	id: string;

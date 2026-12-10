@@ -18,7 +18,7 @@ import {
 } from "../../lib/snapshot-freshness";
 import { apiGet } from "../lib/api";
 import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
-import { ApiError } from "../lib/errors";
+import { ApiError } from "../lib/error-ui";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { ensureSession, getActiveAccountId } from "./session";
 import { loadKind } from "./snapshot";
