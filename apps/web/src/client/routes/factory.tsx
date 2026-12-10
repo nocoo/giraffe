@@ -22,9 +22,9 @@ import {
 } from "@nocoo/basalt/icons";
 import {
 	type CSSProperties,
+	type ReactNode,
 	useCallback,
 	useDeferredValue,
-	useEffect,
 	useMemo,
 	useState,
 } from "react";
@@ -93,6 +93,73 @@ const FLOW_STYLE = {
 	"--factory-issue": FLOW_COLORS.opened,
 	"--factory-pr": FLOW_COLORS.release,
 } as CSSProperties;
+
+type BoardDay = ReturnType<typeof factoryBoard>["days"][number];
+const LEDGER_COLS: readonly {
+	head: string;
+	key: string;
+	stream: keyof BoardDay["complete"];
+	pick: (d: BoardDay) => number | null;
+}[] = [
+	{ head: "提交", key: "commit", stream: "commits", pick: (d) => d.commits },
+	{ head: "Issue 创建", key: "issue", stream: "issues", pick: (d) => d.issueOpened },
+	{ head: "Issue 最后关闭", key: "close", stream: "issues", pick: (d) => d.issueClosed },
+	{ head: "PR 创建", key: "pr", stream: "prs", pick: (d) => d.prOpened },
+	{ head: "PR 合并", key: "merge", stream: "prs", pick: (d) => d.prMerged },
+	{ head: "PR 未合并关闭", key: "reject", stream: "prs", pick: (d) => d.prClosed },
+	{ head: "CI 成功", key: "ci", stream: "actions", pick: (d) => d.ciSuccess },
+	{ head: "CI 失败", key: "fail", stream: "actions", pick: (d) => d.ciFailure },
+	{ head: "Release", key: "release", stream: "releases", pick: (d) => d.releases },
+];
+
+function DrillNumber({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+	return (
+		<Button variant="ghost" className="factory-number" type="button" onClick={onClick}>
+			{children}
+		</Button>
+	);
+}
+
+function Pager({
+	className,
+	summary,
+	current,
+	pages,
+	prevLabel,
+	nextLabel,
+	onPage,
+}: {
+	className: string;
+	summary: string;
+	current: number;
+	pages: number;
+	prevLabel: string;
+	nextLabel: string;
+	onPage: (page: number) => void;
+}) {
+	if (pages <= 1) return null;
+	return (
+		<div className={className}>
+			<span>{summary}</span>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={current <= 1}
+				onClick={() => onPage(current - 1)}
+			>
+				{prevLabel}
+			</Button>
+			<Button
+				size="sm"
+				variant="secondary"
+				disabled={current >= pages}
+				onClick={() => onPage(current + 1)}
+			>
+				{nextLabel}
+			</Button>
+		</div>
+	);
+}
 
 export function FactoryPage() {
 	const [snapshot, setSnapshot] = useState<FactoryViewSnapshot | null>(null);
@@ -165,9 +232,6 @@ export function FactoryPage() {
 	)
 		? selectedDay
 		: "";
-	useEffect(() => {
-		if (selectedDay && !day) setDay("");
-	}, [selectedDay, day]);
 	const selectedCommit = board?.days.find((entry) => entry.date === day);
 	const selectedCommits = selectedCommit?.commits ?? null;
 	const selectedCommitCount =
@@ -176,7 +240,10 @@ export function FactoryPage() {
 			: "—";
 	const stale = deferredQuery !== query;
 	const edges = useMemo(() => dependencyEdges(snapshot?.repos ?? []), [snapshot]);
-	const visibleEdges = edges;
+	const sparkRange = {
+		from: board?.days[0]?.date ?? "",
+		to: board?.days.at(-1)?.date ?? "",
+	};
 	const ranking = factoryRepoPage(board?.ranking ?? [], repoPage);
 	const signalGroups = useMemo(() => factorySignalGroups(board?.anomalies ?? []), [board]);
 	const signalPages = factorySignalPage(signalGroups, signalPage);
@@ -392,9 +459,10 @@ export function FactoryPage() {
 														value: String(days),
 														label: `${days} 天`,
 													}))}
-													onValueChange={(value) =>
-														update("range", value === String(DEFAULT_FACTORY_RANGE) ? "" : value)
-													}
+													onValueChange={(value) => {
+														update("range", value === String(DEFAULT_FACTORY_RANGE) ? "" : value);
+														setDay("");
+													}}
 												/>
 											}
 										/>
@@ -511,7 +579,7 @@ export function FactoryPage() {
 										<FactorySpark
 											values={board.days.map((d) => d.openIssues)}
 											label="窗口内每日 open Issue"
-											range={{ from: board.days[0]?.date ?? "", to: board.days.at(-1)?.date ?? "" }}
+											range={sparkRange}
 										/>
 									</Kpi>
 									<Kpi
@@ -532,7 +600,7 @@ export function FactoryPage() {
 												d.complete.commits || d.commits ? d.commits : null,
 											)}
 											label="窗口内每日默认分支提交"
-											range={{ from: board.days[0]?.date ?? "", to: board.days.at(-1)?.date ?? "" }}
+											range={sparkRange}
 										/>
 									</Kpi>
 									<Kpi
@@ -553,7 +621,7 @@ export function FactoryPage() {
 												d.complete.prs || d.prMerged ? d.prMerged : null,
 											)}
 											label="窗口内每日合并 PR"
-											range={{ from: board.days[0]?.date ?? "", to: board.days.at(-1)?.date ?? "" }}
+											range={sparkRange}
 										/>
 									</Kpi>
 									<Kpi
@@ -569,7 +637,7 @@ export function FactoryPage() {
 										<FactorySpark
 											values={board.days.map((d) => d.ciRate7)}
 											label="窗口内 CI 7 日成功率"
-											range={{ from: board.days[0]?.date ?? "", to: board.days.at(-1)?.date ?? "" }}
+											range={sparkRange}
 										/>
 									</Kpi>
 								</KpiRow>
@@ -717,30 +785,15 @@ export function FactoryPage() {
 												</p>
 											)}
 										</div>
-										{signalPages.pages > 1 ? (
-											<div className="factory-signal-pager">
-												<span>
-													第 {signalPages.current}/{signalPages.pages} 页 · {signalPages.groups}{" "}
-													个项目 · {signalPages.signals} 条信号
-												</span>
-												<Button
-													size="sm"
-													variant="secondary"
-													disabled={signalPages.current <= 1}
-													onClick={() => setSignalPage(signalPages.current - 1)}
-												>
-													前 {SIGNAL_PAGE_SIZE} 个项目
-												</Button>
-												<Button
-													size="sm"
-													variant="secondary"
-													disabled={signalPages.current >= signalPages.pages}
-													onClick={() => setSignalPage(signalPages.current + 1)}
-												>
-													后 {SIGNAL_PAGE_SIZE} 个项目
-												</Button>
-											</div>
-										) : null}
+										<Pager
+											className="factory-signal-pager"
+											summary={`第 ${signalPages.current}/${signalPages.pages} 页 · ${signalPages.groups} 个项目 · ${signalPages.signals} 条信号`}
+											current={signalPages.current}
+											pages={signalPages.pages}
+											prevLabel={`前 ${SIGNAL_PAGE_SIZE} 个项目`}
+											nextLabel={`后 ${SIGNAL_PAGE_SIZE} 个项目`}
+											onPage={setSignalPage}
+										/>
 									</FactoryPanel>
 									<FactoryPanel
 										title="依赖与维护"
@@ -756,14 +809,12 @@ export function FactoryPage() {
 											<span>
 												观测引用边{" "}
 												<strong>
-													{visibleEdges.length || board.dependenciesComplete
-														? visibleEdges.length
-														: "—"}
+													{edges.length || board.dependenciesComplete ? edges.length : "—"}
 												</strong>
 											</span>
 										</div>
 										<div className="factory-network mt-3">
-											{visibleEdges.slice(0, 8).map((e) => (
+											{edges.slice(0, 8).map((e) => (
 												<div key={`${e.source}:${e.target}`}>
 													<Button
 														variant="ghost"
@@ -792,7 +843,7 @@ export function FactoryPage() {
 													</a>
 												</div>
 											))}
-											{!visibleEdges.length ? (
+											{!edges.length ? (
 												<p className="py-3 text-xs text-basalt-muted-foreground">
 													{board.dependenciesComplete
 														? "当前没有可解析为纳入仓库的直接引用。"
@@ -800,10 +851,10 @@ export function FactoryPage() {
 												</p>
 											) : null}
 										</div>
-										{visibleEdges.length ? (
+										{edges.length ? (
 											<details className="factory-methods mt-2">
-												<summary>全部引用（{visibleEdges.length}）</summary>
-												{visibleEdges.map((e) => (
+												<summary>全部引用（{edges.length}）</summary>
+												{edges.map((e) => (
 													<p key={`${e.source}:${e.target}`}>
 														<a href={safeGithubUrl(e.url)} target="_blank" rel="noreferrer">
 															{e.source} → {e.target} · {e.references} 引用 ↗
@@ -875,65 +926,35 @@ export function FactoryPage() {
 														</span>
 													</TableCell>
 													<TableCell className="text-right">
-														<Button
-															variant="ghost"
-															className="factory-number"
-															type="button"
-															onClick={() => drill(r.name, "commits")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "commits")}>
 															{factoryRepoCount(r, "commits")}
-														</Button>
+														</DrillNumber>
 													</TableCell>
 													<TableCell className="text-right">
-														<Button
-															variant="ghost"
-															type="button"
-															className="factory-number"
-															onClick={() => drill(r.name, "issues")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "issues")}>
 															{r.openIssues}
-														</Button>{" "}
+														</DrillNumber>{" "}
 														/{" "}
-														<Button
-															variant="ghost"
-															type="button"
-															className="factory-number"
-															onClick={() => drill(r.name, "prs")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "prs")}>
 															{r.openPrs}
-														</Button>
+														</DrillNumber>
 													</TableCell>
 													<TableCell className="text-right">
-														<Button
-															variant="ghost"
-															type="button"
-															className="factory-number"
-															onClick={() => drill(r.name, "prs")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "prs")}>
 															{factoryRepoCount(r, "prs")}
-														</Button>
+														</DrillNumber>
 													</TableCell>
 													<TableCell className="text-right">
-														<Button
-															variant="ghost"
-															type="button"
-															className="factory-number"
-															onClick={() => drill(r.name, "actions")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "actions")}>
 															{r.coverage.actions.status === "complete"
 																? `${r.metrics.ciSuccess} / ${r.metrics.ciSuccess + r.metrics.ciFailure}`
 																: "—"}
-														</Button>
+														</DrillNumber>
 													</TableCell>
 													<TableCell className="text-right">
-														<Button
-															variant="ghost"
-															type="button"
-															className="factory-number"
-															onClick={() => drill(r.name, "releases")}
-														>
+														<DrillNumber onClick={() => drill(r.name, "releases")}>
 															{factoryRepoCount(r, "releases")}
-														</Button>
+														</DrillNumber>
 													</TableCell>
 													<TableCell>
 														<div className="factory-coverage-dots">
@@ -960,29 +981,15 @@ export function FactoryPage() {
 										</TableBody>
 									</Table>
 								</div>
-								{ranking.pages > 1 ? (
-									<div className="flex items-center justify-end gap-2 px-4 py-3 text-xs">
-										<span>
-											仓库第 {ranking.current}/{ranking.pages} 页 · 每页 25 行
-										</span>
-										<Button
-											size="sm"
-											variant="secondary"
-											disabled={ranking.current <= 1}
-											onClick={() => setRepoPage(ranking.current - 1)}
-										>
-											前 25 仓库
-										</Button>
-										<Button
-											size="sm"
-											variant="secondary"
-											disabled={ranking.current >= ranking.pages}
-											onClick={() => setRepoPage(ranking.current + 1)}
-										>
-											后 25 仓库
-										</Button>
-									</div>
-								) : null}
+								<Pager
+									className="flex items-center justify-end gap-2 px-4 py-3 text-xs"
+									summary={`仓库第 ${ranking.current}/${ranking.pages} 页 · 每页 25 行`}
+									current={ranking.current}
+									pages={ranking.pages}
+									prevLabel="前 25 仓库"
+									nextLabel="后 25 仓库"
+									onPage={setRepoPage}
+								/>
 							</FactoryPanel>
 							<details
 								className="factory-methods"
@@ -997,67 +1004,26 @@ export function FactoryPage() {
 										</caption>
 										<TableHeader>
 											<TableRow>
-												{[
-													`统计区间（${board.timezone}）`,
-													"提交",
-													"Issue 创建",
-													"Issue 最后关闭",
-													"PR 创建",
-													"PR 合并",
-													"PR 未合并关闭",
-													"CI 成功",
-													"CI 失败",
-													"Release",
-												].map((h) => (
-													<TableHead key={h}>{h}</TableHead>
+												<TableHead>统计区间（{board.timezone}）</TableHead>
+												{LEDGER_COLS.map((col) => (
+													<TableHead key={col.key}>{col.head}</TableHead>
 												))}
 											</TableRow>
 										</TableHeader>
 										<TableBody>
 											{board.days.map((d) => (
-												<TableRow
-													key={d.date}
-													variant={day === d.date ? "selected" : "default"}
-													className={day === d.date ? "factory-ledger-selected" : ""}
-												>
+												<TableRow key={d.date} variant={day === d.date ? "selected" : "default"}>
 													<TableHead scope="row">
 														{formatDayRange(d.date, d.date, d.timezone)}
 													</TableHead>
-													{[
-														d.commits,
-														d.issueOpened,
-														d.issueClosed,
-														d.prOpened,
-														d.prMerged,
-														d.prClosed,
-														d.ciSuccess,
-														d.ciFailure,
-														d.releases,
-													].map((value, i) => (
-														<TableCell
-															key={`${d.date}-${["commit", "issue", "close", "pr", "merge", "reject", "ci", "fail", "release"][i]}`}
-														>
-															{d.complete[
-																(
-																	[
-																		"commits",
-																		"issues",
-																		"issues",
-																		"prs",
-																		"prs",
-																		"prs",
-																		"actions",
-																		"actions",
-																		"releases",
-																	] as const
-																)[i] ?? "commits"
-															]
-																? n(value)
-																: value
-																	? `≥ ${n(value)}`
-																	: "—"}
-														</TableCell>
-													))}
+													{LEDGER_COLS.map((col) => {
+														const value = col.pick(d);
+														return (
+															<TableCell key={`${d.date}-${col.key}`}>
+																{d.complete[col.stream] ? n(value) : value ? `≥ ${n(value)}` : "—"}
+															</TableCell>
+														);
+													})}
 												</TableRow>
 											))}
 										</TableBody>
