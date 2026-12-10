@@ -9,7 +9,7 @@ import {
 	getRefreshRun,
 	saveRefreshRun,
 } from "./lib/refresh-store";
-import { requestCancellation } from "./refresh-cancel";
+import { requestCancellation } from "./refresh-runner";
 
 const now = "2026-10-29T01:00:00.000Z";
 

@@ -25,58 +25,21 @@ const stepTiming = (startedAt: string): RefreshStepTiming => ({
 	finishedAt: null,
 	attempts: 0,
 });
-const replaced = <Value>(items: Value[], index: number, next: Value): Value[] =>
-	items.map((item, position) => (position === index ? next : item));
-export function startRefreshStep(run: RefreshRun, at: string): RefreshRun {
-	const timings = run.timings;
-	if (!timings) return run;
-	if (run.phase === "account") {
-		if (timings.a) return run;
-		return { ...run, timings: { ...timings, a: { ...stepTiming(at), reused: false } } };
-	}
-	const index = run.completedRepos;
-	const repo = run.repos[index];
-	const current = timings.repos[index];
-	if (!repo || current?.repo === repo) return run;
-	const next: RefreshStepTiming & { repo: string } = { repo, ...stepTiming(at) };
-	return {
-		...run,
-		timings: { ...timings, repos: [...timings.repos.slice(0, index), next] },
-	};
-}
-export function completeRefreshStepAttempt(
+function updateStepTiming(
 	run: RefreshRun,
-	at: string,
-	done: boolean,
+	update: (entry: RefreshStepTiming) => Partial<RefreshStepTiming>,
 	reused = false,
 ): RefreshRun {
-	const timings = run.timings;
-	if (!timings) return run;
-	const settle = <Entry extends RefreshStepTiming>(entry: Entry): Entry => ({
-		...entry,
-		attempts: entry.attempts + 1,
-		finishedAt: done ? at : null,
-	});
-	if (run.phase === "account") {
-		if (!timings.a) return run;
-		return {
-			...run,
-			timings: { ...timings, a: { ...settle(timings.a), reused: timings.a.reused || reused } },
-		};
-	}
-	const index = run.completedRepos;
-	const entry = timings.repos[index];
-	if (!entry || entry.repo !== run.repos[index]) return run;
-	return { ...run, timings: { ...timings, repos: replaced(timings.repos, index, settle(entry)) } };
-}
-export function closeRefreshStep(run: RefreshRun, at: string): RefreshRun {
 	const timings = run.timings;
 	if (!timings) return run;
 	if (run.phase === "account")
 		return timings.a
 			? {
 					...run,
-					timings: { ...timings, a: { ...timings.a, finishedAt: timings.a.finishedAt ?? at } },
+					timings: {
+						...timings,
+						a: { ...timings.a, ...update(timings.a), reused: timings.a.reused || reused },
+					},
 				}
 			: run;
 	const index = run.completedRepos;
@@ -86,10 +49,43 @@ export function closeRefreshStep(run: RefreshRun, at: string): RefreshRun {
 		...run,
 		timings: {
 			...timings,
-			repos: replaced(timings.repos, index, { ...entry, finishedAt: entry.finishedAt ?? at }),
+			repos: timings.repos.map((item, position) =>
+				position === index ? { ...entry, ...update(entry) } : item,
+			),
 		},
 	};
 }
+export function startRefreshStep(run: RefreshRun, at: string): RefreshRun {
+	const timings = run.timings;
+	if (!timings) return run;
+	if (run.phase === "account")
+		return timings.a
+			? run
+			: { ...run, timings: { ...timings, a: { ...stepTiming(at), reused: false } } };
+	const index = run.completedRepos;
+	const repo = run.repos[index];
+	if (!repo || timings.repos[index]?.repo === repo) return run;
+	return {
+		...run,
+		timings: {
+			...timings,
+			repos: [...timings.repos.slice(0, index), { repo, ...stepTiming(at) }],
+		},
+	};
+}
+export const completeRefreshStepAttempt = (
+	run: RefreshRun,
+	at: string,
+	done: boolean,
+	reused = false,
+): RefreshRun =>
+	updateStepTiming(
+		run,
+		(entry) => ({ attempts: entry.attempts + 1, finishedAt: done ? at : null }),
+		reused,
+	);
+export const closeRefreshStep = (run: RefreshRun, at: string): RefreshRun =>
+	updateStepTiming(run, (entry) => ({ finishedAt: entry.finishedAt ?? at }));
 export const emptyRequestBreakdown = (): RefreshRun["requestBreakdown"] => ({
 	total: 0,
 	graphql: 0,
@@ -102,33 +98,15 @@ export function addRefreshRequests(
 	scope: "a" | "b",
 	counts: RequestCounts,
 ): RefreshRun {
-	const accountCounts =
-		scope === "a"
-			? {
-					graphql: run.requestBreakdown.a.graphql + counts.graphql,
-					rest: run.requestBreakdown.a.rest + counts.rest,
-				}
-			: run.requestBreakdown.a;
-	const repositoryCounts =
-		scope === "b"
-			? {
-					graphql: run.requestBreakdown.b.graphql + counts.graphql,
-					rest: run.requestBreakdown.b.rest + counts.rest,
-				}
-			: run.requestBreakdown.b;
-	const graphql = accountCounts.graphql + repositoryCounts.graphql;
-	const rest = accountCounts.rest + repositoryCounts.rest;
-	return {
-		...run,
-		requests: graphql + rest,
-		requestBreakdown: {
-			total: graphql + rest,
-			graphql,
-			rest,
-			a: accountCounts,
-			b: repositoryCounts,
-		},
+	const prev = run.requestBreakdown[scope];
+	const next = {
+		...run.requestBreakdown,
+		[scope]: { graphql: prev.graphql + counts.graphql, rest: prev.rest + counts.rest },
 	};
+	next.graphql = next.a.graphql + next.b.graphql;
+	next.rest = next.a.rest + next.b.rest;
+	next.total = next.graphql + next.rest;
+	return { ...run, requests: next.total, requestBreakdown: next };
 }
 export function addRefreshActionsObservationAudit(
 	run: RefreshRun,

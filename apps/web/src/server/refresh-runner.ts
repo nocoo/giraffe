@@ -30,13 +30,33 @@ import {
 	createRefreshRun,
 	getRefreshRun,
 	type RequestCounts,
+	requestRefreshCancel,
 	saveRefreshRun,
 	scheduledRefreshRun,
 	startRefreshStep,
 	terminalRefreshStatus,
 } from "./lib/refresh-store";
 import { decryptToken, parseKeyBytes } from "./lib/token-crypto";
-import { requestCancellation } from "./refresh-cancel";
+
+export type CancelRefreshInput = {
+	db: Db;
+	accountId: string;
+	id: string;
+	at: string;
+	wake: () => unknown;
+	waitUntil: (work: Promise<unknown>) => void;
+};
+const ignore = () => undefined;
+export async function requestCancellation(input: CancelRefreshInput): Promise<RefreshRun | null> {
+	const { run, requested } = await requestRefreshCancel(
+		input.db,
+		input.accountId,
+		input.id,
+		input.at,
+	);
+	if (run && requested) input.waitUntil(Promise.resolve().then(input.wake).then(ignore, ignore));
+	return run;
+}
 
 const startSchema = z
 	.object({
@@ -85,9 +105,12 @@ type Retry = {
 	exhausted?: { counted: RequestCounts; detail: RefreshFailureDetail; at: string };
 };
 type ExecutionAttempt = { key: string; interruptions: number; failedAt?: string };
+const stepKey = (run: RefreshRun) => `${run.id}:${run.phase}:${run.completedRepos}`;
+const activeRepo = (run: RefreshRun) =>
+	run.phase === "account" ? null : (run.repos[run.completedRepos] ?? null);
 const executionKey = (run: RefreshRun) => {
 	const timing = run.phase === "account" ? run.timings?.a : run.timings?.repos[run.completedRepos];
-	return `${run.id}:${run.phase}:${run.completedRepos}:${timing?.attempts ?? 0}`;
+	return `${stepKey(run)}:${timing?.attempts ?? 0}`;
 };
 type StepOutcome =
 	| {
@@ -155,6 +178,9 @@ function finish(run: RefreshRun, at: string): RefreshRun {
 	};
 }
 
+const finishIfDone = (run: RefreshRun, at: string) =>
+	!terminal(run) && run.completedRepos >= run.repos.length ? finish(run, at) : run;
+
 function failedStep(
 	run: RefreshRun,
 	counted: RequestCounts,
@@ -163,7 +189,7 @@ function failedStep(
 	cancel: boolean,
 ): RefreshRun {
 	const accountPhase = run.phase === "account";
-	const repo = accountPhase ? null : (run.repos[run.completedRepos] ?? null);
+	const repo = activeRepo(run);
 	let failed = completeRefreshStepAttempt(
 		addRefreshRequests(
 			{ ...run, errorCode: detail.code, updatedAt: at },
@@ -264,7 +290,7 @@ export class RefreshRunner implements DurableObject {
 			return await this.state.blockConcurrencyWhile(async () => {
 				const db = createDb(this.env.DB);
 				await this.requireAccount(db, accountId);
-				const day = new Date(Date.parse(at) + 8 * 3_600_000).toISOString().slice(0, 10);
+				const day = shanghaiDate(at);
 				const scheduled =
 					trigger === "scheduled" ? await scheduledRefreshRun(db, accountId, day) : null;
 				if (scheduled) return Response.json(scheduled, { status: 202 });
@@ -347,21 +373,8 @@ export class RefreshRunner implements DurableObject {
 					const cancelling =
 						active.cancelRequested ||
 						!!(await this.state.storage.get<boolean>(cancelKey(active.id)));
-					const sameStep = retry?.key === `${active.id}:${active.phase}:${active.completedRepos}`;
-					if (cancelling || (sameStep && retry.exhausted))
-						await this.state.storage.setAlarm(Date.now() + RECOVERY_MS);
-					if (sameStep && retry.exhausted) {
-						const failure = retry.exhausted;
-						let resolved = failedStep(
-							active,
-							failure.counted,
-							failure.detail,
-							failure.at,
-							cancelling,
-						);
-						if (cancelling) resolved = this.attributedCancellation(resolved, retry, active);
-						else if (!terminal(resolved) && resolved.completedRepos >= resolved.repos.length)
-							resolved = finish(resolved, failure.at);
+					const sameStep = retry?.key === stepKey(active);
+					const settleEarly = async (resolved: RefreshRun) => {
 						await this.persist(db, accountId, resolved);
 						if (terminal(resolved))
 							earlyFinalized = {
@@ -370,18 +383,25 @@ export class RefreshRunner implements DurableObject {
 								needsPublish: resolved.completedRepos > 0,
 							};
 						return null;
+					};
+					if (cancelling || (sameStep && retry.exhausted))
+						await this.state.storage.setAlarm(Date.now() + RECOVERY_MS);
+					if (sameStep && retry.exhausted) {
+						const failure = retry.exhausted;
+						const failed = failedStep(
+							active,
+							failure.counted,
+							failure.detail,
+							failure.at,
+							cancelling,
+						);
+						return settleEarly(
+							cancelling
+								? this.attributedCancellation(failed, retry, active)
+								: finishIfDone(failed, failure.at),
+						);
 					}
-					if (cancelling) {
-						const cancelled = this.attributedCancellation(active, retry);
-						await this.persist(db, accountId, cancelled);
-						if (terminal(cancelled))
-							earlyFinalized = {
-								accountId,
-								run: cancelled,
-								needsPublish: cancelled.completedRepos > 0,
-							};
-						return null;
-					}
+					if (cancelling) return settleEarly(this.attributedCancellation(active, retry));
 					if (sameStep && retry.notBefore > Date.now()) {
 						await this.state.storage.setAlarm(Math.min(retry.notBefore, Date.now() + RECOVERY_MS));
 						return null;
@@ -398,23 +418,18 @@ export class RefreshRunner implements DurableObject {
 					});
 					if (failedAt) {
 						await this.state.storage.setAlarm(Date.now() + RECOVERY_MS);
-						let resolved = failedStep(
-							active,
-							{ graphql: 0, rest: 0 },
-							failureDetail("refresh_interrupted", null),
-							failedAt,
-							false,
+						return settleEarly(
+							finishIfDone(
+								failedStep(
+									active,
+									{ graphql: 0, rest: 0 },
+									failureDetail("refresh_interrupted", null),
+									failedAt,
+									false,
+								),
+								failedAt,
+							),
 						);
-						if (!terminal(resolved) && resolved.completedRepos >= resolved.repos.length)
-							resolved = finish(resolved, failedAt);
-						await this.persist(db, accountId, resolved);
-						if (terminal(resolved))
-							earlyFinalized = {
-								accountId,
-								run: resolved,
-								needsPublish: resolved.completedRepos > 0,
-							};
-						return null;
 					}
 					if (continuation?.run.id === active.id) return { accountId, run: active };
 					const run = startRefreshStep(
@@ -505,25 +520,15 @@ export class RefreshRunner implements DurableObject {
 		const cancellationRequested =
 			stored?.cancelRequested || (await this.state.storage.get<boolean>(cancelKey(step.run.id)));
 		const accountPhase = step.run.phase === "account";
-		const repo = accountPhase ? null : (step.run.repos[step.run.completedRepos] ?? null);
+		const repo = activeRepo(step.run);
 		let run: RefreshRun = { ...step.run, updatedAt: at };
 		let retryAt: number | null = null;
 		let pending: Retry | undefined;
 		if (outcome.ok) {
+			const aReused = outcome.phase === "account" && outcome.result.aReused === true;
 			run = addRefreshRequests(run, accountPhase ? "a" : "b", outcome.result.requestBreakdown);
-			run = {
-				...run,
-				errorCode: null,
-				...(!accountPhase
-					? {}
-					: { aReused: outcome.phase === "account" && outcome.result.aReused === true }),
-			};
-			run = completeRefreshStepAttempt(
-				run,
-				at,
-				true,
-				outcome.phase === "account" && outcome.result.aReused === true,
-			);
+			run = { ...run, errorCode: null, ...(accountPhase ? { aReused } : {}) };
+			run = completeRefreshStepAttempt(run, at, true, aReused);
 			run =
 				outcome.phase === "account"
 					? { ...run, phase: "repos", repos: outcome.result.repos }
@@ -545,7 +550,7 @@ export class RefreshRunner implements DurableObject {
 		} else {
 			const code = failureCode(outcome.error);
 			const retry = await this.state.storage.get<Retry>("retry");
-			const key = `${run.id}:${step.run.phase}:${step.run.completedRepos}`;
+			const key = stepKey(step.run);
 			const attempts = retry?.key === key ? retry.attempts : 0;
 			const fatal = fatalCodes.includes(code);
 			const detail = failureDetail(code, outcome.error);
@@ -589,8 +594,7 @@ export class RefreshRunner implements DurableObject {
 		if (cancellationRequested) {
 			run = this.attributedCancellation(run, pending, step.run);
 			retryAt = null;
-		} else if (retryAt === null && !terminal(run) && run.completedRepos >= run.repos.length)
-			run = finish(run, at);
+		} else if (retryAt === null) run = finishIfDone(run, at);
 		if (stored && terminal(stored))
 			run = {
 				...run,
@@ -656,9 +660,8 @@ export class RefreshRunner implements DurableObject {
 		const at = new Date().toISOString();
 		const cancelled = cancelRefreshRun(closeRefreshStep(run, at), at);
 		if (!run.errorCode) return cancelled;
-		const repo = step.phase === "account" ? null : (step.repos[step.completedRepos] ?? null);
-		const pending = `${step.id}:${step.phase}:${step.completedRepos}`;
-		const detail = retry?.key === pending ? retry.detail : undefined;
+		const repo = activeRepo(step);
+		const detail = retry?.key === stepKey(step) ? retry.detail : undefined;
 		return addRefreshPartialReasons(cancelled, repo, [run.errorCode], detail ? [detail] : []);
 	}
 	private async persist(
