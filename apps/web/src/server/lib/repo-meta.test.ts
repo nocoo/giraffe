@@ -5,8 +5,8 @@ import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { catalogRowIdentity, identifyCatalogRow } from "./catalog-read";
 
 import { createDb } from "./db/d1";
-import { enrichRepoAgentStates, writeRepoAgentState } from "./repo-agent-state";
-import { enrichRepoMeta, readRepoMeta, writeRepoMeta } from "./repo-meta";
+import { writeRepoAgentState } from "./repo-agent-state";
+import { enrichRepos, readRepoMeta, writeRepoMeta } from "./repo-meta";
 
 const at = "2026-10-22T00:00:00.000Z";
 const created = "2020-01-01T00:00:00Z";
@@ -151,40 +151,32 @@ it("R6 metadata follows current identity through rename and isolates inactive id
 	});
 });
 
-it("R6 both enrichment orders preserve private identity without attaching inactive same-name metadata or state", async () => {
+it("R6 enrichment preserves private identity without attaching inactive same-name metadata or state", async () => {
 	const s = await fixture();
 	await s.write({ category: "app" });
 	await writeRepoAgentState(s.db, "a", "owner/app", { payload: { summary: "first" } }, "fixture");
 	await s.raw.prepare("UPDATE refresh_catalog SET active=0 WHERE repo_id='R_app'").run();
 	await s.repo("R_new");
 	await s.write({ category: "docs-vault" });
-	for (const reverse of [false, true]) {
-		let data: Record<string, unknown> = {
-			repos: [
-				identifyCatalogRow({ name_with_owner: "owner/app" }, "R_app"),
-				identifyCatalogRow({ name_with_owner: "owner/app" }, "R_new"),
-				{ name_with_owner: "owner/legacy" },
-			],
-		};
-		data = reverse
-			? await enrichRepoMeta(s.db, "a", data)
-			: await enrichRepoAgentStates(s.db, "a", data);
-		const first = (data.repos as object[])[0];
-		expect(first && catalogRowIdentity(first)).toBe("R_app");
-		data = reverse
-			? await enrichRepoAgentStates(s.db, "a", data)
-			: await enrichRepoMeta(s.db, "a", data);
-		expect(data.repos).toEqual([
-			expect.objectContaining({
-				meta: null,
-				agent_state: null,
-			}),
-			expect.objectContaining({
-				meta: expect.objectContaining({ category: "docs-vault" }),
-				agent_state: null,
-			}),
-			expect.objectContaining({ meta: null, agent_state: null }),
-		]);
-	}
-	expect(await enrichRepoMeta(s.db, "a", {})).toEqual({ repos: [] });
+	const data = await enrichRepos(s.db, "a", {
+		repos: [
+			identifyCatalogRow({ name_with_owner: "owner/app" }, "R_app"),
+			identifyCatalogRow({ name_with_owner: "owner/app" }, "R_new"),
+			{ name_with_owner: "owner/legacy" },
+		],
+	});
+	const first = (data.repos as object[])[0];
+	expect(first && catalogRowIdentity(first)).toBe("R_app");
+	expect(data.repos).toEqual([
+		expect.objectContaining({
+			meta: null,
+			agent_state: null,
+		}),
+		expect.objectContaining({
+			meta: expect.objectContaining({ category: "docs-vault" }),
+			agent_state: null,
+		}),
+		expect.objectContaining({ meta: null, agent_state: null }),
+	]);
+	expect(await enrichRepos(s.db, "a", {})).toEqual({ repos: [] });
 });

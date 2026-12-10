@@ -12,8 +12,7 @@ import {
 	readMachineAccountObservation,
 	readObservation,
 } from "./machine-observations";
-import { enrichRepoAgentStates } from "./repo-agent-state";
-import { enrichRepoMeta } from "./repo-meta";
+import { enrichRepos } from "./repo-meta";
 import {
 	accountReadPlan,
 	decodePublication,
@@ -108,10 +107,7 @@ async function browserReference(raw: D1Database, kind: string, scope: SnapshotSc
 	const snap = await readSnapshot(db, account, kind);
 	if (!snap) throw new Error("fixture source missing");
 	const projected = await scopedSnapshot(db, account, kind, snap, scope);
-	const enriched =
-		kind === "repos"
-			? await enrichRepoMeta(db, account, await enrichRepoAgentStates(db, account, projected))
-			: projected;
+	const enriched = kind === "repos" ? await enrichRepos(db, account, projected) : projected;
 	return { ...enriched, account_id: account };
 }
 
@@ -167,15 +163,14 @@ it.each(resources)(
 				expect(await response.text()).toBe(expected);
 				expect(response.headers.get("cache-control")).toBe("private, no-cache");
 				expect(network).not.toHaveBeenCalled();
-				expect(profile.trips).toHaveLength(kind === "repos" ? 5 : 3);
+				expect(profile.trips).toHaveLength(kind === "repos" ? 4 : 3);
 				expect(profile.trips[0]?.statements).toBe(1);
 				expect(profile.trips[1]?.statements).toBeGreaterThan(1);
 				expect(profile.trips[2]?.statements).toBeGreaterThan(1);
 				if (kind === "repos") {
 					expect(profile.trips[3]?.statements).toBe(1);
-					expect(profile.trips[4]?.statements).toBe(1);
-					expect(profile.queries.at(-2)?.sql).toContain("FROM repo_agent_state");
 					expect(profile.queries.at(-1)?.sql).toContain("LEFT JOIN repo_meta");
+					expect(profile.queries.at(-1)?.sql).toContain("LEFT JOIN repo_agent_state");
 				}
 			}
 		}

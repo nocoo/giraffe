@@ -8,10 +8,6 @@ import {
 } from "../../lib/factory-types";
 import type { AppVars, Env } from "../env";
 import { catalogFactoryRepo } from "../lib/catalog-read";
-import { buildBrowserFactory } from "../lib/dashboard-builders";
-import { accountObservationDataVersion } from "../lib/dashboard-data-version";
-import { respondDashboardCached } from "../lib/dashboard-response-cache";
-import { getActiveAccount } from "../lib/db/accounts";
 import { ApiError, jsonOk } from "../lib/errors";
 import {
 	decodeFactoryResource,
@@ -22,23 +18,12 @@ import {
 import { snapshotScope } from "../lib/snapshot-scope";
 import { repoParts } from "./snapshots";
 
-type Ctx = Context<{ Bindings: Env; Variables: AppVars }>;
 const PRIVATE = { "cache-control": "private, no-cache" };
 const PAGE_SIZE = 30;
 
-export async function getFactory(c: Ctx): Promise<Response> {
-	const scope = snapshotScope(c.req.queries("scope"));
-	const db = c.get("db");
-	const account = await getActiveAccount(db);
-	if (!account) throw new ApiError(409, "account_missing", "no active account");
-	return respondDashboardCached(c, {
-		machine: false,
-		version: () => accountObservationDataVersion(db, account.id, "factory", scope),
-		build: () => buildBrowserFactory(db, account.id, scope),
-	});
-}
-
-export async function getFactoryStream(c: Ctx): Promise<Response> {
+export async function getFactoryStream(
+	c: Context<{ Bindings: Env; Variables: AppVars }>,
+): Promise<Response> {
 	const scope = snapshotScope(c.req.queries("scope"));
 	const db = c.get("db");
 	const plan = factoryStreamReadPlan(

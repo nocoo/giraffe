@@ -24,15 +24,14 @@ import {
 } from "../lib/machine-observations";
 import { readSources } from "../lib/machine-sources";
 import { assertMachineQuery, readJson } from "../lib/read-body";
+import { readLatestReport } from "../lib/report-latest";
 import type { AccountObservationResource } from "../lib/saved-read";
 import { snapshotScope } from "../lib/snapshot-scope";
 import { SourceTiming } from "../lib/source-timing";
 import { activityHeaders, getActivity } from "./activity";
 import { getMachineSettings, getMachineStars, machineSetting } from "./machine-settings";
 import { machineRefresh } from "./refresh";
-import { machineRepoAgentState } from "./repo-agent-state";
-import { machineRepoMeta } from "./repo-meta";
-import { latestReport } from "./report-latest";
+import { machineRepoAgentState, machineRepoMeta } from "./repos";
 
 export const REPO_SNAPSHOT_TABS = [
 	"details",
@@ -50,6 +49,23 @@ type Principal = NonNullable<Awaited<ReturnType<typeof authenticateApiToken>>>;
 export type MachineVars = AppVars & {
 	principal: Principal;
 };
+
+const sha256Etag =
+	(retainedHeaders?: string[]) =>
+	async (
+		c: import("hono").Context<{ Bindings: Env; Variables: MachineVars }>,
+		next: import("hono").Next,
+	) =>
+		etag({
+			weak: false,
+			generateDigest: (body) => {
+				const hash = () => crypto.subtle.digest("SHA-256", body);
+				return c.get("sourceTiming")?.measureAsync("hash", hash) ?? hash();
+			},
+			...(retainedHeaders ? { retainedHeaders } : {}),
+		})(c, next);
+
+const RETAINED_ETAG = [...RETAINED_304_HEADERS, "referrer-policy"];
 export function machineApi() {
 	const app = new Hono<{ Bindings: Env; Variables: MachineVars }>();
 	app.use("*", async (c, next) => {
@@ -131,7 +147,15 @@ export function machineApi() {
 			},
 		});
 	});
-	app.get("/accounts/:account/agent/reports/latest", latestReport);
+	app.get("/accounts/:account/agent/reports/latest", async (c, next) => {
+		if (c.req.method !== "GET" || !("type" in c.req.queries())) return next();
+		await sha256Etag()(c, async () => {
+			c.res = c.json(
+				await readLatestReport(c.get("db"), c.req.param("account") ?? "", c.req.queries()),
+			);
+		});
+		return c.res;
+	});
 	app.all("/accounts/:account/agent/:collection/:id?", async (c) => {
 		const kind = resourceCollection.safeParse(c.req.param("collection"));
 		const id = c.req.param("id");
@@ -170,27 +194,15 @@ export function machineApi() {
 		assertMachineQuery(c.req.query());
 		return getMachineSettings(c);
 	});
-	app.get(
-		"/accounts/:account/sources",
-		async (c, next) =>
-			etag({
-				weak: false,
-				generateDigest: (body) => {
-					const hash = () => crypto.subtle.digest("SHA-256", body);
-					return c.get("sourceTiming")?.measureAsync("hash", hash) ?? hash();
-				},
-				retainedHeaders: [...RETAINED_304_HEADERS, "referrer-policy"],
-			})(c, next),
-		async (c) => {
-			const timing = c.get("sourceTiming");
-			const read = () =>
-				readSources(c.get("db"), c.get("principal").accountId, c.req.query(), timing);
-			const data = timing ? await timing.measureAsync("build", read) : await read();
-			return timing
-				? c.body(timing.stringify(data), 200, { "Content-Type": "application/json" })
-				: c.json(data);
-		},
-	);
+	app.get("/accounts/:account/sources", sha256Etag(RETAINED_ETAG), async (c) => {
+		const timing = c.get("sourceTiming");
+		const read = () =>
+			readSources(c.get("db"), c.get("principal").accountId, c.req.query(), timing);
+		const data = timing ? await timing.measureAsync("build", read) : await read();
+		return timing
+			? c.body(timing.stringify(data), 200, { "Content-Type": "application/json" })
+			: c.json(data);
+	});
 	app.get("/accounts/:account/stars", getMachineStars);
 	app.all("/accounts/:account/catalog/changes", async (c) => {
 		if (c.req.method !== "GET")
@@ -201,22 +213,11 @@ export function machineApi() {
 	});
 	app.get("/accounts/:account/activity", activityHeaders, getActivity);
 	app.all("/accounts/:account/stars/:owner/:name", machineSetting);
-	app.get(
-		"/accounts/:account/contributions",
-		async (c, next) =>
-			etag({
-				weak: false,
-				generateDigest: (body) => {
-					const hash = () => crypto.subtle.digest("SHA-256", body);
-					return c.get("sourceTiming")?.measureAsync("hash", hash) ?? hash();
-				},
-				retainedHeaders: [...RETAINED_304_HEADERS, "referrer-policy"],
-			})(c, next),
-		async (c) =>
-			timedJson(
-				c,
-				await readContributions(c.get("db"), c.get("principal").accountId, c.req.queries()),
-			),
+	app.get("/accounts/:account/contributions", sha256Etag(RETAINED_ETAG), async (c) =>
+		timedJson(
+			c,
+			await readContributions(c.get("db"), c.get("principal").accountId, c.req.queries()),
+		),
 	);
 	app.all("/accounts/:account/statistics/:owner/:name", machineSetting);
 	app.all("/accounts/:account/refresh-runs", machineRefresh);

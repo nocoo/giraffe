@@ -2,8 +2,7 @@ import type { Db } from "./db/d1";
 import { snapshotFromRows } from "./db/snapshots";
 import { ApiError } from "./errors";
 import { projectCiObservation, readMachineAccountObservation } from "./machine-observations";
-import { enrichRepoAgentStates } from "./repo-agent-state";
-import { enrichRepoMeta } from "./repo-meta";
+import { enrichRepos } from "./repo-meta";
 import {
 	type AccountObservationResource,
 	accountReadPlan,
@@ -85,13 +84,7 @@ export async function buildBrowserAccountSnapshot(
 		assembleSnapshotGroups(saved.repositoryPages),
 	);
 	const enriched =
-		logical === "repos"
-			? await enrichRepoMeta(
-					db,
-					saved.account.id,
-					await enrichRepoAgentStates(db, saved.account.id, projected),
-				)
-			: projected;
+		logical === "repos" ? await enrichRepos(db, saved.account.id, projected) : projected;
 	return {
 		...enriched,
 		account_id: saved.account.id,
@@ -113,10 +106,8 @@ export async function buildMachineAccountObservation(
 		includeRemoved,
 	);
 	if (resource !== "repos") return observation;
-	const data = await enrichRepoMeta(
-		db,
-		accountId,
-		await enrichRepoAgentStates(db, accountId, observation.data as Record<string, unknown>),
-	);
-	return { ...observation, data };
+	return {
+		...observation,
+		data: await enrichRepos(db, accountId, observation.data as Record<string, unknown>),
+	};
 }

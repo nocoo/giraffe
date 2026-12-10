@@ -1,3 +1,4 @@
+import { agentStateSummary, type RepoAgentStateSummary } from "../../lib/repo-agent-state";
 import {
 	type RepoCategory,
 	type RepoMeta,
@@ -24,6 +25,12 @@ type MetaRow = {
 	category_source: Source;
 	exclusion_reason_source: Source;
 };
+type EnrichRow = MetaRow & {
+	state_revision: number | null;
+	state_updated_at: string | null;
+	state_summary: unknown;
+	state_status: unknown;
+};
 const TARGET =
 	"SELECT repo_id FROM refresh_catalog WHERE account_id=? AND repo=? COLLATE NOCASE AND active=1";
 const COLUMNS =
@@ -47,6 +54,7 @@ function fields(row: MetaRow): RepoMetaFields {
 		field_sources,
 	};
 }
+
 function wire(account: string, row: MetaRow): RepoMeta {
 	return {
 		account_id: account,
@@ -55,16 +63,18 @@ function wire(account: string, row: MetaRow): RepoMeta {
 		...fields(row),
 	};
 }
+
 export async function readRepoMeta(db: Db, account: string, name: string): Promise<RepoMeta> {
 	const row = await db
 		.prepare(
-			`SELECT ${COLUMNS} FROM refresh_catalog c LEFT JOIN repo_meta m ON m.account_id=c.account_id AND m.identity_key=c.repo_id WHERE c.account_id=? AND c.active=1 AND c.repo_id=(${TARGET})`,
+			`SELECT ${COLUMNS} FROM refresh_catalog c LEFT JOIN repo_meta m ON m.account_id=c.account_id AND m.identity_key=c.repo_id WHERE c.account_id=? AND c.repo=? COLLATE NOCASE AND c.active=1`,
 		)
-		.bind(account, account, name)
+		.bind(account, name)
 		.first<MetaRow>();
 	if (!row) throw new ApiError(404, "not_found", "Repository not found");
 	return wire(account, row);
 }
+
 export async function writeRepoMeta(
 	db: Db,
 	account: string,
@@ -91,15 +101,16 @@ export async function writeRepoMeta(
 	if (!row) throw new ApiError(404, "not_found", "Repository not found");
 	return wire(account, row);
 }
-export async function enrichRepoMeta(db: Db, account: string, data: Record<string, unknown>) {
+
+export async function enrichRepos(db: Db, account: string, data: Record<string, unknown>) {
 	const repos = (Array.isArray(data.repos) ? data.repos : []) as Record<string, unknown>[];
 	if (!repos.length) return { ...data, repos: [] as Record<string, unknown>[] };
 	const result = await db
 		.prepare(
-			`SELECT ${COLUMNS} FROM refresh_catalog c LEFT JOIN repo_meta m ON m.account_id=c.account_id AND m.identity_key=c.repo_id WHERE c.account_id=? AND c.active=1`,
+			`SELECT ${COLUMNS},s.revision AS state_revision,s.updated_at AS state_updated_at,CASE WHEN json_type(s.payload,'$.summary')='text' THEN json_extract(s.payload,'$.summary') END AS state_summary,CASE WHEN json_type(s.payload,'$.status')='text' THEN json_extract(s.payload,'$.status') END AS state_status FROM refresh_catalog c LEFT JOIN repo_meta m ON m.account_id=c.account_id AND m.identity_key=c.repo_id LEFT JOIN repo_agent_state s ON s.account_id=c.account_id AND s.identity_key=c.repo_id WHERE c.account_id=? AND c.active=1`,
 		)
 		.bind(account)
-		.all<MetaRow>();
+		.all<EnrichRow>();
 	const rows = new Map(result.results.map((row) => [row.identity_key, row]));
 	const identityByName = new Map(
 		result.results.map((row) => [row.repo.toLowerCase(), row.identity_key]),
@@ -113,7 +124,15 @@ export async function enrichRepoMeta(db: Db, account: string, data: Record<strin
 					? identityByName.get(repo.name_with_owner.toLowerCase())
 					: undefined);
 			const row = identity === undefined ? undefined : rows.get(identity);
-			return identifyCatalogRow({ ...repo, meta: row ? fields(row) : null }, identity);
+			const agent_state: RepoAgentStateSummary | null =
+				row && row.state_revision !== null && row.state_updated_at !== null
+					? {
+							revision: row.state_revision,
+							updated_at: row.state_updated_at,
+							...agentStateSummary({ summary: row.state_summary, status: row.state_status }),
+						}
+					: null;
+			return identifyCatalogRow({ ...repo, agent_state, meta: row ? fields(row) : null }, identity);
 		}),
 	};
 }

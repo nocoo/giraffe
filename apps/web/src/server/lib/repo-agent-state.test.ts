@@ -4,7 +4,8 @@ import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 
 import { identifyCatalogRow } from "./catalog-read";
 import { createDb } from "./db/d1";
-import { enrichRepoAgentStates, readRepoAgentState, writeRepoAgentState } from "./repo-agent-state";
+import { readRepoAgentState, writeRepoAgentState } from "./repo-agent-state";
+import { enrichRepos } from "./repo-meta";
 
 const at = "2026-10-22T00:00:00.000Z";
 async function fixture() {
@@ -199,8 +200,7 @@ it("R5 inactive repos cannot be read or written and replacements or other accoun
 it("R5 /repos summaries are nullable and never attach removed identity state to a replacement", async () => {
 	const s = await fixture();
 	await s.write({ payload: { summary: "ready", status: "attention", arbitrary: "not projected" } });
-	const enrich = (repos: Record<string, unknown>[]) =>
-		enrichRepoAgentStates(createDb(s.raw), "a", { repos });
+	const enrich = (repos: Record<string, unknown>[]) => enrichRepos(createDb(s.raw), "a", { repos });
 	expect(
 		(
 			await enrich([
@@ -208,7 +208,7 @@ it("R5 /repos summaries are nullable and never attach removed identity state to 
 				{ name_with_owner: "owner/unknown" },
 			])
 		).repos,
-	).toEqual([
+	).toMatchObject([
 		{
 			name_with_owner: "owner/app",
 			agent_state: {
@@ -235,7 +235,7 @@ it("R5 /repos summaries are nullable and never attach removed identity state to 
 				identifyCatalogRow({ name_with_owner: "owner/app", removed_at: at }, "R_app"),
 			])
 		).repos,
-	).toEqual([
+	).toMatchObject([
 		{ name_with_owner: "owner/app", removed_at: null, agent_state: null },
 		{
 			name_with_owner: "owner/app",
