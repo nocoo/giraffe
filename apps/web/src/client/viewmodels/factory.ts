@@ -1,5 +1,4 @@
 import { aggregateFactory } from "../../lib/factory";
-import { factoryEvidenceFreshness } from "../../lib/factory-freshness";
 import {
 	FACTORY_STREAMS,
 	type FactoryCoverage,
@@ -12,7 +11,11 @@ import {
 	type FactoryViewSnapshot,
 	type FactoryWindow,
 } from "../../lib/factory-types";
-import { type SnapshotFreshness, snapshotFreshness } from "../../lib/snapshot-freshness";
+import {
+	factoryEvidenceFreshness,
+	type SnapshotFreshness,
+	snapshotFreshness,
+} from "../../lib/snapshot-freshness";
 import { apiGet } from "../lib/api";
 import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
 import { ApiError } from "../lib/errors";

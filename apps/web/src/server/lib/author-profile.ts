@@ -1,3 +1,5 @@
+import { sha256Hex } from "./token-crypto";
+
 export const AUTHOR_PROFILE_URL = "https://lizheng.blog/api/authors/profile";
 const FETCH_TIMEOUT_MS = 2500;
 
@@ -12,10 +14,8 @@ export function normalizeEmail(email: string): string {
 	return email.trim().toLowerCase();
 }
 
-export async function hashEmail(email: string): Promise<string> {
-	const bytes = new TextEncoder().encode(normalizeEmail(email));
-	const digest = await crypto.subtle.digest("SHA-256", bytes);
-	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+export function hashEmail(email: string): Promise<string> {
+	return sha256Hex(normalizeEmail(email));
 }
 
 export function parseAuthorProfile(data: unknown): AuthorProfile {

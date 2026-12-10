@@ -7,6 +7,7 @@ import type {
 	ActivitySnapshot,
 	ActivityWindow,
 } from "../../lib/activity-types";
+import { CI_FAILED_CONCLUSIONS } from "../../lib/ci-health";
 import type {
 	FactoryEvent,
 	FactoryRepo,
@@ -19,8 +20,6 @@ export const unknownActivity = (reason: string, truncated = false): ActivityCove
 	truncated,
 	reason,
 });
-
-const RED_CONCLUSIONS = new Set(["failure", "timed_out", "action_required", "startup_failure"]);
 
 function activityTotals(repos: ActivityRepo[]): ActivitySnapshot["totals"] {
 	const sum = (stream: string, list: (repo: ActivityRepo) => unknown[] | null) =>
@@ -52,13 +51,16 @@ function activityTotals(repos: ActivityRepo[]): ActivitySnapshot["totals"] {
 				repo.coverage.actions?.status !== "complete" ||
 				repo.coverage.default_branch?.status !== "complete" ||
 				repo.ci_runs.some(
-					(run) => run.is_default_branch === null && RED_CONCLUSIONS.has(run.conclusion ?? ""),
+					(run) =>
+						run.is_default_branch === null && CI_FAILED_CONCLUSIONS.has(run.conclusion ?? ""),
 				),
 		)
 			? null
 			: repos.flatMap((repo) =>
 					(repo.ci_runs ?? [])
-						.filter((run) => run.is_default_branch && RED_CONCLUSIONS.has(run.conclusion ?? ""))
+						.filter(
+							(run) => run.is_default_branch && CI_FAILED_CONCLUSIONS.has(run.conclusion ?? ""),
+						)
 						.map((run) => ({ ...run, repo: repo.repo })),
 				),
 	};

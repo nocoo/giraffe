@@ -113,99 +113,16 @@ function mapStatus(res: Response, body: string): never {
 }
 
 const PATH_SEGMENTS = 8;
-const SAFE_PATH_FIELDS = new Set([
-	"id",
-	"name",
-	"nameWithOwner",
-	"url",
-	"description",
-	"isPrivate",
-	"isArchived",
-	"isFork",
-	"isEmpty",
-	"pushedAt",
-	"createdAt",
-	"updatedAt",
-	"closedAt",
-	"mergedAt",
-	"publishedAt",
-	"diskUsage",
-	"stargazerCount",
-	"forkCount",
-	"visibility",
-	"owner",
-	"login",
-	"avatarUrl",
-	"primaryLanguage",
-	"defaultBranchRef",
-	"target",
-	"oid",
-	"history",
-	"totalCount",
-	"languages",
-	"totalSize",
-	"pageInfo",
-	"hasNextPage",
-	"endCursor",
-	"edges",
-	"size",
-	"node",
-	"repositoryTopics",
-	"nodes",
-	"topic",
-	"openIssues",
-	"closedIssues",
-	"openPrs",
-	"closedPrs",
-	"mergedPrs",
-	"releases",
-	"issues",
-	"pullRequests",
-	"state",
-	"number",
-	"title",
-	"author",
-	"labels",
-	"comments",
-	"isDraft",
-	"additions",
-	"deletions",
-	"baseRefName",
-	"headRefName",
-	"reviewDecision",
-	"mergeable",
-	"mergeStateStatus",
-	"tagName",
-	"isPrerelease",
-	"databaseId",
-	"viewer",
-	"repositories",
-	"contributionsCollection",
-	"contributionCalendar",
-	"weeks",
-	"contributionDays",
-	"date",
-	"contributionCount",
-	"restrictedContributionsCount",
-	"totalContributions",
-	"rateLimit",
-	"remaining",
-	"resetAt",
-]);
-const SAFE_TYPES = new Set([
-	"GRAPHQL",
-	"VALIDATION",
-	"VALIDATION_FAILED",
-	"PARSE_FAILED",
-	"FORBIDDEN",
-	"NOT_FOUND",
-	"RATE_LIMITED",
-	"UNPROCESSABLE",
-	"NON_NULL_VIOLATION",
-	"NULL_VALUE_IN_NON_NULL_POSITION",
-	"SERVICE_UNAVAILABLE",
-	"INTERNAL",
-]);
+const SAFE_PATH_FIELDS = new Set(
+	"id name nameWithOwner url description isPrivate isArchived isFork isEmpty pushedAt createdAt updatedAt closedAt mergedAt publishedAt diskUsage stargazerCount forkCount visibility owner login avatarUrl primaryLanguage defaultBranchRef target oid history totalCount languages totalSize pageInfo hasNextPage endCursor edges size node repositoryTopics nodes topic openIssues closedIssues openPrs closedPrs mergedPrs releases issues pullRequests state number title author labels comments isDraft additions deletions baseRefName headRefName reviewDecision mergeable mergeStateStatus tagName isPrerelease databaseId viewer repositories contributionsCollection contributionCalendar weeks contributionDays date contributionCount restrictedContributionsCount totalContributions rateLimit remaining resetAt".split(
+		" ",
+	),
+);
+const SAFE_TYPES = new Set(
+	"GRAPHQL VALIDATION VALIDATION_FAILED PARSE_FAILED FORBIDDEN NOT_FOUND RATE_LIMITED UNPROCESSABLE NON_NULL_VIOLATION NULL_VALUE_IN_NON_NULL_POSITION SERVICE_UNAVAILABLE INTERNAL".split(
+		" ",
+	),
+);
 function safePath(path: unknown): string[] {
 	if (!Array.isArray(path)) return [];
 	return path
@@ -326,14 +243,16 @@ async function readBoundedBody(res: Response, maxBytes: number): Promise<string>
 	}
 	return new TextDecoder().decode(bytes);
 }
-async function readJsonBody(res: Response, maxBytes: number): Promise<string> {
+async function readJsonBody(
+	res: Response,
+	maxBytes: number,
+): Promise<{ text: string; parsed: unknown }> {
 	const text = await readBoundedBody(res, maxBytes);
 	try {
-		JSON.parse(text);
+		return { text, parsed: JSON.parse(text) };
 	} catch {
 		throw new ApiError(502, "github_error", "github error", null, res.status);
 	}
-	return text;
 }
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -406,7 +325,7 @@ export function createGithubClient(
 				const body = await readBoundedBody(res, maxResponseBytes);
 				mapStatus(res, body);
 			}
-			const text = await readJsonBody(res, maxResponseBytes);
+			const { text } = await readJsonBody(res, maxResponseBytes);
 			return new Response(text, { status: res.status, headers: res.headers });
 		},
 		async githubGraphql(token, query, variables) {
@@ -427,16 +346,10 @@ export function createGithubClient(
 				const body = await readBoundedBody(res, maxResponseBytes);
 				mapStatus(res, body);
 			}
-			let payload: {
+			const payload = (await readJsonBody(res, maxResponseBytes)).parsed as {
 				data?: unknown;
 				errors?: Array<{ type?: string; message?: string; path?: unknown[] }>;
 			};
-			try {
-				payload = JSON.parse(await readJsonBody(res, maxResponseBytes)) as typeof payload;
-			} catch (error) {
-				if (error instanceof ApiError) throw error;
-				throw new ApiError(502, "github_error", "github error", null, res.status);
-			}
 			const errors = payload.errors ?? [];
 			const accessRestricted =
 				res.headers.has("x-github-sso") ||

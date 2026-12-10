@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { factoryFixture } from "../../../../tests/fixtures/factory-snapshot";
-import { factoryEvidenceFreshness } from "./factory-freshness";
 import { FACTORY_STREAMS } from "./factory-types";
+import { factoryEvidenceFreshness } from "./snapshot-freshness";
 
 function fixture() {
 	const snapshot = factoryFixture();

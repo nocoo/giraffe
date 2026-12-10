@@ -4,14 +4,10 @@ import { readActivity } from "./activity-store";
 import { activityDataVersion } from "./dashboard-data-version";
 import { jsonOk } from "./errors";
 import type { SourceTiming } from "./source-timing";
-
-async function digestVersion(version: string): Promise<string> {
-	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(version));
-	return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+import { sha256Hex } from "./token-crypto";
 
 export async function etagFromDataVersion(version: string): Promise<string> {
-	return `"${await digestVersion(version)}"`;
+	return `"${await sha256Hex(version)}"`;
 }
 
 function exactIfNoneMatch(header: string | undefined, etag: string): boolean {

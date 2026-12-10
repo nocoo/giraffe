@@ -11,6 +11,7 @@ import {
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
 import { createId } from "./id";
+import { sha256Hex } from "./token-crypto";
 
 const TOKEN_COLUMNS =
 	"id,account_id,label,scopes,creator,created_at,expires_at,revoked_at,last_used_at";
@@ -47,13 +48,7 @@ function randomSecret(): string {
 	return base64url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-async function sha256(value: string): Promise<Uint8Array> {
-	return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-}
-
-async function hashSecret(value: string): Promise<string> {
-	return Array.from(await sha256(value), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+const hashSecret = sha256Hex;
 
 async function requireAccount(db: Db, accountId: string): Promise<void> {
 	const account = await db.prepare("SELECT id FROM accounts WHERE id=?").bind(accountId).first();

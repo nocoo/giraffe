@@ -1,5 +1,6 @@
 import type { FactoryCoverage, FactoryWindow } from "../../lib/factory-types";
 import { prSnapshot } from "../../lib/pull-request";
+import { sha256Hex } from "./token-crypto";
 
 export type ContentMetadata = { hash: string; version?: string; fullVersion?: string };
 const CONTENT_META = new WeakMap<object, ContentMetadata>();
@@ -142,8 +143,7 @@ function canonical(value: unknown): string {
 }
 
 async function digest(text: string) {
-	const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-	return `sha256:${Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+	return `sha256:${await sha256Hex(text)}`;
 }
 
 export function observationVersion(data: unknown) {

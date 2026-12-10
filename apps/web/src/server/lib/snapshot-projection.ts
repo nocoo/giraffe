@@ -1,8 +1,7 @@
 import { uniqueDependencySummaries } from "../../lib/factory-dependencies";
-import { factoryEvidenceFreshness } from "../../lib/factory-freshness";
 import type { FactorySnapshot, FactoryViewSnapshot } from "../../lib/factory-types";
 import { type SecurityFeatures, securityCount, securityIncomplete } from "../../lib/security";
-import { snapshotFreshness } from "../../lib/snapshot-freshness";
+import { factoryEvidenceFreshness, snapshotFreshness } from "../../lib/snapshot-freshness";
 import {
 	type CatalogRow,
 	catalogFactoryRepo,
