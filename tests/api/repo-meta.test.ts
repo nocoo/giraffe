@@ -1,37 +1,28 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RepoMeta } from "../../apps/web/src/lib/repo-meta";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedRepositorySql, savedSnapshotSql } from "./saved-fixture";
+import {
+	browserApi,
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedRepositorySql,
+	savedSnapshotSql,
+	withActiveAccount,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
+const account = randomAccountId();
 const owner = `meta-${account}`;
 const repository = `${owner}/app`;
-const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
-const reader = `giraffe_${randomBytes(32).toString("base64url")}`;
-const wrong = `giraffe_${randomBytes(32).toString("base64url")}`;
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const bearer = randomBearer();
+const reader = randomBearer();
+const wrong = randomBearer();
 let seeded = false;
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(item) => item.results,
-	);
-}
-const marker = () =>
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
+
 const request = (
 	method = "GET",
 	body?: unknown,
@@ -39,24 +30,23 @@ const request = (
 	name = repository,
 	selected = account,
 	query = "",
-) =>
-	fetch(`${base}/api/v1/accounts/${selected}/repos/${name}/meta${query}`, {
-		method,
-		headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
+) => machineApi(`v1/accounts/${selected}/repos/${name}/meta${query}`, token, method, body);
+
 beforeAll(() => {
-	marker();
 	const now = new Date().toISOString();
-	const mint = (token: string, scopes: string[], id: string) =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${id}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'repo-meta L2',${quote(JSON.stringify(scopes))},'local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`;
 	seeded = true;
 	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(owner)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-			mint(bearer, ["app:read", "app:write", "observations:read"], "writer"),
-			mint(reader, ["app:read"], "reader"),
-			mint(wrong, ["observations:read", "agent:read", "agent:write"], "wrong"),
+			insertAccountSql(account, owner, now),
+			mintTokenSql(account, bearer, ["app:read", "app:write", "observations:read"], "writer", now),
+			mintTokenSql(account, reader, ["app:read"], "reader", now),
+			mintTokenSql(
+				account,
+				wrong,
+				["observations:read", "agent:read", "agent:write"],
+				"wrong",
+				now,
+			),
 			savedSnapshotSql(
 				account,
 				"repos",
@@ -71,10 +61,7 @@ beforeAll(() => {
 	);
 });
 afterAll(() => {
-	if (seeded) {
-		marker();
-		rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
-	}
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
 it("R6 HTTP creates/patches static metadata and exposes it in repos without changing content fingerprints", async () => {
@@ -87,11 +74,7 @@ it("R6 HTTP creates/patches static metadata and exposes it in repos without chan
 		field_sources: {},
 	});
 	const list = async () =>
-		(
-			await fetch(`${base}/api/v1/accounts/${account}/repos`, {
-				headers: { authorization: `Bearer ${bearer}` },
-			})
-		).json() as Promise<{
+		(await machineApi(`v1/accounts/${account}/repos`, bearer)).json() as Promise<{
 			sourceVersion: string;
 			contentVersion: string;
 			data: { repos: unknown[] };
@@ -156,7 +139,6 @@ it("R6 HTTP enforces strict metadata validation, scopes, fixed-account boundarie
 		["R_agent", `${owner}/agent`],
 		["R_owner", "agent/app"],
 	] as const) {
-		marker();
 		rows(savedRepositorySql(account, identity, name, new Date().toISOString()));
 		expect((await request("GET", undefined, bearer, name)).status).toBe(200);
 		expect((await request("PUT", { category: "app" }, wrong, name)).status).toBe(403);
@@ -165,20 +147,15 @@ it("R6 HTTP enforces strict metadata validation, scopes, fixed-account boundarie
 });
 
 it("R6 HTTP browser reads current renamed metadata and GET never changes rows or upstream call counts", async () => {
-	marker();
-	const prior = rows("SELECT id FROM accounts WHERE is_active=1")[0]?.id;
 	const renamed = `${owner}/renamed`;
 	rows(
-		`UPDATE accounts SET is_active=0 WHERE is_active=1; UPDATE accounts SET is_active=1 WHERE id=${quote(account)}; UPDATE refresh_catalog SET repo=${quote(renamed)},payload=json_set(payload,'$.name_with_owner',${quote(renamed)}) WHERE account_id=${quote(account)} AND repo_id='R_app';`,
+		`UPDATE refresh_catalog SET repo=${quote(renamed)},payload=json_set(payload,'$.name_with_owner',${quote(renamed)}) WHERE account_id=${quote(account)} AND repo_id='R_app';`,
 	);
-	try {
-		const before = rows(
-			`SELECT * FROM repo_meta WHERE account_id=${quote(account)} ORDER BY identity_key; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-		);
-		const upstream = await (await fetch("http://127.0.0.1:17046/_count")).text();
-		const jwt = process.env.GIRAFFE_JWT;
-		const headers = jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {};
-		const browser = await fetch(`${base}/api/repos/${renamed}/meta`, { headers });
+	await withActiveAccount(account, async () => {
+		const stateSql = `SELECT * FROM repo_meta WHERE account_id=${quote(account)} ORDER BY identity_key; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`;
+		const before = rows(stateSql);
+		const upstream = await githubHitCount();
+		const browser = await browserApi(`repos/${renamed}/meta`);
 		expect(browser.status).toBe(200);
 		expect(browser.headers.get("cache-control")).toBe("private, no-store");
 		expect(await browser.json()).toMatchObject({
@@ -189,33 +166,14 @@ it("R6 HTTP browser reads current renamed metadata and GET never changes rows or
 			category: "docs-vault",
 		});
 		expect((await request("GET", undefined, bearer, renamed)).status).toBe(200);
-		expect(
-			rows(
-				`SELECT * FROM repo_meta WHERE account_id=${quote(account)} ORDER BY identity_key; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-			),
-		).toEqual(before);
-		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(upstream);
-		expect(
-			(
-				await fetch(`${base}/api/repos/${renamed}/meta`, {
-					method: "PUT",
-					headers: {
-						...headers,
-						origin: "https://giraffe.dev.hexly.ai",
-						"content-type": "application/json",
-					},
-					body: '{"category":"app"}',
-				})
-			).status,
-		).toBe(405);
+		expect(rows(stateSql)).toEqual(before);
+		expect(await githubHitCount()).toBe(upstream);
+		expect((await browserApi(`repos/${renamed}/meta`, "PUT", { category: "app" })).status).toBe(
+			405,
+		);
 		expect((await request("PUT", { category: "repro" }, bearer, renamed)).status).toBe(200);
 		expect(
 			((await (await request("GET", undefined, bearer, renamed)).json()) as RepoMeta).category,
 		).toBe("repro");
-	} finally {
-		marker();
-		rows(
-			`UPDATE accounts SET is_active=0 WHERE id=${quote(account)};${typeof prior === "string" ? `UPDATE accounts SET is_active=1 WHERE id=${quote(prior)};` : ""}`,
-		);
-	}
+	});
 });

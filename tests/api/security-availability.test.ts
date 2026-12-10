@@ -1,10 +1,16 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { factoryFixture } from "../fixtures/factory-snapshot";
-import { quote, localD1Rows as rows } from "./local-d1";
-import { savedSnapshotSql } from "./saved-fixture";
-
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
+import {
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedSnapshotSql,
+} from "./harness";
 
 it.each([
 	["alerts_disabled", false, false],
@@ -17,10 +23,10 @@ it.each([
 ] as const)(
 	"reads saved security coverage %s (%s/%s) without recollecting or fabricating unavailable counts",
 	async (reason, dependabotAvailable, codeScanningAvailable) => {
-		const account = randomUUID().replaceAll("-", "").slice(0, 21);
+		const account = randomAccountId();
 		const owner = `security-${account}`;
 		const repository = `${owner}/hello-world`;
-		const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
+		const bearer = randomBearer();
 		const now = new Date().toISOString();
 		const at = "2026-10-22T00:00:00.000Z";
 		const publication = factoryFixture();
@@ -62,8 +68,8 @@ it.each([
 			savedSnapshotSql(account, kind, { fetched_at: at, truncated: false, ...value }, at);
 		rows(
 			[
-				`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(owner)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-				`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(account)},${quote(account)},${quote(createHash("sha256").update(bearer).digest("hex"))},'security L2','["observations:read"]','local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`,
+				insertAccountSql(account, owner, now),
+				mintTokenSql(account, bearer, ["observations:read"], "sec", now),
 				snapshot("repos", { repos: [{ name_with_owner: repository, owner_login: owner }] }),
 				snapshot(`repo:${repository}:security`, security),
 				snapshot(`factory:v:${publication.runId}`, publication),
@@ -77,18 +83,13 @@ it.each([
 			].join("\n"),
 		);
 		const machine = (path: string) =>
-			fetch(`${base}/api/v1/accounts/${account}/${path}`, {
-				headers: { Authorization: `Bearer ${bearer}`, connection: "close" },
+			machineApi(`v1/accounts/${account}/${path}`, bearer, "GET", undefined, {
+				connection: "close",
 			});
-		const state = () =>
-			rows(
-				`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM refresh_resources WHERE account_id=${quote(account)} ORDER BY repo_id,stream;`,
-			);
+		const stateSql = `SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM refresh_resources WHERE account_id=${quote(account)} ORDER BY repo_id,stream;`;
 		try {
-			const before = state();
-			const count = await (
-				await fetch("http://127.0.0.1:17046/_count", { headers: { connection: "close" } })
-			).text();
+			const before = rows(stateSql);
+			const count = await githubHitCount();
 			const response = await machine(`repos/${repository}/security`);
 			expect(response.status).toBe(200);
 			expect(await response.json()).toMatchObject({
@@ -113,12 +114,8 @@ it.each([
 					}),
 				]),
 			});
-			expect(state()).toEqual(before);
-			expect(
-				await (
-					await fetch("http://127.0.0.1:17046/_count", { headers: { connection: "close" } })
-				).text(),
-			).toBe(count);
+			expect(rows(stateSql)).toEqual(before);
+			expect(await githubHitCount()).toBe(count);
 		} finally {
 			rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 		}

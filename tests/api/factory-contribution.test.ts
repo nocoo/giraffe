@@ -1,47 +1,29 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { FactorySnapshot } from "../../apps/web/src/lib/factory-types";
 import { factoryFixture } from "../fixtures/factory-snapshot";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedSnapshotSql } from "./saved-fixture";
+import {
+	browserApi,
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedSnapshotSql,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
-const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
+const account = randomAccountId();
+const bearer = randomBearer();
 const at = "2026-10-18T00:00:00.000Z";
 const publication = factoryFixture();
 let originalActive: string | null = null;
 let seeded = false;
 
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(statement) => statement.results,
-	);
-}
-
-function assertMarker() {
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
-}
-
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
-function snapshot(kind: string, value: object) {
-	return savedSnapshotSql(account, kind, { ...value }, at);
-}
+const snapshot = (kind: string, value: object) => savedSnapshotSql(account, kind, { ...value }, at);
 
 beforeAll(() => {
-	assertMarker();
 	originalActive = (rows("SELECT id FROM accounts WHERE is_active=1")[0]?.id as string) ?? null;
 	const repo = publication.repos[0];
 	if (!repo) throw new Error("factory fixture missing");
@@ -82,8 +64,8 @@ beforeAll(() => {
 	rows(
 		[
 			"UPDATE accounts SET is_active=0 WHERE is_active=1;",
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(${quote(account)},'nocoo','test-not-an-encrypted-pat','fake',1,${quote(now)},${quote(now)});`,
-			`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(account)},${quote(account)},${quote(createHash("sha256").update(bearer).digest("hex"))},'factory calendar L2','["observations:read"]','local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`,
+			insertAccountSql(account, "nocoo", now, true),
+			mintTokenSql(account, bearer, ["observations:read"], "fc", now),
 			snapshot("repos", {
 				repos: [{ name_with_owner: "nocoo/app" }, { name_with_owner: "nocoo/disabled" }],
 				fetched_at: at,
@@ -97,7 +79,6 @@ beforeAll(() => {
 
 afterAll(() => {
 	if (!seeded) return;
-	assertMarker();
 	rows(
 		`DELETE FROM accounts WHERE id=${quote(account)};${originalActive ? `UPDATE accounts SET is_active=1 WHERE id=${quote(originalActive)};` : ""}`,
 	);
@@ -106,27 +87,16 @@ afterAll(() => {
 it.each(["complete", "pending", "unavailable"] as const)(
 	"preserves all 90 saved calendar days and %s provenance over read-only factory HTTP",
 	async (status) => {
-		assertMarker();
 		publication.contributionStatus = status;
 		rows(snapshot("factory", publication));
-		const saved = () =>
-			rows(
-				`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM accounts ORDER BY id;`,
-			);
-		const before = saved();
-		const countBefore = await (await fetch("http://127.0.0.1:17046/_count")).text();
+		const stateSql = `SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)}; SELECT * FROM accounts ORDER BY id;`;
+		const before = rows(stateSql);
+		const countBefore = await githubHitCount();
 		for (const machine of [false, true]) {
 			for (const selector of ["", "?scope=all", "?scope=starred"]) {
-				const response = await fetch(
-					`${base}/api/${machine ? `v1/accounts/${account}/` : ""}factory${selector}`,
-					{
-						headers: machine
-							? { authorization: `Bearer ${bearer}` }
-							: process.env.GIRAFFE_JWT
-								? { "Cf-Access-Jwt-Assertion": process.env.GIRAFFE_JWT }
-								: {},
-					},
-				);
+				const response = machine
+					? await machineApi(`v1/accounts/${account}/factory${selector}`, bearer)
+					: await browserApi(`factory${selector}`);
 				expect(response.status).toBe(200);
 				const body = await response.json();
 				const data = (machine ? (body as { data: FactorySnapshot }).data : body) as FactorySnapshot;
@@ -152,15 +122,14 @@ it.each(["complete", "pending", "unavailable"] as const)(
 					expect(data.contributionObservation).toEqual(publication.contributionObservation);
 					expect(data).not.toHaveProperty("contributionExcluded");
 				}
-				if (machine) {
+				if (machine)
 					expect(body).toMatchObject({
 						sourceVersion: publication.runId,
 						source: { publicationId: publication.runId },
 					});
-				}
 			}
 		}
-		expect(saved()).toEqual(before);
-		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(countBefore);
+		expect(rows(stateSql)).toEqual(before);
+		expect(await githubHitCount()).toBe(countBefore);
 	},
 );

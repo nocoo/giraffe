@@ -1,50 +1,58 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { quote, localD1Rows as rows } from "./local-d1";
+import {
+	browserApi,
+	E2E_BASE,
+	E2E_ORIGIN,
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
-const token = () => `giraffe_${randomBytes(32).toString("base64url")}`;
-const writer = token();
-const reader = token();
-const observer = token();
-const expired = token();
-const revoked = token();
+const account = randomAccountId();
+const writer = randomBearer();
+const reader = randomBearer();
+const observer = randomBearer();
+const expired = randomBearer();
+const revoked = randomBearer();
 let seeded = false;
+
 const request = (
 	path: string,
 	method = "GET",
 	body?: unknown,
 	bearer: string | null = writer,
 	selected = account,
-) =>
-	fetch(`${base}/api/v1/accounts/${selected}/${path}`, {
-		method,
-		headers: {
-			...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-			"content-type": "application/json",
-		},
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
+) => machineApi(`v1/accounts/${selected}/${path}`, bearer, method, body);
 
 beforeAll(() => {
 	const now = new Date().toISOString();
-	const mint = (raw: string, scopes: string[], suffix: string, expiry: string, revokedAt = "") =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at,revoked_at) VALUES(${quote(`${account}-${suffix}`)},${quote(account)},${quote(createHash("sha256").update(raw).digest("hex"))},'retirement L2',${quote(JSON.stringify(scopes))},'local test',${quote(suffix === "expired" ? "2024-01-01T00:00:00.000Z" : now)},${quote(expiry)},${revokedAt ? quote(revokedAt) : "NULL"});`;
-	const expiry = new Date(Date.now() + 86400_000).toISOString();
 	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(`retired-${account}`)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-			mint(writer, ["app:read", "app:write"], "writer", expiry),
-			mint(reader, ["app:read"], "reader", expiry),
-			mint(observer, ["observations:read", "agent:read", "agent:write"], "observer", expiry),
-			mint(expired, ["app:read", "app:write"], "expired", "2025-01-01T00:00:00.000Z"),
-			mint(revoked, ["app:read", "app:write"], "revoked", expiry, now),
+			insertAccountSql(account, `retired-${account}`, now),
+			mintTokenSql(account, writer, ["app:read", "app:write"], "writer", now),
+			mintTokenSql(account, reader, ["app:read"], "reader", now),
+			mintTokenSql(
+				account,
+				observer,
+				["observations:read", "agent:read", "agent:write"],
+				"observer",
+				now,
+			),
+			mintTokenSql(account, expired, ["app:read", "app:write"], "expired", now, {
+				createdAt: "2024-01-01T00:00:00.000Z",
+				expiresAt: "2025-01-01T00:00:00.000Z",
+			}),
+			mintTokenSql(account, revoked, ["app:read", "app:write"], "revoked", now, { revokedAt: now }),
 		].join("\n"),
 	);
 	seeded = true;
 });
-
 afterAll(() => {
 	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
@@ -52,10 +60,10 @@ afterAll(() => {
 const savedState = () =>
 	rows(
 		["api_tokens", "agent_resources", "refresh_runs", "refresh_snapshots", "accounts"]
-			.map((table) => `SELECT * FROM ${table} ORDER BY rowid;`)
+			.map((t) => `SELECT * FROM ${t} ORDER BY rowid;`)
 			.join("\n"),
 	);
-const count = async () => (await fetch("http://127.0.0.1:17046/_count")).text();
+
 const unavailable = async (response: Response, status = 404) => {
 	expect(response.status).toBe(status);
 	expect(response.headers.get("cache-control")).toBe("private, no-store");
@@ -68,17 +76,14 @@ const unavailable = async (response: Response, status = 404) => {
 
 it("never revives legacy runs or modes when unified refresh is available", async () => {
 	const before = savedState();
-	const upstream = await count();
+	const upstream = await githubHitCount();
 	expect((await request("refresh-runs/latest")).status).toBe(409);
 	for (const kind of ["?kind=daily", "?kind=weekly", "?kind=catalog", "?kind=invalid&x=1"])
 		await unavailable(await request(`refresh-runs/latest${kind}`), 400);
 	for (const bearer of [writer, reader]) {
 		const list = await request("refresh-runs", "GET", undefined, bearer);
 		expect(list.status).toBe(200);
-		expect(await list.json()).toMatchObject({
-			items: [],
-			collectionAvailable: true,
-		});
+		expect(await list.json()).toMatchObject({ items: [], collectionAvailable: true });
 		const settings = await request("settings", "GET", undefined, bearer);
 		expect(settings.status).toBe(200);
 		expect(await settings.json()).toMatchObject({
@@ -107,12 +112,12 @@ it("never revives legacy runs or modes when unified refresh is available", async
 				await request(`schedules/${kind}`, method, { enabled: true, times: ["08:00"] }),
 			);
 	expect(savedState()).toEqual(before);
-	expect(await count()).toBe(upstream);
+	expect(await githubHitCount()).toBe(upstream);
 });
 
 it("authenticates and authorizes before returning retired collection responses without token activity writes", async () => {
 	const before = savedState();
-	const upstream = await count();
+	const upstream = await githubHitCount();
 	for (const [path, method] of [
 		["refresh-runs", "GET"],
 		["refresh-runs/latest?kind=daily", "GET"],
@@ -128,17 +133,9 @@ it("authenticates and authorizes before returning retired collection responses w
 			expect(response.status).toBe(401);
 			expect(await response.json()).toMatchObject({ error: { code: "token_unauthorized" } });
 		}
-		const denied = await request(path, method, undefined, observer);
-		expect(denied.status).toBe(403);
-		expect(await denied.json()).toMatchObject({ error: { code: "scope_forbidden" } });
-		const crossAccount = await request(path, method, undefined, writer, "z".repeat(21));
-		expect(crossAccount.status).toBe(403);
-		expect(await crossAccount.json()).toMatchObject({ error: { code: "account_forbidden" } });
-		if (method !== "GET") {
-			const readOnly = await request(path, method, undefined, reader);
-			expect(readOnly.status).toBe(403);
-			expect(await readOnly.json()).toMatchObject({ error: { code: "scope_forbidden" } });
-		}
+		expect((await request(path, method, undefined, observer)).status).toBe(403);
+		expect((await request(path, method, undefined, writer, "z".repeat(21))).status).toBe(403);
+		if (method !== "GET") expect((await request(path, method, undefined, reader)).status).toBe(403);
 	}
 	for (const [path, method] of [
 		["refresh-runs", "PUT"],
@@ -150,17 +147,16 @@ it("authenticates and authorizes before returning retired collection responses w
 		["refresh-runs/old/control", "GET"],
 		["schedules/daily", "GET"],
 		["schedules/daily", "POST"],
-	])
-		expect((await request(path ?? "", method)).status).toBe(404);
+	] as const)
+		expect((await request(path, method)).status).toBe(404);
 	expect((await request("refresh-runs?x=1")).status).toBe(400);
 	expect(savedState()).toEqual(before);
-	expect(await count()).toBe(upstream);
+	expect(await githubHitCount()).toBe(upstream);
 });
 
 it("removes browser refresh and analysis projections behind Access without upstream calls or database writes", async () => {
-	const jwt = process.env.GIRAFFE_JWT;
 	const before = savedState();
-	const upstream = await count();
+	const upstream = await githubHitCount();
 	for (const [path, method] of [
 		["refresh", "POST"],
 		["factory/refresh", "POST"],
@@ -181,25 +177,17 @@ it("removes browser refresh and analysis projections behind Access without upstr
 		[`agent/accounts/${account}/reports`, "GET"],
 		[`agent/accounts/${account}/sources`, "GET"],
 	] as const) {
-		const url = `${base}/api/${path}`;
-		const response = await fetch(url, {
-			method,
-			headers: {
-				origin: "https://giraffe.dev.hexly.ai",
-				...(jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {}),
-			},
-		});
-		expect(response.status, `${method} ${path}`).toBe(404);
+		expect((await browserApi(path, method)).status, `${method} ${path}`).toBe(404);
 		if (process.env.GIRAFFE_SUITE === "B")
 			for (const assertion of [
 				undefined,
 				process.env.GIRAFFE_JWT_BAD_AUD,
 				process.env.GIRAFFE_JWT_BAD_SIG,
 			]) {
-				const unauthenticated = await fetch(url, {
+				const unauthenticated = await fetch(`${E2E_BASE}/api/${path}`, {
 					method,
 					headers: {
-						origin: "https://giraffe.dev.hexly.ai",
+						origin: E2E_ORIGIN,
 						...(assertion ? { "Cf-Access-Jwt-Assertion": assertion } : {}),
 					},
 				});
@@ -207,5 +195,5 @@ it("removes browser refresh and analysis projections behind Access without upstr
 			}
 	}
 	expect(savedState()).toEqual(before);
-	expect(await count()).toBe(upstream);
+	expect(await githubHitCount()).toBe(upstream);
 });

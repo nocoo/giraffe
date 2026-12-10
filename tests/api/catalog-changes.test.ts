@@ -1,38 +1,24 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedSnapshotSql } from "./saved-fixture";
+import {
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedSnapshotSql,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
+const account = randomAccountId();
 const owner = `catalog-${account}`;
-const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
-const wrongScope = `giraffe_${randomBytes(32).toString("base64url")}`;
+const bearer = randomBearer();
+const wrongScope = randomBearer();
 const floor = "2026-10-20T00:00:00.000Z";
 const until = "2026-10-22T00:00:00.000Z";
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 let seeded = false;
 
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(result) => result.results,
-	);
-}
-
-const marker = () =>
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
 const request = (
 	resource = `catalog/changes?since=${floor}`,
 	token: string | null = bearer,
@@ -40,13 +26,13 @@ const request = (
 	tag?: string,
 	selectedAccount = account,
 ) =>
-	fetch(`${base}/api/v1/accounts/${selectedAccount}/${resource}`, {
+	machineApi(
+		`v1/accounts/${selectedAccount}/${resource}`,
+		token,
 		method,
-		headers: {
-			...(token ? { Authorization: `Bearer ${token}` } : {}),
-			...(tag ? { "If-None-Match": tag } : {}),
-		},
-	});
+		undefined,
+		tag ? { "If-None-Match": tag } : {},
+	);
 
 const repoRow = (name: string, archived = false) => ({
 	name_with_owner: `${owner}/${name}`,
@@ -66,16 +52,13 @@ const repoRow = (name: string, archived = false) => ({
 });
 
 beforeAll(() => {
-	marker();
 	seeded = true;
 	const now = new Date().toISOString();
-	const mint = (token: string, scope: string, suffix: string) =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${suffix}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'catalog L2',${quote(JSON.stringify([scope]))},'local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`;
 	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(owner)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-			mint(bearer, "observations:read", "reader"),
-			mint(wrongScope, "app:read", "management"),
+			insertAccountSql(account, owner, now),
+			mintTokenSql(account, bearer, ["observations:read"], "reader", now),
+			mintTokenSql(account, wrongScope, ["app:read"], "management", now),
 			savedSnapshotSql(
 				account,
 				"repos",
@@ -86,11 +69,8 @@ beforeAll(() => {
 		].join("\n"),
 	);
 });
-
 afterAll(() => {
-	if (!seeded) return;
-	marker();
-	rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
 it("R7 HTTP never fabricates canonical history on GET", async () => {
@@ -101,7 +81,7 @@ it("R7 HTTP never fabricates canonical history on GET", async () => {
 				.join("\n"),
 		);
 	const before = saved();
-	const calls = await (await fetch("http://127.0.0.1:17046/_count")).text();
+	const calls = await githubHitCount();
 	const response = await request(
 		`catalog/changes?since=${encodeURIComponent("2026-10-22T08:00:00+08:00")}`,
 	);
@@ -113,7 +93,7 @@ it("R7 HTTP never fabricates canonical history on GET", async () => {
 	expect(await conditional.json()).toMatchObject({ error: { code: "catalog_unpublished" } });
 	expect(conditional.headers.get("cache-control")).toBe("private, no-store");
 	expect(conditional.headers.get("vary")).toBe("Authorization");
-	expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(calls);
+	expect(await githubHitCount()).toBe(calls);
 	expect(saved()).toEqual(before);
 });
 
@@ -137,8 +117,9 @@ it("R7 HTTP uses canonical current and starred membership without merging legacy
 		starred: true,
 		star_source: "owner",
 	});
-	const departed = (await catalog("?include=removed")).find((repo) => repo.name === "removed");
-	expect(departed).toBeUndefined();
+	expect(
+		(await catalog("?include=removed")).find((repo) => repo.name === "removed"),
+	).toBeUndefined();
 	expect(
 		(await catalog("?scope=starred&include=removed")).map((repo) => repo.name_with_owner),
 	).toEqual([`${owner}/live`]);

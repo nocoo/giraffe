@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+
 /** Real SQLite adapter for D1 transaction/concurrency unit tests. No remote resources. */
 export function sqliteFixture(marker = false): D1Database {
 	const db = new DatabaseSync(":memory:");
@@ -52,4 +53,55 @@ export function sqliteFixture(marker = false): D1Database {
 			}
 		},
 	} as unknown as D1Database;
+}
+
+export type SeedAccountOptions = {
+	id?: string;
+	login?: string;
+	avatarUrl?: string;
+	ciphertext?: string;
+	last4?: string;
+	scopes?: string;
+	capabilities?: string;
+	isActive?: boolean;
+	at?: string;
+	lastUsedAt?: string | null;
+};
+
+export async function seedAccount(db: D1Database, opts: SeedAccountOptions = {}): Promise<string> {
+	const id = opts.id ?? "a";
+	const at = opts.at ?? "2026-10-22T00:00:00.000Z";
+	await db
+		.prepare(
+			"INSERT INTO accounts(id,login,avatar_url,token_ciphertext,token_last4,key_version,scopes,capabilities,is_active,created_at,updated_at,last_used_at) VALUES(?,?,?,?,?,1,?,?,?,?,?,?)",
+		)
+		.bind(
+			id,
+			opts.login ?? "owner",
+			opts.avatarUrl ?? "",
+			opts.ciphertext ?? "encrypted",
+			opts.last4 ?? "fake",
+			opts.scopes ?? "",
+			opts.capabilities ?? "{}",
+			opts.isActive === false ? 0 : 1,
+			at,
+			at,
+			opts.lastUsedAt ?? null,
+		)
+		.run();
+	return id;
+}
+
+export async function seedStars(
+	db: D1Database,
+	accountId: string,
+	repos: string[],
+	source: "owner" | "agent" = "owner",
+): Promise<void> {
+	for (const repo of repos) {
+		await db
+			.prepare("INSERT INTO repo_stars(account_id,repo,source) VALUES(?,?,?)")
+			.bind(accountId, repo, source)
+			.run();
+	}
 }

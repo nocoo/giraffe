@@ -1,48 +1,29 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { factoryFixture } from "../fixtures/factory-snapshot";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedSnapshotSql } from "./saved-fixture";
+import {
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedSnapshotSql,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
-const token = `giraffe_${randomBytes(32).toString("base64url")}`;
-const restricted = `giraffe_${randomBytes(32).toString("base64url")}`;
+const account = randomAccountId();
+const token = randomBearer();
+const restricted = randomBearer();
 const at = "2026-10-21T00:00:00.000Z";
 const unknown = { mergeable: null, mergeStateStatus: null, checks: { state: null } };
 const known = { mergeable: false, mergeStateStatus: "BLOCKED", checks: { state: "FAILURE" } };
 const paths = ["prs", "repos/nocoo/app/prs", "factory/repos/nocoo/app/prs"];
 let seeded = false;
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
-function sql(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(row) => row.results,
-	);
-}
-
-function marker() {
-	expect(sql("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
-}
-
-function snapshot(kind: string, data: object) {
-	return savedSnapshotSql(account, kind, { ...data }, at);
-}
+const snapshot = (kind: string, data: object) => savedSnapshotSql(account, kind, { ...data }, at);
 
 beforeAll(() => {
-	marker();
 	const publication = factoryFixture();
 	const repo = publication.repos[0];
 	if (!repo) throw new Error("missing repository fixture");
@@ -58,13 +39,11 @@ beforeAll(() => {
 	];
 	const now = new Date().toISOString();
 	seeded = true;
-	sql(
+	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},'nocoo','test-only-unused','fake',${quote(now)},${quote(now)});`,
-			...[token, restricted].map(
-				(bearer, index) =>
-					`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${index}`)},${quote(account)},${quote(createHash("sha256").update(bearer).digest("hex"))},'PR acceptance',${quote(JSON.stringify([index ? "app:read" : "observations:read"]))},'local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`,
-			),
+			insertAccountSql(account, "nocoo", now),
+			mintTokenSql(account, token, ["observations:read"], "0", now),
+			mintTokenSql(account, restricted, ["app:read"], "1", now),
 			snapshot("repos", { repos: [{ name_with_owner: repo.name }], fetched_at: at }),
 			snapshot("prs", { pull_requests: list, fetched_at: at }),
 			snapshot("repo:nocoo/app:prs", { pull_requests: list, fetched_at: at }),
@@ -79,26 +58,17 @@ beforeAll(() => {
 		].join("\n"),
 	);
 });
-
 afterAll(() => {
-	if (!seeded) return;
-	marker();
-	sql(`DELETE FROM accounts WHERE id=${quote(account)};`);
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
-function get(path: string, bearer = token, selected = account) {
-	return fetch(`${base}/api/v1/accounts/${selected}/${path}`, {
-		headers: { authorization: `Bearer ${bearer}` },
-	});
-}
+const get = (path: string, bearer = token, selected = account) =>
+	machineApi(`v1/accounts/${selected}/${path}`, bearer);
 
 it("returns consistent known and legacy PR state on all three read-only endpoints", async () => {
-	const stored = () =>
-		sql(
-			`SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-		);
-	const calls = await (await fetch("http://127.0.0.1:17046/_count")).text();
-	const before = stored();
+	const stateSql = `SELECT * FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`;
+	const calls = await githubHitCount();
+	const before = rows(stateSql);
 	for (const path of paths) {
 		const response = await get(path);
 		expect(response.status).toBe(200);
@@ -111,8 +81,8 @@ it("returns consistent known and legacy PR state on all three read-only endpoint
 			{ number: 4, state: "merged", ...unknown },
 		]);
 	}
-	expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(calls);
-	expect(stored()).toEqual(before);
+	expect(await githubHitCount()).toBe(calls);
+	expect(rows(stateSql)).toEqual(before);
 });
 
 it("enforces auth, scope, account and strict query boundaries for all PR endpoints", async () => {

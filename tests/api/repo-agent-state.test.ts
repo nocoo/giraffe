@@ -1,36 +1,27 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RepoAgentState } from "../../apps/web/src/lib/repo-agent-state";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedRepositorySql, savedSnapshotSql } from "./saved-fixture";
+import {
+	browserApi,
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedRepositorySql,
+	savedSnapshotSql,
+	withActiveAccount,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
+const account = randomAccountId();
 const owner = `state-${account}`;
 const repository = `${owner}/app`;
-const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
-const wrongScope = `giraffe_${randomBytes(32).toString("base64url")}`;
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const bearer = randomBearer();
+const wrongScope = randomBearer();
 let seeded = false;
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(item) => item.results,
-	);
-}
-const marker = () =>
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
+
 const request = (
 	method = "GET",
 	body?: unknown,
@@ -38,23 +29,31 @@ const request = (
 	name = repository,
 	selected = account,
 	query = "",
-) =>
-	fetch(`${base}/api/v1/accounts/${selected}/repos/${name}/agent-state${query}`, {
+) => {
+	const token = headers.authorization ? null : bearer;
+	return machineApi(
+		`v1/accounts/${selected}/repos/${name}/agent-state${query}`,
+		token,
 		method,
-		headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json", ...headers },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
+		body,
+		headers,
+	);
+};
+
 beforeAll(() => {
-	marker();
 	const now = new Date().toISOString();
-	const mint = (token: string, scopes: string[], suffix: string) =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${suffix}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'agent-state L2',${quote(JSON.stringify(scopes))},'local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`;
 	seeded = true;
 	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(owner)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-			mint(bearer, ["app:read", "app:write", "observations:read"], "reader"),
-			mint(wrongScope, ["observations:read", "agent:read", "agent:write"], "wrong"),
+			insertAccountSql(account, owner, now),
+			mintTokenSql(account, bearer, ["app:read", "app:write", "observations:read"], "reader", now),
+			mintTokenSql(
+				account,
+				wrongScope,
+				["observations:read", "agent:read", "agent:write"],
+				"wrong",
+				now,
+			),
 			savedSnapshotSql(
 				account,
 				"repos",
@@ -69,10 +68,7 @@ beforeAll(() => {
 	);
 });
 afterAll(() => {
-	if (seeded) {
-		marker();
-		rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
-	}
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
 it("R5 HTTP creates, reads, updates with header precedence and rejects optimistic races or missing/stale revisions", async () => {
@@ -137,56 +133,43 @@ it("R5 HTTP validates Unicode bytes, strict queries/scopes/account isolation and
 });
 
 it("R5 HTTP browser reads current renamed state without false 304 or GET writes", async () => {
-	marker();
-	const prior = rows("SELECT id FROM accounts WHERE is_active=1")[0]?.id;
+	const renamed = `${owner}/renamed`;
 	rows(
-		`UPDATE accounts SET is_active=0 WHERE is_active=1; UPDATE accounts SET is_active=1 WHERE id=${quote(account)}; UPDATE refresh_catalog SET repo=${quote(`${owner}/renamed`)},payload=json_set(payload,'$.name_with_owner',${quote(`${owner}/renamed`)}) WHERE account_id=${quote(account)} AND repo_id='R_app';`,
+		`UPDATE refresh_catalog SET repo=${quote(renamed)},payload=json_set(payload,'$.name_with_owner',${quote(renamed)}) WHERE account_id=${quote(account)} AND repo_id='R_app';`,
 	);
-	try {
-		const before = rows(
-			`SELECT * FROM repo_agent_state WHERE account_id=${quote(account)}; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-		);
-		const calls = await (await fetch("http://127.0.0.1:17046/_count")).text();
-		const jwt = process.env.GIRAFFE_JWT;
-		const response = await fetch(`${base}/api/repos/${owner}/renamed/agent-state`, {
-			headers: { ...(jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {}), "if-none-match": '"4"' },
+	await withActiveAccount(account, async () => {
+		const stateSql = `SELECT * FROM repo_agent_state WHERE account_id=${quote(account)}; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`;
+		const before = rows(stateSql);
+		const calls = await githubHitCount();
+		const response = await browserApi(`repos/${renamed}/agent-state`, "GET", undefined, {
+			"if-none-match": '"4"',
 		});
 		expect(response.status).toBe(200);
 		expect(response.headers.get("etag")).toBe('"4"');
 		expect(response.headers.get("cache-control")).toBe("private, no-store");
 		expect(await response.json()).toMatchObject({
 			account_id: account,
-			repo: `${owner}/renamed`,
+			repo: renamed,
 			repo_removed: false,
 			revision: 4,
 		});
-		expect(
-			rows(
-				`SELECT * FROM repo_agent_state WHERE account_id=${quote(account)}; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-			),
-		).toEqual(before);
-		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(calls);
+		expect(rows(stateSql)).toEqual(before);
+		expect(await githubHitCount()).toBe(calls);
 		expect(
 			(
 				await request(
 					"PUT",
 					{ revision: 4, payload: { summary: "retained", status: "blocked" } },
 					{},
-					`${owner}/renamed`,
+					renamed,
 				)
 			).status,
 		).toBe(200);
 		expect((await request()).status).toBe(404);
-	} finally {
-		marker();
-		rows(
-			`UPDATE accounts SET is_active=0 WHERE id=${quote(account)};${typeof prior === "string" ? `UPDATE accounts SET is_active=1 WHERE id=${quote(prior)};` : ""}`,
-		);
-	}
+	});
 });
 
 it("R5 HTTP protects special-name scopes, identity-safe revisions and opaque JSON validation", async () => {
-	marker();
 	const seed = (identity: string, name: string) =>
 		rows(savedRepositorySql(account, identity, name, new Date().toISOString()));
 	for (const [identity, name] of [

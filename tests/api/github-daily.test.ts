@@ -1,34 +1,22 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { dailyReport } from "../fixtures/daily-report";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
+import {
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
-const writer = `giraffe_${randomBytes(32).toString("base64url")}`;
-const reader = `giraffe_${randomBytes(32).toString("base64url")}`;
-const wrong = `giraffe_${randomBytes(32).toString("base64url")}`;
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const account = randomAccountId();
+const writer = randomBearer();
+const reader = randomBearer();
+const wrong = randomBearer();
 let seeded = false;
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(item) => item.results,
-	);
-}
-const marker = () =>
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
+
 const request = (
 	resource: string,
 	method = "GET",
@@ -36,12 +24,8 @@ const request = (
 	token = writer,
 	headers: Record<string, string> = {},
 	selected = account,
-) =>
-	fetch(`${base}/api/v1/accounts/${selected}/agent/${resource}`, {
-		method,
-		headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...headers },
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
+) => machineApi(`v1/accounts/${selected}/agent/${resource}`, token, method, body, headers);
+
 const input = (date = "2026-10-22", headline = "Daily delivery review") => ({
 	type: "github-daily",
 	status: "completed",
@@ -49,20 +33,19 @@ const input = (date = "2026-10-22", headline = "Daily delivery review") => ({
 });
 
 beforeAll(() => {
-	marker();
 	const now = new Date().toISOString();
-	const mint = (token: string, scopes: string[], id: string) =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${id}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'daily L2',${quote(JSON.stringify(scopes))},'local test',${quote(now)},${quote(new Date(Date.now() + 86400_000).toISOString())});`;
 	seeded = true;
 	rows(
-		`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(`daily-${account}`)},'fake','fake',${quote(now)},${quote(now)});${mint(writer, ["agent:read", "agent:write"], "writer")}${mint(reader, ["agent:read"], "reader")}${mint(wrong, ["app:read", "app:write", "observations:read"], "wrong")}`,
+		[
+			insertAccountSql(account, `daily-${account}`, now),
+			mintTokenSql(account, writer, ["agent:read", "agent:write"], "writer", now),
+			mintTokenSql(account, reader, ["agent:read"], "reader", now),
+			mintTokenSql(account, wrong, ["app:read", "app:write", "observations:read"], "wrong", now),
+		].join("\n"),
 	);
 });
 afterAll(() => {
-	if (seeded) {
-		marker();
-		rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
-	}
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
 it("R8 HTTP creates one daily per date, versions replacements and rejects invalid writes without changing latest", async () => {
@@ -156,20 +139,17 @@ it("R8 HTTP preserves generic report CRUD and the latest resource ID while selec
 });
 
 it("R8 HTTP machine latest hides legacy invalid daily rows and never mutates GET state", async () => {
-	marker();
 	const now = new Date().toISOString();
 	rows(
 		`INSERT INTO agent_resources(account_id,collection,id,repository,type,status,payload,created_at,updated_at) VALUES(${quote(account)},'reports','legacy-invalid',NULL,'github-daily','completed','{}',${quote(now)},${quote(now)});`,
 	);
 	try {
-		const before = rows(
-			`SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM agent_resources WHERE account_id=${quote(account)} ORDER BY id;`,
-		);
-		const calls = await (await fetch("http://127.0.0.1:17046/_count")).text();
+		const stateSql = `SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM agent_resources WHERE account_id=${quote(account)} ORDER BY id;`;
+		const before = rows(stateSql);
+		const calls = await githubHitCount();
 		const response = await request("reports/latest?type=github-daily", "GET", undefined, reader);
 		expect(response.status).toBe(200);
-		const latest = (await response.json()) as { invalidCount: number };
-		expect(latest.invalidCount).toBe(1);
+		expect(((await response.json()) as { invalidCount: number }).invalidCount).toBe(1);
 		const cached = await request("reports/latest?type=github-daily", "GET", undefined, reader, {
 			"if-none-match": response.headers.get("etag") ?? "",
 		});
@@ -204,14 +184,9 @@ it("R8 HTTP machine latest hides legacy invalid daily rows and never mutates GET
 			"type=bad!",
 		])
 			expect((await request(`reports/latest?${query}`)).status).toBe(400);
-		expect(
-			rows(
-				`SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id; SELECT * FROM agent_resources WHERE account_id=${quote(account)} ORDER BY id;`,
-			),
-		).toEqual(before);
-		expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(calls);
+		expect(rows(stateSql)).toEqual(before);
+		expect(await githubHitCount()).toBe(calls);
 	} finally {
-		marker();
 		rows(`DELETE FROM agent_resources WHERE account_id=${quote(account)} AND id='legacy-invalid';`);
 	}
 });

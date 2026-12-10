@@ -1,35 +1,22 @@
-import { vi } from "vitest";
-import { annualContributionCalendar } from "../../../../../../../tests/fixtures/contribution-calendar";
 import {
-	isAccountFixture,
-	isCalendarFixture,
-	isRepositoryFixture,
-	takeQueueEntry,
-} from "../../../../../../../tests/fixtures/refresh-upstream-queue";
-import { sqliteFixture } from "../../../../../../../tests/fixtures/sqlite";
+	cachedAnnualCalendar,
+	contributionCalendarPage as calendarPage,
+	installRefreshUpstream,
+} from "../../../../../../../tests/fixtures/refresh-upstream";
+import { seedAccount, sqliteFixture } from "../../../../../../../tests/fixtures/sqlite";
 import type { CollectionContext } from "../model";
 
 export const now = "2026-10-29T04:00:00.000Z";
-const calendarCache = new Map<string, ReturnType<typeof annualContributionCalendar>["calendar"]>();
-function cachedAnnualCalendar(at: string, count = 2) {
-	const key = `${at}\0${count}`;
-	let cal = calendarCache.get(key);
-	if (!cal) {
-		cal = annualContributionCalendar(at, count).calendar;
-		calendarCache.set(key, cal);
-	}
-	return cal;
-}
 
 export const graphqlBodies = (fetchMock: ReturnType<typeof upstream>) =>
 	fetchMock.mock.calls
 		.filter(([url]) => String(url).endsWith("/graphql"))
 		.map(([, init]) => String(init?.body ?? ""));
 
-export const lastRepositoryGraphqlBody = (fetchMock: ReturnType<typeof upstream>) => {
-	const bodies = graphqlBodies(fetchMock).filter((body) => body.includes("RefreshRepository"));
-	return bodies.at(-1) ?? "";
-};
+export const lastRepositoryGraphqlBody = (fetchMock: ReturnType<typeof upstream>) =>
+	graphqlBodies(fetchMock)
+		.filter((body) => body.includes("RefreshRepository"))
+		.at(-1) ?? "";
 
 export const repo = (id = "R_1", name = "owner/project") => ({
 	id,
@@ -102,24 +89,11 @@ export const accountPage = (
 	rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
 });
 
-export const contributionCalendarPage = (calendar: unknown, at = now) => ({
-	viewer: {
-		contributionsCollection: {
-			restrictedContributionsCount: 0,
-			contributionCalendar: calendar,
-		},
-	},
-	rateLimit: { remaining: 4999, resetAt: at },
-});
+export const contributionCalendarPage = (calendar: unknown, at = now) => calendarPage(calendar, at);
 
 export async function fixture() {
 	const db = sqliteFixture();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,avatar_url,token_ciphertext,token_last4,key_version,scopes,capabilities,is_active,created_at,updated_at) VALUES('a','owner','','encrypted','test',1,'','{}',1,?,?)",
-		)
-		.bind(now, now)
-		.run();
+	await seedAccount(db, { id: "a", login: "owner", at: now, last4: "test" });
 	return {
 		env: { DB: db, ENVIRONMENT: "test", GITHUB_API_BASE: "http://github.test" },
 		account: { id: "a", login: "owner" },
@@ -144,120 +118,10 @@ export async function fixture() {
 	} as CollectionContext;
 }
 
-export function upstream(
+export const upstream = (
 	graphql: unknown[] = [accountPage(), { node: repo() }],
 	rest: Record<string, unknown> = {},
-) {
-	const queue = [...graphql];
-	let pinnedContribution: unknown | undefined;
-	const mockFetch = vi.fn(async (input: string, init?: RequestInit) => {
-		if (input.endsWith("/graphql")) {
-			const body = typeof init?.body === "string" ? init.body : "";
-			const lastRepoNode = () =>
-				[...graphql]
-					.reverse()
-					.find((entry) => entry && typeof entry === "object" && "node" in entry);
-			if (body.includes("query RefreshContributionCalendar")) {
-				if (
-					pinnedContribution &&
-					typeof pinnedContribution === "object" &&
-					"viewer" in pinnedContribution
-				) {
-					const payload =
-						"rateLimit" in pinnedContribution
-							? pinnedContribution
-							: {
-									...(pinnedContribution as Record<string, unknown>),
-									rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-								};
-					return Response.json({ data: payload });
-				}
-				const chunkResponse = await takeQueueEntry(queue, isCalendarFixture);
-				if (chunkResponse instanceof Response) return chunkResponse.clone();
-				if (chunkResponse && typeof chunkResponse === "object" && "viewer" in chunkResponse) {
-					pinnedContribution = chunkResponse;
-					const payload =
-						"rateLimit" in chunkResponse
-							? chunkResponse
-							: {
-									...(chunkResponse as Record<string, unknown>),
-									rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-								};
-					return Response.json({ data: payload });
-				}
-				return Response.json({
-					data: {
-						viewer: {
-							contributionsCollection: {
-								restrictedContributionsCount: 0,
-								contributionCalendar: cachedAnnualCalendar(now, 2),
-							},
-						},
-						rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-					},
-				});
-			}
-			if (body.includes("query RefreshRepository")) {
-				const data =
-					(await takeQueueEntry(queue, isRepositoryFixture)) ??
-					(queue.length > 0 ? queue.shift() : lastRepoNode());
-				if (data instanceof Error) throw data;
-				if (data instanceof Response) return data.clone();
-				const payload =
-					data && typeof data === "object" && "node" in data && !("rateLimit" in data)
-						? {
-								...(data as Record<string, unknown>),
-								rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-							}
-						: data;
-				return Response.json({ data: payload });
-			}
-			if (body.includes("query RefreshItems")) {
-				const queued =
-					(await takeQueueEntry(queue, isRepositoryFixture)) ??
-					(queue.length > 0 ? queue.shift() : undefined);
-				if (queued instanceof Error) throw queued;
-				if (queued instanceof Response) return queued.clone();
-				const data =
-					queued ??
-					({
-						node: body.includes("pullRequests")
-							? { pullRequests: connection([]) }
-							: { issues: connection([]) },
-					} as const);
-				const payload =
-					data && typeof data === "object" && "node" in data && !("rateLimit" in data)
-						? {
-								...(data as Record<string, unknown>),
-								rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-							}
-						: data;
-				return Response.json({ data: payload });
-			}
-			const data =
-				(await takeQueueEntry(queue, isAccountFixture)) ??
-				(queue.length > 0 ? queue.shift() : graphql.at(-1));
-			if (data instanceof Error) throw data;
-			if (data instanceof Response) return data.clone();
-			const payload =
-				data && typeof data === "object" && "node" in data && !("rateLimit" in data)
-					? {
-							...(data as Record<string, unknown>),
-							rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-						}
-					: data;
-			return Response.json({ data: payload });
-		}
-		for (const [suffix, data] of Object.entries(rest))
-			if (input.includes(suffix))
-				return data instanceof Response ? data.clone() : Response.json(data);
-		if (input.includes("/actions/runs"))
-			return Response.json({ total_count: 0, workflow_runs: [] });
-		return Response.json([]);
-	});
-	vi.stubGlobal("fetch", mockFetch);
-	return mockFetch;
-}
+) => installRefreshUpstream({ now, resetAt: "2026-10-29T05:00:00Z", graphql, rest });
 
 export const item = (id: string, state = "OPEN") => ({
 	id,
@@ -278,9 +142,7 @@ export const connection = (values: unknown[], more = false, cursor: string | nul
 	pageInfo: { hasNextPage: more, endCursor: cursor },
 });
 
-export async function publication(context: CollectionContext) {
-	return sourceSnapshot(context, "factory");
-}
+export const publication = (context: CollectionContext) => sourceSnapshot(context, "factory");
 
 export async function observation(context: CollectionContext, dimension: string) {
 	return context.env.DB.prepare(

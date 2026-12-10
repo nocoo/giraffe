@@ -1,40 +1,26 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { factoryFixture } from "../fixtures/factory-snapshot";
-import { executeLocalD1Sync as executeD1FixtureSync } from "./local-d1";
-import { savedSnapshotSql } from "./saved-fixture";
+import {
+	githubHitCount,
+	insertAccountSql,
+	machineApi,
+	mintTokenSql,
+	quote,
+	randomAccountId,
+	randomBearer,
+	localD1Rows as rows,
+	savedSnapshotSql,
+} from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const account = randomUUID().replaceAll("-", "").slice(0, 21);
-const bearer = `giraffe_${randomBytes(32).toString("base64url")}`;
-const wrongScope = `giraffe_${randomBytes(32).toString("base64url")}`;
-const expired = `giraffe_${randomBytes(32).toString("base64url")}`;
+const account = randomAccountId();
+const bearer = randomBearer();
+const wrongScope = randomBearer();
+const expired = randomBearer();
 const at = "2026-10-20T12:00:00.000Z";
 const snapshot = factoryFixture();
-const kind = "factory";
 let seeded = false;
 
-const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
-function rows(command: string): Record<string, unknown>[] {
-	const persist = process.env.GIRAFFE_PERSIST;
-	const config = process.env.GIRAFFE_CONFIG;
-	if (
-		base !== "http://127.0.0.1:17045" ||
-		!persist ||
-		!config ||
-		resolve(persist) !== resolve(".wrangler/e2e") ||
-		resolve(config) !== resolve(".wrangler/e2e-run/wrangler.toml")
-	)
-		throw new Error("dedicated local L2 runner context required");
-	const result = executeD1FixtureSync(command, { persist, config });
-	return (JSON.parse(result) as { results: Record<string, unknown>[] }[]).flatMap(
-		(result) => result.results,
-	);
-}
-const marker = () =>
-	expect(rows("SELECT value FROM _test_marker WHERE key='env'")).toEqual([{ value: "test" }]);
-const save = () => rows(savedSnapshotSql(account, kind, { ...snapshot }, at));
+const save = () => rows(savedSnapshotSql(account, "factory", { ...snapshot }, at));
 const request = (
 	query = "",
 	token: string | null = bearer,
@@ -42,16 +28,15 @@ const request = (
 	method = "GET",
 	selectedAccount = account,
 ) =>
-	fetch(`${base}/api/v1/accounts/${selectedAccount}/contributions${query}`, {
+	machineApi(
+		`v1/accounts/${selectedAccount}/contributions${query}`,
+		token,
 		method,
-		headers: {
-			...(token ? { Authorization: `Bearer ${token}` } : {}),
-			...(tag ? { "If-None-Match": tag } : {}),
-		},
-	});
+		undefined,
+		tag ? { "If-None-Match": tag } : {},
+	);
 
 beforeAll(() => {
-	marker();
 	snapshot.account_id = account;
 	snapshot.runId = `contributions-${account}`;
 	snapshot.window = { since: "2026-10-19T00:00:00.000Z", until: at };
@@ -104,33 +89,28 @@ beforeAll(() => {
 		fetchedAt: at,
 	};
 	const now = new Date().toISOString();
-	const mint = (token: string, scopes: string[], suffix: string, expiresAt: string) =>
-		`INSERT INTO api_tokens(id,account_id,token_hash,label,scopes,creator,created_at,expires_at) VALUES(${quote(`${account}-${suffix}`)},${quote(account)},${quote(createHash("sha256").update(token).digest("hex"))},'contributions L2',${quote(JSON.stringify(scopes))},'local test',${quote(suffix === "expired" ? "2024-12-31T00:00:00.000Z" : now)},${quote(expiresAt)});`;
 	seeded = true;
 	rows(
 		[
-			`INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(${quote(account)},${quote(`contributions-${account}`)},'test-not-an-encrypted-pat','fake',${quote(now)},${quote(now)});`,
-			mint(bearer, ["observations:read"], "reader", new Date(Date.now() + 86400_000).toISOString()),
-			mint(wrongScope, ["agent:read"], "agent", new Date(Date.now() + 86400_000).toISOString()),
-			mint(expired, ["observations:read"], "expired", "2025-01-01T00:00:00.000Z"),
-			savedSnapshotSql(account, kind, { ...snapshot }, at),
+			insertAccountSql(account, `contributions-${account}`, now),
+			mintTokenSql(account, bearer, ["observations:read"], "reader", now),
+			mintTokenSql(account, wrongScope, ["agent:read"], "agent", now),
+			mintTokenSql(account, expired, ["observations:read"], "expired", now, {
+				createdAt: "2024-12-31T00:00:00.000Z",
+				expiresAt: "2025-01-01T00:00:00.000Z",
+			}),
+			savedSnapshotSql(account, "factory", { ...snapshot }, at),
 		].join("\n"),
 	);
 });
-
 afterAll(() => {
-	if (!seeded) return;
-	marker();
-	rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
+	if (seeded) rows(`DELETE FROM accounts WHERE id=${quote(account)};`);
 });
 
 it("reads typed inclusive daily contributions and validates conditional polling without writes or upstream traffic", async () => {
-	const saved = () =>
-		rows(
-			`SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`,
-		);
-	const count = await (await fetch("http://127.0.0.1:17046/_count")).text();
-	const before = saved();
+	const stateSql = `SELECT kind,payload,fetched_at FROM refresh_snapshots WHERE account_id=${quote(account)} ORDER BY kind; SELECT * FROM api_tokens WHERE account_id=${quote(account)} ORDER BY id;`;
+	const count = await githubHitCount();
+	const before = rows(stateSql);
 	const response = await request("?since=2026-10-19&until=2026-10-20");
 	expect(response.status).toBe(200);
 	expect(await response.json()).toMatchObject({
@@ -156,10 +136,9 @@ it("reads typed inclusive daily contributions and validates conditional polling 
 		["cache-control", "private, no-store"],
 		["vary", "Authorization"],
 		["referrer-policy", "no-referrer"],
-	])
-		expect(conditional.headers.get(String(name))).toBe(value);
-	const day = await request("?since=2026-10-20&until=2026-10-20");
-	expect(await day.json()).toMatchObject({
+	] as const)
+		expect(conditional.headers.get(name)).toBe(value);
+	expect(await (await request("?since=2026-10-20&until=2026-10-20")).json()).toMatchObject({
 		data: { total: 3, days: [snapshot.contribution?.days[1]] },
 	});
 	for (const query of [
@@ -177,10 +156,7 @@ it("reads typed inclusive daily contributions and validates conditional polling 
 	const stale = await request("?until=2026-10-21", bearer, "*");
 	expect(stale.status).toBe(400);
 	expect(await stale.json()).toMatchObject({
-		error: {
-			code: "contributions_calendar_stale",
-			lastSavedDate: "2026-10-20",
-		},
+		error: { code: "contributions_calendar_stale", lastSavedDate: "2026-10-20" },
 	});
 	for (const [token, status] of [
 		[null, 401],
@@ -192,19 +168,14 @@ it("reads typed inclusive daily contributions and validates conditional polling 
 	expect((await request("", bearer, "*", "GET", "z".repeat(21))).status).toBe(403);
 	expect((await request("", bearer, "*", "POST")).status).toBe(405);
 	expect((await request("", bearer, "*", "HEAD")).status).toBe(405);
-	expect(
-		(
-			await fetch(`${base}/api/v1/accounts/${account}/contributions/unknown`, {
-				headers: { Authorization: `Bearer ${bearer}` },
-			})
-		).status,
-	).toBe(404);
-	expect(await (await fetch("http://127.0.0.1:17046/_count")).text()).toBe(count);
-	expect(saved()).toEqual(before);
+	expect((await machineApi(`v1/accounts/${account}/contributions/unknown`, bearer)).status).toBe(
+		404,
+	);
+	expect(await githubHitCount()).toBe(count);
+	expect(rows(stateSql)).toEqual(before);
 });
 
 it("retains calendar provenance on failed refresh and reports missing calendars without fabricated zeros", async () => {
-	marker();
 	snapshot.contributionStatus = "unavailable";
 	snapshot.window.until = "2026-10-21T12:00:00.000Z";
 	delete snapshot.contribution?.days[0]?.types;
