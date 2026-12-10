@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./errors";
 import { createGithubClient } from "./github-client";
-import { contributionCalendarChunkWindows, contributionWindow } from "./refresh-calendar";
-import { transport } from "./refresh-collection/transport";
-import type { CollectionContext } from "./refresh-collection-contract";
 import {
-	collectContributionCalendar,
+	contributionCalendarChunkWindows,
+	contributionWindow,
 	dedupeChunkContributionDays,
-} from "./refresh-contribution-calendar";
+} from "./refresh-calendar";
+import { collectContributionCalendar } from "./refresh-collection/account";
+import type { CollectionContext } from "./refresh-collection/model";
+import { transport } from "./refresh-collection/transport";
 
 const now = "2026-10-29T04:00:00.000Z";
 

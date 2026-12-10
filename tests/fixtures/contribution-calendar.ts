@@ -1,5 +1,7 @@
-import { contributionDates } from "../../apps/web/src/server/lib/factory-contributions";
-import { contributionWindow } from "../../apps/web/src/server/lib/refresh-calendar";
+import {
+	contributionDates,
+	contributionWindow,
+} from "../../apps/web/src/server/lib/refresh-calendar";
 
 export function annualContributionCalendar(anchor: string, count = 0) {
 	const window = contributionWindow(anchor);

@@ -8,10 +8,10 @@ import { readActivity } from "../activity-store";
 import { createDb } from "../db/d1";
 import { readFactoryResource } from "../machine-observations";
 import { readSources } from "../machine-sources";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { refreshDays } from "../refresh-params";
 import { assemblePages, type SnapshotPage } from "../snapshot-pages";
 import { collectRepository } from "./index";
+import type { CollectionContext } from "./model";
 import { blankDay, blankMetrics } from "./model";
 import { dayStatements, publish, resourceStatement, snapshots } from "./store";
 

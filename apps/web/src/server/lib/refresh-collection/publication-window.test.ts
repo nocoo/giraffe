@@ -8,9 +8,9 @@ import { createApp } from "../../index";
 import { createDb } from "../db/d1";
 import { readFactoryResource } from "../machine-observations";
 import { readSources } from "../machine-sources";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { parseRefreshParams, refreshDays } from "../refresh-params";
 import { collectAccount, collectRepository } from "./index";
+import type { CollectionContext } from "./model";
 import { windowOf } from "./model";
 
 const accountAt = "2026-10-29T04:00:00.000Z";

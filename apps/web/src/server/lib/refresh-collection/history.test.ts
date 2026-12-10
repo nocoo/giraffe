@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RefreshDay } from "../../../lib/refresh-types";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { calendarDayBounds } from "../refresh-params";
-import { canVerifyDefaultBranchCiFailures } from "./factory-day-metrics";
+import { canVerifyDefaultBranchCiActions } from "./factory-day-metrics";
 import {
 	actionRepairDays,
 	actionsDayMissingBranch,
@@ -13,6 +12,7 @@ import {
 	refreshDayBounds,
 	reusableDayObservation,
 } from "./history";
+import type { CollectionContext } from "./model";
 import { blankDay, type DayObservation } from "./model";
 
 const day = (date: string): RefreshDay => ({
@@ -245,7 +245,7 @@ describe("action repair and audit", () => {
 				until: day("2026-10-28").until,
 			}),
 		};
-		expect(canVerifyDefaultBranchCiFailures(observationRow)).toBe(false);
+		expect(canVerifyDefaultBranchCiActions(observationRow)).toBe(false);
 		expect(
 			auditActionsObservations(
 				"owner/repo",

@@ -3,7 +3,7 @@ import type { FactoryDay } from "../../../lib/factory-types";
 import {
 	accumulateActionMetrics,
 	accumulateIssuePrMetrics,
-	canVerifyDefaultBranchCiFailures,
+	canVerifyDefaultBranchCiActions,
 	metricsFromStoredDayObservations,
 	recomputeDefaultBranchCiFromActionsRow,
 	seedOutsideWindowMetrics,
@@ -300,9 +300,9 @@ describe("factory day metrics from stored observations", () => {
 	});
 
 	it("reports when stored actions can verify default-branch ciFailure", () => {
-		expect(canVerifyDefaultBranchCiFailures(undefined)).toBe(false);
+		expect(canVerifyDefaultBranchCiActions(undefined)).toBe(false);
 		expect(
-			canVerifyDefaultBranchCiFailures({
+			canVerifyDefaultBranchCiActions({
 				day: day.date,
 				dimension: "actions",
 				status: "partial",
@@ -321,9 +321,9 @@ describe("factory day metrics from stored observations", () => {
 			}),
 			fetched_at: "2026-10-31T04:00:00.000Z",
 		};
-		expect(canVerifyDefaultBranchCiFailures(withBranch)).toBe(true);
+		expect(canVerifyDefaultBranchCiActions(withBranch)).toBe(true);
 		expect(
-			canVerifyDefaultBranchCiFailures({ ...withBranch, payload: JSON.stringify({ items: [] }) }),
+			canVerifyDefaultBranchCiActions({ ...withBranch, payload: JSON.stringify({ items: [] }) }),
 		).toBe(false);
 		const missingBranch: DayObservation = {
 			...withBranch,
@@ -333,7 +333,7 @@ describe("factory day metrics from stored observations", () => {
 				until: day.until,
 			}),
 		};
-		expect(canVerifyDefaultBranchCiFailures(missingBranch)).toBe(false);
+		expect(canVerifyDefaultBranchCiActions(missingBranch)).toBe(false);
 	});
 
 	it("returns zero ciFailure from cache when action runs lack head_branch metadata", () => {

@@ -1,9 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import { createDb } from "../db/d1";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { refreshDays } from "../refresh-params";
-import type { DayObservation } from "./model";
+import type { CollectionContext, DayObservation } from "./model";
 import { dayStatements } from "./store";
 
 const now = "2026-10-29T06:00:00.000Z";

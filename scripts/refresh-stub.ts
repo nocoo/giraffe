@@ -1,4 +1,4 @@
-import { contributionDates } from "../apps/web/src/server/lib/factory-contributions";
+import { contributionDates } from "../apps/web/src/lib/factory-types";
 
 export function refreshGraphqlStub(
 	query: string,

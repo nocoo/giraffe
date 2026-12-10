@@ -10,13 +10,13 @@ import { createDb, type Db } from "./lib/db/d1";
 import { ApiError, jsonError } from "./lib/errors";
 import { savedAnnualCalendarCoverage } from "./lib/refresh-calendar";
 import { collectAccount, collectRepository } from "./lib/refresh-collection";
+import type { AccountCollectionResult, CollectionResult } from "./lib/refresh-collection/model";
 import {
 	catalogRepository,
 	publish as publishAccountSnapshot,
 	savedAccountPublication,
 } from "./lib/refresh-collection/store";
 import { transportFailure } from "./lib/refresh-collection/transport";
-import type { AccountCollectionResult, CollectionResult } from "./lib/refresh-collection-contract";
 import { parseRefreshParams, refreshDays } from "./lib/refresh-params";
 import {
 	activeRefreshRun,

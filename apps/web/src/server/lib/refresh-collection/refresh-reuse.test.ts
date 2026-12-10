@@ -5,10 +5,10 @@ import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { FactoryRepo, FactorySnapshot } from "../../../lib/factory-types";
 import type { RefreshDay, RefreshDimension, RefreshParams } from "../../../lib/refresh-types";
 import { readFactoryResource } from "../machine-observations";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { refreshDays } from "../refresh-params";
 import { assemblePages, type SnapshotPage } from "../snapshot-pages";
 import { collectAccount, collectRepository } from "./index";
+import type { CollectionContext } from "./model";
 import { collectionDb } from "./store";
 
 const now = "2026-10-29T04:00:00.000Z";

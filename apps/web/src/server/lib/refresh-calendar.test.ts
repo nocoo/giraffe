@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { FactorySnapshot } from "../../lib/factory-types";
-import { contributionDates } from "./factory-contributions";
 import {
 	annualCalendarCoverage,
 	contributionCalendarChunkWindows,
 	contributionChunkFailedDates,
+	contributionDates,
 	contributionFailureCode,
 	contributionStatusFromMaterializedCalendar,
 	contributionWindow,

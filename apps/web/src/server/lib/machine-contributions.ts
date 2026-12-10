@@ -2,9 +2,9 @@ import { snapshotFreshness } from "../../lib/snapshot-freshness";
 import { composeContent, storedContent } from "./content-version";
 import type { Db } from "./db/d1";
 import { ApiError } from "./errors";
-import { contributionDate, contributionDates, contributionTypes } from "./factory-contributions";
 import { observationEnvelope } from "./machine-observations";
 import { assertMachineQuery } from "./read-body";
+import { contributionDate, contributionDates, contributionTypes } from "./refresh-calendar";
 import { savedAccountPublication } from "./refresh-collection/store";
 import {
 	decodePublication,

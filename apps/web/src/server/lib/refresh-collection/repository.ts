@@ -12,7 +12,6 @@ import {
 	mapReleases,
 	mapRepoDetails,
 } from "../github-map";
-import type { CollectionContext, CollectionResult } from "../refresh-collection-contract";
 import {
 	collectItems,
 	collectReleases,
@@ -25,13 +24,11 @@ import {
 	accumulateActionMetrics,
 	accumulateIssuePrMetrics,
 	canVerifyDefaultBranchCiActions,
-	seedOutsideWindowMetrics,
-} from "./factory-day-metrics";
-import {
 	factoryDayMetricsZeroGuardEnabled,
 	guardFactoryDayMetrics,
 	resyncFactoryMetricsTotals,
-} from "./factory-metrics-zero-guard";
+	seedOutsideWindowMetrics,
+} from "./factory-day-metrics";
 import {
 	actionsDayMissingBranch,
 	auditActionsObservations,
@@ -44,6 +41,24 @@ import {
 	refreshDayBounds,
 } from "./history";
 import {
+	blankDay,
+	blankMetrics,
+	type Catalog,
+	type CollectionContext,
+	type CollectionResult,
+	count,
+	type DayObservation,
+	dayItems,
+	event,
+	factoryRepo,
+	inDay,
+	type Node,
+	object,
+	observationPayload,
+	untilExclusive,
+	windowOf,
+} from "./model";
+import {
 	closedIssueSearchQuery,
 	dropStaleOpen,
 	lifecycleEvents,
@@ -52,29 +67,18 @@ import {
 	mergedPrSearchQuery,
 	mergeLifecycleRaw,
 	openedPrSearchQuery,
-} from "./lifecycle";
+	repositoryQuery,
+} from "./queries";
 import {
-	blankDay,
-	blankMetrics,
-	type Catalog,
-	count,
-	type DayObservation,
-	event,
-	factoryRepo,
-	type Node,
-	object,
-	windowOf,
-} from "./model";
-import { repositoryQuery } from "./queries";
-import { applyResourceStorageLimit } from "./resource-storage-limit";
-import { collectionDb, dayStatements, publish, resourceStatement, snapshots } from "./store";
+	applyResourceStorageLimit,
+	collectionDb,
+	dayStatements,
+	publish,
+	resourceStatement,
+	snapshots,
+} from "./store";
 import { transport } from "./transport";
 
-const inDay = (value: string | null | undefined, since: string, until: string) =>
-	value !== null &&
-	value !== undefined &&
-	Date.parse(value) >= Date.parse(since) &&
-	Date.parse(value) < Date.parse(until);
 function partialBoundaryDay(context: CollectionContext, oldestAt: string): string {
 	const hit = context.days.find((day) => inDay(oldestAt, day.since, day.until));
 	if (hit) return hit.date;
@@ -112,15 +116,10 @@ function observationForDay(
 		return { status: "partial" as const, reason: result.reason, count: null };
 	}
 	return {
-		status: (unavailableTerminal ? "complete" : result.status) as DayObservation["status"],
+		status: result.status,
 		reason: result.reason,
 		count: result.status === "complete" ? items.length : null,
 	};
-}
-function dayItems(items: FactoryEvent[], since: string, until: string) {
-	return items.filter((item) =>
-		[item.at, item.createdAt, item.closedAt, item.mergedAt].some((at) => inDay(at, since, until)),
-	);
 }
 function mappedRows(stream: string, raw: Node[], repo: string) {
 	if (stream === "issues")
@@ -244,16 +243,12 @@ export async function collectRepository(
 	const variables: Node = { id: saved.repo_id };
 	for (const [index, day] of commitDays.entries()) {
 		variables[`since${index}`] = day.since;
-		variables[`until${index}`] = new Date(Date.parse(day.until) - 1).toISOString();
+		variables[`until${index}`] = untilExclusive(day.until);
 	}
-	const restOnly =
-		needed.length > 0 &&
-		needed.every((dimension) => dimension === "actions" || dimension === "alerts");
-	const prior = priorRow ? { payload: priorRow.payload } : null;
 	const metadataQuery =
 		context.run.params.force ||
 		needed.some((dimension) => dimension !== "actions" && dimension !== "alerts") ||
-		(restOnly && (prior === null || context.run.params.force));
+		(needed.length > 0 && priorRow === undefined);
 	const lifecycleRange = lifecycleSearchRange(context.days);
 	const wantLifecycle =
 		metadataQuery === true &&
@@ -348,7 +343,7 @@ export async function collectRepository(
 						(row) =>
 							row.dimension === dimension &&
 							row.status === "complete" &&
-							object(JSON.parse(row.payload)).inventoryComplete === true,
+							observationPayload(row).inventoryComplete === true,
 					)
 					.map((row) => row.fetched_at)
 					.sort()
@@ -368,45 +363,34 @@ export async function collectRepository(
 					dimension === "issues"
 						? count(object(raw.openIssues).totalCount)
 						: count(object(raw.openPrs).totalCount);
-				const collectedOpen = result.raw.filter((row) => row.state === "OPEN").length;
-				if (
-					result.inventoryComplete === true &&
-					expectedOpen !== null &&
-					collectedOpen !== expectedOpen
-				) {
+				const markInventoryMismatch = () => {
 					result = {
 						...result,
 						inventoryComplete: false,
 						status: result.status === "complete" ? "partial" : result.status,
 						reason: result.reason ?? "inventory_count_mismatch",
 					};
-				}
-				if (result.inventoryComplete === true) {
-					if (lifecycleRaw) {
-						mergeLifecycleRaw(
-							merged,
-							dimension === "prs" ? lifecycleRaw.merged : lifecycleRaw.closed,
-							dimension,
-						);
-					}
-					dropStaleOpen(merged, fetchedOpenIds);
-					if (expectedOpen !== null) {
-						const openInMerged = [...merged.values()].filter((row) => row.state === "OPEN").length;
-						if (openInMerged !== expectedOpen) {
-							result = {
-								...result,
-								inventoryComplete: false,
-								status: result.status === "complete" ? "partial" : result.status,
-								reason: result.reason ?? "inventory_count_mismatch",
-							};
-						}
-					}
-				} else if (lifecycleRaw) {
+				};
+				if (
+					result.inventoryComplete === true &&
+					expectedOpen !== null &&
+					result.raw.filter((row) => row.state === "OPEN").length !== expectedOpen
+				)
+					markInventoryMismatch();
+				if (lifecycleRaw) {
 					mergeLifecycleRaw(
 						merged,
 						dimension === "prs" ? lifecycleRaw.merged : lifecycleRaw.closed,
 						dimension,
 					);
+				}
+				if (result.inventoryComplete === true) {
+					dropStaleOpen(merged, fetchedOpenIds);
+					if (
+						expectedOpen !== null &&
+						[...merged.values()].filter((row) => row.state === "OPEN").length !== expectedOpen
+					)
+						markInventoryMismatch();
 				}
 				const lifecycle = lifecycleRaw ? lifecycleEvents(lifecycleRaw, dimension) : [];
 				if (lifecycleRaw?.truncated && result.status === "complete") {
@@ -479,12 +463,12 @@ export async function collectRepository(
 						return inWindow;
 					})()
 				: context.days;
+		const streamEvents = [...result.items];
+		for (const item of result.lifecycle ?? []) {
+			if (!streamEvents.some((existing) => existing.id === item.id)) streamEvents.push(item);
+		}
 		for (const day of observationDays) {
 			if (!dayNeedsRefresh(context, previous, day, dimension)) continue;
-			const streamEvents = [...result.items];
-			for (const item of result.lifecycle ?? []) {
-				if (!streamEvents.some((existing) => existing.id === item.id)) streamEvents.push(item);
-			}
 			const items =
 				dimension === "alerts"
 					? result.items
@@ -533,7 +517,7 @@ export async function collectRepository(
 				second.fetched_at.localeCompare(first.fetched_at) || second.day.localeCompare(first.day),
 		)[0];
 	const latestAlertPayload = latestAlert
-		? (JSON.parse(latestAlert.payload) as { since: string; until: string; items: FactoryEvent[] })
+		? (observationPayload(latestAlert) as { since: string; until: string; items: FactoryEvent[] })
 		: null;
 	const dimensions = REFRESH_DIMENSIONS.filter(
 		(dimension) =>
@@ -596,20 +580,16 @@ export async function collectRepository(
 		for (const day of retainedDays) {
 			const row = current.get(`${day.date}:${dimension}`);
 			if (!row) continue;
-			const value = JSON.parse(row.payload) as { count: number | null; items: FactoryEvent[] };
+			const value = observationPayload(row) as { count: number | null; items: FactoryEvent[] };
 			if (dimension !== "alerts") for (const item of value.items) items.set(item.id, item);
-			if (!windowDayDates.has(day.date)) continue;
-			if (row.status !== "complete") continue;
-			const dayBounds = retainedDays.find((entry) => entry.date === row.day);
-			if (!dayBounds) continue;
-			const bounds = refreshDayBounds(row.day, context.run.params.timezone, current, dayBounds);
+			if (!windowDayDates.has(day.date) || row.status !== "complete") continue;
+			const bounds = refreshDayBounds(row.day, context.run.params.timezone, current, day);
 			const metrics = repo.metrics.days[row.day] ?? blankDay();
 			if (dimension === "commits") {
 				metrics.commits = Number(value.count);
 			}
 			const lifecycleMetric = results.get(dimension)?.lifecycle ?? [];
 			if (dimension === "issues" || dimension === "prs") {
-				const stream = dimension === "issues" ? "issues" : "prs";
 				const streamItems = dayItems(
 					[
 						...value.items,
@@ -622,7 +602,7 @@ export async function collectRepository(
 				);
 				accumulateIssuePrMetrics(
 					metrics,
-					stream,
+					dimension,
 					streamItems,
 					lifecycleMetric,
 					bounds,
@@ -643,12 +623,7 @@ export async function collectRepository(
 		const resource: FactoryStreamData = applyResourceStorageLimit(
 			{
 				runId: context.run.id,
-				items:
-					dimension === "issues" || dimension === "prs"
-						? (streamInventory ?? [...items.values()])
-						: dimension === "actions"
-							? [...items.values()]
-							: [...items.values()],
+				items: streamInventory ?? [...items.values()],
 				next: null,
 				ranges: detailCoverage.completeWindows,
 				coverage: detailCoverage,
@@ -693,11 +668,9 @@ export async function collectRepository(
 						repo_id: saved.repo_id,
 						...security,
 						truncated:
-							dimension === "alerts"
+							dimension === "alerts" || dimension === "actions"
 								? result.truncated === true
-								: dimension === "actions"
-									? result.truncated === true
-									: result.status !== "complete" || inventoryComplete === false,
+								: result.status !== "complete" || inventoryComplete === false,
 						inventory_complete: inventoryComplete,
 						unavailable: result.status === "unavailable",
 						window: windowOf(context),

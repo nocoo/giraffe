@@ -2,7 +2,7 @@ import type { RefreshFailureDetail } from "../../../lib/refresh-types";
 import { ApiError } from "../errors";
 import { createGithubClient, type GithubClient } from "../github-client";
 import { githubUnavailability } from "../github-unavailable";
-import type { CollectionContext, RequestBreakdown } from "../refresh-collection-contract";
+import type { CollectionContext, RequestBreakdown } from "./model";
 
 type GraphqlError = GithubClient["graphqlErrors"][number];
 export type TransportFailure = RefreshFailureDetail;

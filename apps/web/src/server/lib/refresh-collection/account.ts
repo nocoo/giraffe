@@ -1,7 +1,7 @@
 import type { FactorySnapshot } from "../../../lib/factory-types";
 import type { RefreshFailureDetail } from "../../../lib/refresh-types";
 import { ApiError } from "../errors";
-import { MAX_FETCHES, TruncatedError } from "../github-client";
+import { type GithubClient, MAX_FETCHES, TruncatedError } from "../github-client";
 import { mapRepos } from "../github-map";
 import {
 	annualCalendarCoverage,
@@ -9,11 +9,16 @@ import {
 	contributionFailureCode,
 	contributionStatusFromMaterializedCalendar,
 	contributionWindow,
+	dedupeChunkContributionDays,
+	materializeContributionDays,
+	mergeChunkedContributionDays,
+	type RefreshCalendarWindow,
 } from "../refresh-calendar";
-import type { AccountCollectionResult, CollectionContext } from "../refresh-collection-contract";
-import { collectContributionCalendar } from "../refresh-contribution-calendar";
 import { publishedFactory } from "../saved-read";
 import {
+	type AccountCollectionResult,
+	type CollectionContext,
+	calendarDate,
 	catalogPayload,
 	count,
 	type Node,
@@ -25,9 +30,159 @@ import {
 	text,
 	windowOf,
 } from "./model";
-import { accountCatalogQuery } from "./queries";
+import { accountCatalogQuery, contributionCalendarQuery } from "./queries";
 import { catalog, collectionDb, publish, savedAccountPublication, snapshots } from "./store";
-import { transport } from "./transport";
+import { type TransportFailure, transport, transportFailure } from "./transport";
+
+type ContributionDay = NonNullable<FactorySnapshot["contribution"]>["days"][number];
+type GraphqlRequest = <Result>(
+	operation: (client: GithubClient) => Promise<Result>,
+	dimension?: string,
+) => Promise<Result>;
+
+export type ContributionChunkFailure = {
+	code:
+		| "contributions:chunk_empty"
+		| "contributions:chunk_github_error"
+		| "contributions:chunk_truncated";
+	chunk: RefreshCalendarWindow;
+	detail: TransportFailure | null;
+};
+
+const parseCalendarDays = (data: unknown) => {
+	const collection = object(object(object(data).viewer).contributionsCollection);
+	const calendar = object(collection.contributionCalendar);
+	return {
+		restricted: count(collection.restrictedContributionsCount),
+		days: nodes(calendar.weeks).flatMap((week) =>
+			nodes(week.contributionDays).flatMap((day) => {
+				const countValue = count(day.contributionCount);
+				const date = text(day.date);
+				return countValue === null || !date ? [] : [{ date, count: Number(countValue) }];
+			}),
+		),
+	};
+};
+
+export async function collectContributionCalendar(
+	context: CollectionContext,
+	calendarWindow: RefreshCalendarWindow,
+	priorDays: Array<{ date: string; count: number }> | undefined,
+	request: GraphqlRequest,
+): Promise<{
+	rawObserved: Array<{ date: string; count: number }>;
+	materializedDays: ContributionDay[];
+	partial: boolean;
+	failedRanges: RefreshCalendarWindow[];
+	restricted: number | null;
+	retainPrior: boolean;
+	chunkFailures: ContributionChunkFailure[];
+}> {
+	const timezone = context.run.params.timezone;
+	const chunks = contributionCalendarChunkWindows(calendarWindow, timezone);
+	const fetched: Array<{ date: string; count: number; chunkIndex: number }> = [];
+	const failedRanges: RefreshCalendarWindow[] = [];
+	const chunkFailures: ContributionChunkFailure[] = [];
+	let restricted: number | null = null;
+	for (const [chunkIndex, chunk] of chunks.entries()) {
+		try {
+			const data = await request(
+				(github) =>
+					github.githubGraphql(context.token, contributionCalendarQuery, {
+						since: chunk.since,
+						until: chunk.until,
+					}),
+				"contributions",
+			);
+			const parsed = parseCalendarDays(data);
+			restricted = parsed.restricted ?? restricted;
+			if (!parsed.days.length) {
+				failedRanges.push(chunk);
+				chunkFailures.push({ code: "contributions:chunk_empty", chunk, detail: null });
+				continue;
+			}
+			for (const day of parsed.days) fetched.push({ ...day, chunkIndex });
+		} catch (error) {
+			const code =
+				error instanceof TruncatedError
+					? "contributions:chunk_truncated"
+					: error instanceof ApiError && error.code === "github_error"
+						? "contributions:chunk_github_error"
+						: null;
+			if (!code) throw error;
+			failedRanges.push(chunk);
+			chunkFailures.push({ code, chunk, detail: transportFailure(error) });
+		}
+	}
+	let rawObserved = dedupeChunkContributionDays(chunks, timezone, fetched);
+	const empty = (retainPrior: boolean) => ({
+		rawObserved: [],
+		materializedDays: [],
+		partial: true,
+		failedRanges,
+		restricted,
+		retainPrior,
+		chunkFailures,
+	});
+	const allChunksFailed = chunks.length > 0 && failedRanges.length === chunks.length;
+	if (!rawObserved.length && priorDays?.length && allChunksFailed) return empty(true);
+	if (!rawObserved.length) {
+		try {
+			const data = await request(
+				(github) =>
+					github.githubGraphql(context.token, contributionCalendarQuery, {
+						since: calendarWindow.since,
+						until: calendarWindow.until,
+					}),
+				"contributions",
+			);
+			const parsed = parseCalendarDays(data);
+			restricted = parsed.restricted ?? restricted;
+			if (parsed.days.length) {
+				rawObserved = [...new Map(parsed.days.map((day) => [day.date, day])).values()].sort(
+					(left, right) => left.date.localeCompare(right.date),
+				);
+				return {
+					rawObserved,
+					materializedDays:
+						materializeContributionDays(context.now, calendarWindow, rawObserved) ?? [],
+					partial: true,
+					failedRanges,
+					restricted,
+					retainPrior: false,
+					chunkFailures,
+				};
+			}
+		} catch (error) {
+			if (
+				!(
+					error instanceof TruncatedError ||
+					(error instanceof ApiError && error.code === "github_error")
+				)
+			)
+				throw error;
+		}
+		return empty(Boolean(priorDays?.length));
+	}
+	const materializedDays = failedRanges.length
+		? mergeChunkedContributionDays(
+				calendarWindow,
+				context.now,
+				priorDays,
+				rawObserved,
+				failedRanges,
+			).days
+		: (materializeContributionDays(context.now, calendarWindow, rawObserved) ?? []);
+	return {
+		rawObserved,
+		materializedDays,
+		partial: failedRanges.length > 0,
+		failedRanges,
+		restricted,
+		retainPrior: false,
+		chunkFailures,
+	};
+}
 
 const contributionGraphqlPath = (path: string[]) =>
 	path.join("\0").includes("contributionsCollection");
@@ -93,12 +248,7 @@ export async function collectAccount(context: CollectionContext): Promise<Accoun
 		if (!after || cursors.has(after) || pages >= 35 || pages >= catalogFetchBudget) break;
 		cursors.add(after);
 	} while (after);
-	const date = new Intl.DateTimeFormat("en-CA", {
-		timeZone: context.run.params.timezone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).format(new Date(context.now));
+	const date = calendarDate(context.now, context.run.params.timezone);
 	const priorAccount = await savedAccountPublication(db, context.account.id);
 	const priorFactory = await publishedFactory(db, context.account.id).catch(async () => {
 		const row = await db
@@ -236,11 +386,7 @@ export async function collectAccount(context: CollectionContext): Promise<Accoun
 						resource: "graphql",
 						observedAt: context.now,
 					},
-		contribution: retainPriorUnchanged
-			? (retainedContribution ?? null)
-			: hasFreshCalendar
-				? freshContribution
-				: (retainedContribution ?? null),
+		contribution: hasFreshCalendar ? freshContribution : (retainedContribution ?? null),
 		contributionStatus: retainPriorUnchanged
 			? "partial"
 			: contributionStatusFromMaterializedCalendar(

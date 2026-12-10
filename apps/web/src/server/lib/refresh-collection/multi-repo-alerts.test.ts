@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { collectAccount, collectRepository } from "./index";
+import type { CollectionContext } from "./model";
 
 const now = "2026-10-29T04:00:00.000Z";
 const later = "2026-10-30T04:00:00.000Z";

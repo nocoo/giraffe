@@ -6,8 +6,43 @@ import type {
 	FactoryRepo,
 	FactoryStreamName,
 } from "../../../lib/factory-types";
+import type {
+	RefreshActionsObservationAudit,
+	RefreshDay,
+	RefreshFailureDetail,
+	RefreshMetricGuardEvent,
+	RefreshRun,
+} from "../../../lib/refresh-types";
+import type { Env } from "../../env";
+import type { AccountRow } from "../db/accounts";
 import { ApiError } from "../errors";
-import type { CollectionContext } from "../refresh-collection-contract";
+
+export type RequestBreakdown = { graphql: number; rest: number };
+export type CollectionContext = {
+	env: Env;
+	account: AccountRow;
+	token: string;
+	run: RefreshRun;
+	days: RefreshDay[];
+	now: string;
+	onRequests?: (count: number, breakdown: RequestBreakdown) => void;
+	onFailures?: (failures: RefreshFailureDetail[]) => void;
+	onMetricGuard?: (event: RefreshMetricGuardEvent) => void;
+	/** When false, persist pending writes but skip factory/aggregate publication head. */
+	publishFactorySnapshot?: boolean;
+};
+export type CollectionResult = {
+	requests: number;
+	requestBreakdown: RequestBreakdown;
+	partial: boolean;
+	reasons: string[];
+	actionsObservationAudit?: RefreshActionsObservationAudit;
+};
+export type AccountCollectionResult = CollectionResult & {
+	repos: string[];
+	aReused?: boolean;
+	failures?: RefreshFailureDetail[];
+};
 
 export type Node = Record<string, unknown>;
 export type Catalog = {
@@ -31,6 +66,34 @@ export const nodes = (value: unknown): Node[] => (Array.isArray(value) ? value.m
 export const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 export const count = (value: unknown): number | null =>
 	typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+export const untilExclusive = (iso: string) => new Date(Date.parse(iso) - 1).toISOString();
+export const toGithubSecond = (iso: string) => iso.replace(/\.\d{3}Z$/, "Z");
+export const calendarDate = (value: string, timezone: string) =>
+	new Intl.DateTimeFormat("en-CA", {
+		timeZone: timezone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).format(new Date(value));
+export const inDay = (value: string | null | undefined, since: string, until: string) =>
+	value !== null &&
+	value !== undefined &&
+	Date.parse(value) >= Date.parse(since) &&
+	Date.parse(value) < Date.parse(until);
+export const dayItems = (items: FactoryEvent[], since: string, until: string) =>
+	items.filter((item) =>
+		[item.at, item.createdAt, item.closedAt, item.mergedAt].some((at) => inDay(at, since, until)),
+	);
+
+const observationPayloads = new WeakMap<DayObservation, { raw: string; value: Node }>();
+export function observationPayload(row: DayObservation): Node {
+	const cached = observationPayloads.get(row);
+	if (cached && cached.raw === row.payload) return cached.value;
+	const value = object(JSON.parse(row.payload));
+	observationPayloads.set(row, { raw: row.payload, value });
+	return value;
+}
+
 export const blankDay = (): FactoryDay => ({
 	commits: 0,
 	issueOpened: 0,
@@ -61,7 +124,7 @@ export function windowOf(context: CollectionContext) {
 	if (!first || !last) throw new ApiError(400, "validation_failed", "Refresh days required");
 	return {
 		since: first.since,
-		until: new Date(Date.parse(last.until) - 1).toISOString(),
+		until: untilExclusive(last.until),
 		timezone: context.run.params.timezone,
 	};
 }

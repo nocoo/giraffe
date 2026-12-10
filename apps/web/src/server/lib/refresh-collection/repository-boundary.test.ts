@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RefreshDay } from "../../../lib/refresh-types";
-import type { CollectionContext } from "../refresh-collection-contract";
+import type { CollectionContext } from "./model";
 import { observationBoundaryDay } from "./repository";
 
 const day = (date: string): RefreshDay => ({

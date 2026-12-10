@@ -6,7 +6,7 @@ import {
 	collectAccount,
 	collectRepository,
 } from "../../apps/web/src/server/lib/refresh-collection";
-import type { CollectionContext } from "../../apps/web/src/server/lib/refresh-collection-contract";
+import type { CollectionContext } from "../../apps/web/src/server/lib/refresh-collection/model";
 import { sqliteFixture } from "./sqlite";
 
 export async function refreshActivityFixture() {

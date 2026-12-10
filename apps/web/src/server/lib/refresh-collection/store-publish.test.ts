@@ -4,9 +4,9 @@ import golden from "../../../../../../tests/fixtures/refresh-publication-golden.
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { RefreshMetricGuardEvent } from "../../../lib/refresh-types";
 import { createDb, type Db } from "../db/d1";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { parseRefreshParams, refreshDays } from "../refresh-params";
 import { publicationRetentionStatement } from "../saved-read";
+import type { CollectionContext } from "./model";
 import { publish, shouldReplacePublishedFactorySnapshot } from "./store";
 
 const now = "2026-10-29T06:00:00.000Z";

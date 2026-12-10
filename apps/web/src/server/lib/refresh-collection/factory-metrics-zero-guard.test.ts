@@ -6,7 +6,7 @@ import {
 	factoryDayMetricsZeroGuardEnabled,
 	guardFactoryDayMetrics,
 	resyncFactoryMetricsTotals,
-} from "./factory-metrics-zero-guard";
+} from "./factory-day-metrics";
 import { blankDay } from "./model";
 
 describe("factory day metrics zero guard", () => {

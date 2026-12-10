@@ -1,17 +1,62 @@
 import type { FactoryRepo, FactorySnapshot, FactoryStreamData } from "../../../lib/factory-types";
+import type { RefreshDay } from "../../../lib/refresh-types";
 import { savedContentMeta } from "../content-version";
 import { createDb, type Db } from "../db/d1";
 import { replaceSnapshotStmts } from "../db/snapshots";
 import { ApiError } from "../errors";
 import { savedAnnualCalendarCoverage } from "../refresh-calendar";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { latestSnapshotGroups, type SnapshotPage, splitPages } from "../snapshot-pages";
 import {
 	factoryDayMetricsZeroGuardEnabled,
 	guardFactoryDayMetrics,
 	resyncFactoryMetricsTotals,
-} from "./factory-metrics-zero-guard";
-import { type Catalog, type DayObservation, type Node, windowOf } from "./model";
+} from "./factory-day-metrics";
+import {
+	type Catalog,
+	type CollectionContext,
+	type DayObservation,
+	type Node,
+	observationPayload,
+	windowOf,
+} from "./model";
+
+const RESOURCE_PAGE_BYTES = 1_500_000;
+
+export function applyResourceStorageLimit(
+	resource: FactoryStreamData,
+	dimension: string,
+	retainedDays: RefreshDay[],
+	current: Map<string, DayObservation>,
+): FactoryStreamData {
+	const retainedItems =
+		dimension === "commits" || dimension === "alerts"
+			? 0
+			: retainedDays.reduce((total, day) => {
+					const row = current.get(`${day.date}:${dimension}`);
+					if (row?.status !== "complete") return total;
+					const items = observationPayload(row).items;
+					return total + (Array.isArray(items) ? items.length : 0);
+				}, 0);
+	if (retainedItems <= resource.items.length) return resource;
+	const sample = JSON.stringify({ items: resource.items, coverage: resource.coverage, ranges: [] });
+	const bytesPerItem =
+		resource.items.length > 0
+			? Math.ceil(new TextEncoder().encode(sample).length / resource.items.length)
+			: 0;
+	if (bytesPerItem * retainedItems <= RESOURCE_PAGE_BYTES) return resource;
+	return {
+		...resource,
+		ranges: [],
+		coverage: {
+			...resource.coverage,
+			status: "limited",
+			reason: "storage_limit",
+			completeWindows: [],
+			availableWindows: [],
+			inventoryComplete: false,
+		},
+	};
+}
 
 export const collectionDb = (context: CollectionContext) =>
 	createDb(context.env.DB, undefined, 600);
@@ -63,7 +108,6 @@ export function dayStatements(
 	id: string,
 	rows: DayObservation[],
 ) {
-	const maxBytes = 1_500_000;
 	const encoder = new TextEncoder();
 	const batches: string[] = [];
 	let current: string[] = [];
@@ -71,9 +115,9 @@ export function dayStatements(
 	for (const row of rows) {
 		const encoded = JSON.stringify(row);
 		const size = encoder.encode(encoded).length;
-		if (size + 2 > maxBytes)
+		if (size + 2 > RESOURCE_PAGE_BYTES)
 			throw new ApiError(500, "db_error", "day observation exceeds write capacity");
-		if (bytes + size + (current.length ? 1 : 0) > maxBytes) {
+		if (bytes + size + (current.length ? 1 : 0) > RESOURCE_PAGE_BYTES) {
 			batches.push(`[${current.join(",")}]`);
 			current = [];
 			bytes = 2;
@@ -97,7 +141,7 @@ export async function resourceStatement(
 	stream: string,
 	payload: FactoryStreamData,
 ) {
-	if (new TextEncoder().encode(JSON.stringify(payload)).length > 1_500_000) {
+	if (new TextEncoder().encode(JSON.stringify(payload)).length > RESOURCE_PAGE_BYTES) {
 		const limited = {
 			...payload,
 			ranges: [],
@@ -202,10 +246,7 @@ export async function publish(
 		if (account.contributionStatus === "complete") return "complete";
 		const days = account.contribution?.days ?? [];
 		if (!days.length) return account.contributionStatus ?? "unavailable";
-		const coverage = savedAnnualCalendarCoverage({
-			...account,
-			contribution: account.contribution,
-		});
+		const coverage = savedAnnualCalendarCoverage(account);
 		if (account.contribution?.partial) return "partial";
 		return coverage.complete ? "complete" : "partial";
 	})();
@@ -242,9 +283,7 @@ export async function publish(
 		contributionStatus: retainedContributionStatus,
 		...(retainedContributionObservation
 			? { contributionObservation: retainedContributionObservation }
-			: account.contributionObservation
-				? { contributionObservation: account.contributionObservation }
-				: {}),
+			: {}),
 		window: windowOf(context),
 		runId: context.run.id,
 		repos,

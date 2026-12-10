@@ -3,8 +3,8 @@ import { annualContributionCalendar } from "../../../../../../tests/fixtures/con
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import { ApiError } from "../errors";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { collectAccount, collectRepository } from "./index";
+import type { CollectionContext } from "./model";
 import { dimensionOfGraphqlPath, transportFailure } from "./transport";
 
 const now = "2026-10-29T04:00:00.000Z";

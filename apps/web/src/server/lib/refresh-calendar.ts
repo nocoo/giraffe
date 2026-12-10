@@ -1,12 +1,36 @@
-import type { FactorySnapshot } from "../../lib/factory-types";
-import { contributionDates } from "./factory-contributions";
+import { z } from "zod";
+import {
+	CONTRIBUTION_MAX_DAYS,
+	contributionDates,
+	type FactorySnapshot,
+} from "../../lib/factory-types";
 import { calendarDayBounds } from "./refresh-params";
 
-type ContributionDay = NonNullable<FactorySnapshot["contribution"]>["days"][number];
+export { CONTRIBUTION_MAX_DAYS, contributionDates };
+export const CONTRIBUTION_CALENDAR_CHUNK_DAYS = 28;
+export const contributionDate = z.iso.date();
 
 const DAY_MS = 86_400_000;
+type Contribution = NonNullable<FactorySnapshot["contribution"]>;
+type ContributionDay = Contribution["days"][number];
+type ContributionTypes = NonNullable<ContributionDay["types"]>;
 
-export const CONTRIBUTION_CALENDAR_CHUNK_DAYS = 28;
+const contributionTypeFields = {
+	commits: "totalCommitContributions",
+	issues: "totalIssueContributions",
+	pullRequests: "totalPullRequestContributions",
+	pullRequestReviews: "totalPullRequestReviewContributions",
+	restricted: "restrictedContributionsCount",
+	repositories: "totalRepositoryContributions",
+} as const;
+
+const count = (value: unknown): number | null =>
+	typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+export const contributionTypes = (data: Record<string, unknown> = {}): ContributionTypes =>
+	Object.fromEntries(
+		Object.entries(contributionTypeFields).map(([key, field]) => [key, count(data[field])]),
+	) as ContributionTypes;
 
 export type RefreshCalendarWindow = { since: string; until: string };
 export type RefreshCalendarCoverage = {
@@ -61,6 +85,10 @@ const dateOf = (value: unknown): number | null => {
 const validCount = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+export function datesInContributionWindow(window: RefreshCalendarWindow): string[] {
+	return contributionDates(window.since.slice(0, 10), window.until.slice(0, 10));
+}
+
 export function annualCalendarCoverage(evidence: RefreshCalendarEvidence): RefreshCalendarCoverage {
 	const window = claimedWindow(evidence.window);
 	const canonical = precedingYear(evidence.fetchedAt);
@@ -68,10 +96,9 @@ export function annualCalendarCoverage(evidence: RefreshCalendarEvidence): Refre
 		return { complete: false, reason: "missing", window: null };
 	if (!window || !canonical || !sameWindow(window, canonical))
 		return { complete: false, reason: "window_invalid", window: canonical };
-	const expected = contributionDates(
-		canonical.since.slice(0, 10),
-		canonical.until.slice(0, 10),
-	).map((date) => Date.parse(`${date}T00:00:00.000Z`));
+	const expected = datesInContributionWindow(canonical).map((date) =>
+		Date.parse(`${date}T00:00:00.000Z`),
+	);
 	if (!Array.isArray(evidence.days) || !expected.length)
 		return { complete: false, reason: "dates_invalid", window: canonical };
 	const seen = new Set<number>();
@@ -106,30 +133,34 @@ export function savedAnnualCalendarCoverage(
 	});
 }
 
+const makeContributionDay = (
+	date: string,
+	countValue: number,
+	fetchedAt: string,
+): ContributionDay => ({
+	date,
+	count: countValue,
+	fetchedAt,
+	observedAt: fetchedAt,
+	breakdown: "unavailable",
+});
+
 export function materializeContributionDays(
 	fetchedAt: string,
 	window: RefreshCalendarWindow,
 	rawDays: Array<{ date: string; count: number }>,
 ): ContributionDay[] | null {
 	if (!rawDays.length) return null;
-	const observed = [...new Map(rawDays.map((day) => [day.date, day])).values()].sort(
-		(left, right) => left.date.localeCompare(right.date),
-	);
-	const expected = contributionDates(window.since.slice(0, 10), window.until.slice(0, 10));
+	const expected = datesInContributionWindow(window);
 	if (!expected.length) return null;
-	const byDate = new Map(observed.map((day) => [day.date, day.count]));
-	return expected.map((date) => ({
-		date,
-		count: byDate.get(date) ?? 0,
-		fetchedAt,
-		observedAt: fetchedAt,
-		breakdown: "unavailable" as const,
-	}));
+	const byDate = new Map(rawDays.map((day) => [day.date, day.count]));
+	return expected.map((date) => makeContributionDay(date, byDate.get(date) ?? 0, fetchedAt));
 }
 
 export function contributionFailureCode(coverage: RefreshCalendarCoverage): string {
-	if (coverage.reason === "complete") return "contributions:unavailable";
-	return `contributions:coverage_${coverage.reason}`;
+	return coverage.reason === "complete"
+		? "contributions:unavailable"
+		: `contributions:coverage_${coverage.reason}`;
 }
 
 export function contributionCalendarChunkWindows(
@@ -137,24 +168,19 @@ export function contributionCalendarChunkWindows(
 	timezone: string,
 	maxDays = CONTRIBUTION_CALENDAR_CHUNK_DAYS,
 ): RefreshCalendarWindow[] {
-	const dates = contributionDates(window.since.slice(0, 10), window.until.slice(0, 10));
-	if (!dates.length) return [];
+	const dates = datesInContributionWindow(window);
 	const chunks: RefreshCalendarWindow[] = [];
 	for (let index = 0; index < dates.length; index += maxDays) {
 		const slice = dates.slice(index, index + maxDays);
 		const first = slice[0];
-		const last = slice[slice.length - 1];
-		if (!first || !last) continue;
-		chunks.push({
-			since: calendarDayBounds(first, timezone).since,
-			until: calendarDayBounds(last, timezone).until,
-		});
+		const last = slice.at(-1);
+		if (first && last)
+			chunks.push({
+				since: calendarDayBounds(first, timezone).since,
+				until: calendarDayBounds(last, timezone).until,
+			});
 	}
 	return chunks;
-}
-
-export function datesInContributionWindow(window: RefreshCalendarWindow): string[] {
-	return contributionDates(window.since.slice(0, 10), window.until.slice(0, 10));
 }
 
 export function contributionChunkFailedDates(
@@ -180,43 +206,15 @@ export function mergeChunkedContributionDays(
 	chunkDays: Array<{ date: string; count: number }>,
 	failedRanges: RefreshCalendarWindow[],
 ): { days: ContributionDay[]; partial: boolean; failedRanges: RefreshCalendarWindow[] } {
-	const expected = datesInContributionWindow(window);
 	const priorByDate = new Map((priorDays ?? []).map((day) => [day.date, day.count]));
 	const fetchedByDate = new Map(chunkDays.map((day) => [day.date, day.count]));
 	const failedDates = contributionChunkFailedDates(window, failedRanges);
 	const days: ContributionDay[] = [];
-	for (const date of expected) {
-		if (failedDates.has(date)) {
-			const prior = priorByDate.get(date);
-			if (prior === undefined) continue;
-			days.push({
-				date,
-				count: prior,
-				fetchedAt,
-				observedAt: fetchedAt,
-				breakdown: "unavailable",
-			});
-			continue;
-		}
-		if (fetchedByDate.has(date)) {
-			days.push({
-				date,
-				count: fetchedByDate.get(date) ?? 0,
-				fetchedAt,
-				observedAt: fetchedAt,
-				breakdown: "unavailable",
-			});
-			continue;
-		}
-		const prior = priorByDate.get(date);
-		if (prior === undefined) continue;
-		days.push({
-			date,
-			count: prior,
-			fetchedAt,
-			observedAt: fetchedAt,
-			breakdown: "unavailable",
-		});
+	for (const date of datesInContributionWindow(window)) {
+		const value = failedDates.has(date)
+			? priorByDate.get(date)
+			: (fetchedByDate.get(date) ?? priorByDate.get(date));
+		if (value !== undefined) days.push(makeContributionDay(date, value, fetchedAt));
 	}
 	return { days, partial: failedRanges.length > 0, failedRanges };
 }
@@ -227,6 +225,29 @@ export function contributionStatusFromMaterializedCalendar(
 	partial: boolean,
 ): FactorySnapshot["contributionStatus"] {
 	if (!materializedDays.length) return "unavailable";
-	if (partial || !calendarCoverageComplete) return "partial";
-	return "complete";
+	return partial || !calendarCoverageComplete ? "partial" : "complete";
+}
+
+export function dedupeChunkContributionDays(
+	chunks: RefreshCalendarWindow[],
+	timezone: string,
+	entries: Array<{ date: string; count: number; chunkIndex: number }>,
+): Array<{ date: string; count: number }> {
+	const ranked = new Map<
+		string,
+		{ date: string; count: number; chunkIndex: number; rank: number }
+	>();
+	for (const entry of entries) {
+		const chunk = chunks[entry.chunkIndex];
+		if (!chunk) continue;
+		const bounds = calendarDayBounds(entry.date, timezone);
+		const fullyInside = bounds.since >= chunk.since && bounds.until <= chunk.until ? 1_000_000 : 0;
+		const rank = fullyInside + entry.chunkIndex;
+		const prior = ranked.get(entry.date);
+		if (!prior || entry.chunkIndex > prior.chunkIndex || rank > prior.rank)
+			ranked.set(entry.date, { ...entry, rank });
+	}
+	return [...ranked.values()]
+		.sort((left, right) => left.date.localeCompare(right.date))
+		.map(({ date, count: countValue }) => ({ date, count: countValue }));
 }

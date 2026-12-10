@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { mergeWindows } from "./windows";
+import { mergeWindows } from "./history";
 
 const day = (date: string) => ({
 	since: `${date}T00:00:00.000Z`,

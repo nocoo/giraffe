@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { event } from "./model";
 import {
 	closedIssueSearchQuery,
 	dropStaleOpen,
@@ -9,8 +10,7 @@ import {
 	mergedPrSearchQuery,
 	mergeLifecycleRaw,
 	openedPrSearchQuery,
-} from "./lifecycle";
-import { event } from "./model";
+} from "./queries";
 
 describe("lifecycle search helpers", () => {
 	it("builds Shanghai instant search ranges and repo-scoped queries", () => {

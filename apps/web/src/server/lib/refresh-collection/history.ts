@@ -1,23 +1,50 @@
 import type { FactoryCoverage, FactoryDay, FactoryWindow } from "../../../lib/factory-types";
 import type { RefreshActionsObservationAudit, RefreshDay } from "../../../lib/refresh-types";
-import type { CollectionContext } from "../refresh-collection-contract";
 import { calendarDayBounds } from "../refresh-params";
 import type { Dimension } from "./dimensions";
-import { type DayObservation, object, text, unavailable } from "./model";
-import { mergeWindows } from "./windows";
+import {
+	type CollectionContext,
+	type DayObservation,
+	type Node,
+	observationPayload,
+	text,
+	unavailable,
+	untilExclusive,
+} from "./model";
 
 export const PUBLICATION_DAYS = 90;
+
+export function mergeWindows(windows: FactoryWindow[]): FactoryWindow[] {
+	const merged: FactoryWindow[] = [];
+	for (const window of [...windows].sort(
+		(left, right) => Date.parse(left.since) - Date.parse(right.since),
+	)) {
+		const last = merged.at(-1);
+		if (
+			last &&
+			last.timezone === window.timezone &&
+			Date.parse(window.since) - Date.parse(last.until) <= 1
+		) {
+			merged[merged.length - 1] = {
+				...last,
+				until: Date.parse(window.until) > Date.parse(last.until) ? window.until : last.until,
+			};
+			continue;
+		}
+		merged.push({ ...window });
+	}
+	return merged;
+}
 
 export function reusableDayObservation(row: DayObservation, dimension: string): boolean {
 	if (row.status !== "complete") return false;
 	if (dimension !== "issues" && dimension !== "prs") return true;
-	return object(JSON.parse(row.payload)).inventoryComplete === true;
+	return observationPayload(row).inventoryComplete === true;
 }
 
 function actionItemsMissingBranch(row: DayObservation): boolean {
 	if (row.dimension !== "actions" || row.status !== "complete") return false;
-	const payload = object(JSON.parse(row.payload));
-	const items = payload.items;
+	const items = observationPayload(row).items;
 	if (!Array.isArray(items)) return false;
 	return items.some((item) => {
 		const branch = (item as { activityRun?: { head_branch?: unknown } }).activityRun?.head_branch;
@@ -30,8 +57,8 @@ export function actionsDayMissingBranch(row: DayObservation | undefined): boolea
 }
 
 export function dayBoundsFromObservation(row: DayObservation): RefreshDay {
-	const payload = JSON.parse(row.payload) as { since: string; until: string };
-	return { date: row.day, since: payload.since, until: payload.until };
+	const payload = observationPayload(row);
+	return { date: row.day, since: String(payload.since), until: String(payload.until) };
 }
 
 export function refreshDayBounds(
@@ -115,8 +142,8 @@ export function auditActionsObservations(
 		if (!row) missingObservationDays++;
 		else if (actionItemsMissingBranch(row)) missingBranchDays++;
 		else {
-			const payload = JSON.parse(row.payload) as { items?: unknown };
-			if (!Array.isArray(payload.items) || payload.items.length === 0) missingObservationDays++;
+			const items = observationPayload(row).items;
+			if (!Array.isArray(items) || items.length === 0) missingObservationDays++;
 		}
 	}
 	return { repo, outsideWindowDays, missingObservationDays, missingBranchDays };
@@ -130,8 +157,7 @@ export function publicationDays(
 	const days = new Map<string, RefreshDay>();
 	for (const row of rows) {
 		if (days.has(row.day)) continue;
-		const payload = JSON.parse(row.payload) as { since: string; until: string };
-		days.set(row.day, { date: row.day, since: payload.since, until: payload.until });
+		days.set(row.day, dayBoundsFromObservation(row));
 	}
 	for (const day of context.days) days.set(day.date, day);
 	if (priorMetricDays) {
@@ -156,7 +182,7 @@ export function dayCoverage(
 	const stored = selected.filter((row): row is DayObservation => row !== undefined);
 	const settled = stored
 		.filter((row) => reusableDayObservation(row, dimension))
-		.map((row) => ({ row, payload: object(JSON.parse(row.payload)) }));
+		.map((row) => ({ row, payload: observationPayload(row) }));
 	const available = settled.filter(({ payload }) => payload.unavailable !== true);
 	const settledReason =
 		settled
@@ -171,16 +197,19 @@ export function dayCoverage(
 	const inventoryComplete =
 		dimension === "issues" || dimension === "prs"
 			? (result?.inventoryComplete ??
-				object(JSON.parse(latest?.payload ?? "{}")).inventoryComplete === true)
+				(latest ? observationPayload(latest).inventoryComplete === true : false))
 			: undefined;
-	const sources = new Set(
-		stored.map((row) => text(object(JSON.parse(row.payload)).source) ?? "unknown"),
-	);
+	const sources = new Set(stored.map((row) => text(observationPayload(row).source) ?? "unknown"));
 	const times = stored
 		.filter((row) => row.status !== "unavailable")
 		.map((row) => row.fetched_at)
 		.filter(Boolean)
 		.sort();
+	const windowFor = (payload: Node): FactoryWindow => ({
+		since: String(payload.since),
+		until: untilExclusive(String(payload.until)),
+		timezone: context.run.params.timezone,
+	});
 	return {
 		settled: selected.length > 0 && !missing,
 		coverage: {
@@ -198,25 +227,11 @@ export function dayCoverage(
 			sourceFetchedAt: times.at(-1) ?? null,
 			observed: available.length,
 			...(dimension === "alerts"
-				? {
-						availableWindows: mergeWindows(
-							available.map(({ payload }) => ({
-								since: String(payload.since),
-								until: new Date(Date.parse(String(payload.until)) - 1).toISOString(),
-								timezone: context.run.params.timezone,
-							})),
-						),
-					}
+				? { availableWindows: mergeWindows(available.map(({ payload }) => windowFor(payload))) }
 				: {}),
 			reason:
 				available.length === selected.length ? null : missing ? "missing_days" : settledReason,
-			completeWindows: mergeWindows(
-				settled.map(({ payload }) => ({
-					since: String(payload.since),
-					until: new Date(Date.parse(String(payload.until)) - 1).toISOString(),
-					timezone: context.run.params.timezone,
-				})),
-			),
+			completeWindows: mergeWindows(settled.map(({ payload }) => windowFor(payload))),
 			strategy: needed.includes(dimension) ? "incremental" : "reused",
 		},
 	};

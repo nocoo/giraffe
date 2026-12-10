@@ -1,4 +1,13 @@
 /** GitHub measurements. Null/unavailable is never an observed zero. */
+export const CONTRIBUTION_MAX_DAYS = 367;
+export function contributionDates(since: string, until: string): string[] {
+	const start = Date.parse(`${since}T00:00:00.000Z`);
+	const length = Math.round((Date.parse(`${until}T00:00:00.000Z`) - start) / 86_400_000) + 1;
+	if (!Number.isFinite(length) || length < 1 || length > CONTRIBUTION_MAX_DAYS) return [];
+	return Array.from({ length }, (_, index) =>
+		new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+	);
+}
 export type FactoryWindow = { since: string; until: string; timezone?: string };
 export const FACTORY_STREAMS = [
 	"commits",

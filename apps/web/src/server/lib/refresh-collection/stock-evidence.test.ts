@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CollectionContext } from "../refresh-collection-contract";
+import type { CollectionContext } from "./model";
 import { factoryRepo } from "./model";
 
 const now = "2026-10-28T03:00:00.000Z";

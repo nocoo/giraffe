@@ -7,7 +7,7 @@ import {
 	takeQueueEntry,
 } from "../../../../../../../tests/fixtures/refresh-upstream-queue";
 import { sqliteFixture } from "../../../../../../../tests/fixtures/sqlite";
-import type { CollectionContext } from "../../refresh-collection-contract";
+import type { CollectionContext } from "../model";
 
 export const now = "2026-10-29T04:00:00.000Z";
 const calendarCache = new Map<string, ReturnType<typeof annualContributionCalendar>["calendar"]>();

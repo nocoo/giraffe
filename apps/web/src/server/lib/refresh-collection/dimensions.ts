@@ -3,8 +3,18 @@ import type { RefreshDay } from "../../../lib/refresh-types";
 import type { SecurityFeatures } from "../../../lib/security";
 import { ApiError } from "../errors";
 import { githubUnavailability } from "../github-unavailable";
-import type { CollectionContext } from "../refresh-collection-contract";
-import { count, event, type Node, nodes, object, text, windowOf } from "./model";
+import {
+	type CollectionContext,
+	count,
+	event,
+	type Node,
+	nodes,
+	object,
+	text,
+	toGithubSecond,
+	untilExclusive,
+	windowOf,
+} from "./model";
 import { itemQuery } from "./queries";
 import type { transport } from "./transport";
 
@@ -165,9 +175,6 @@ export function collectReleases(connection: Node, denied: boolean, since: string
 	};
 }
 
-const toGithubSecond = (iso: string) => iso.replace(/\.\d{3}Z$/, "Z");
-const dayUntilExclusive = (until: string) => new Date(Date.parse(until) - 1).toISOString();
-
 export async function collectRest(
 	context: CollectionContext,
 	transport: Transport,
@@ -308,7 +315,7 @@ export async function collectRest(
 		seen.clear();
 		raw.length = 0;
 		for (const day of context.days) {
-			const dayOutcome = await fetchRange(day.since, dayUntilExclusive(day.until));
+			const dayOutcome = await fetchRange(day.since, untilExclusive(day.until));
 			if (dayOutcome === "invalid") return failure(null);
 			if (dayOutcome === "cap") {
 				truncated = true;
@@ -320,7 +327,7 @@ export async function collectRest(
 	const windowDates = new Set(context.days.map((day) => day.date));
 	for (const day of extraActionDays) {
 		if (windowDates.has(day.date)) continue;
-		const dayOutcome = await fetchRange(day.since, dayUntilExclusive(day.until));
+		const dayOutcome = await fetchRange(day.since, untilExclusive(day.until));
 		if (dayOutcome === "invalid") return failure(null);
 		if (dayOutcome === "cap") {
 			truncated = true;

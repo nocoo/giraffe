@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FactoryStreamData } from "../../../lib/factory-types";
 import type { DayObservation } from "./model";
-import { applyResourceStorageLimit } from "./resource-storage-limit";
+import { applyResourceStorageLimit } from "./store";
 
 const day = {
 	date: "2026-10-28",
