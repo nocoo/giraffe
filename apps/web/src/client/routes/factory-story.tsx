@@ -2,7 +2,6 @@ import { SegmentControl } from "@nocoo/basalt";
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
-	ChartLegend,
 	ChartTooltipRow,
 	cartesianAxisProps,
 	chartTooltipProps,
@@ -11,11 +10,8 @@ import {
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "@nocoo/basalt/icons";
 import type { ReactNode } from "react";
 import {
-	Bar,
 	CartesianGrid,
 	Cell,
-	ComposedChart,
-	Line,
 	ReferenceArea,
 	ReferenceLine,
 	Scatter,
@@ -25,10 +21,10 @@ import {
 	YAxis,
 	ZAxis,
 } from "recharts";
-import { ChartFrame, ChartShell } from "../components/layout/charts";
+import { ChartFrame, chartAxisLabel, TimeSeriesChart } from "../components/layout/charts";
 import { LanguageLabel } from "../components/layout/labels";
 import { categoryColor, FLOW_COLORS } from "../lib/chart-theme";
-import { formatDate, formatDayRange } from "../lib/format";
+import { formatDayRange } from "../lib/format";
 import {
 	activityAge,
 	activityQuadrant,
@@ -210,27 +206,6 @@ export function PeriodStrip({
 	);
 }
 
-function DayTooltip({
-	active,
-	payload,
-	rows,
-}: {
-	active?: boolean;
-	payload?: readonly { payload?: Day }[];
-	rows: { label: string; color: string; value: (d: Day) => string }[];
-}) {
-	const d = payload?.[0]?.payload;
-	if (!active || !d) return null;
-	return (
-		<div className="factory-chart-tip">
-			<strong>{formatDayRange(d.date, d.date, d.timezone)}</strong>
-			{rows.map((r) => (
-				<ChartTooltipRow key={r.label} label={r.label} color={r.color} value={r.value(d)} />
-			))}
-		</div>
-	);
-}
-
 function known(d: Day, key: keyof Day, stream: keyof Day["complete"]): number | null {
 	const value = d[key] as number | null;
 	if (value === null) return null;
@@ -242,136 +217,85 @@ function shown(value: number | null, complete: boolean): string {
 	return complete ? n(value) : value ? `≥ ${n(value)}` : "未知";
 }
 
-const axisLabel = (value: string, side: "left" | "right") => ({
-	value,
-	angle: -90,
-	position: side === "left" ? ("left" as const) : ("right" as const),
-	offset: -2,
-	style: {
-		fill: "var(--color-basalt-muted-foreground)",
-		fontSize: 12,
-		textAnchor: "middle" as const,
-	},
-});
-
 /** Keep sparse or all-null line series on a readable count scale. */
 export function factoryCountAxisDomain(
 	values: readonly (number | null | undefined)[],
 ): [number, number] {
 	const observed = values.filter((value): value is number => value != null);
-	const peak = observed.length ? Math.max(...observed) : 0;
-	return [0, Math.max(1, peak)];
+	return [0, Math.max(1, observed.length ? Math.max(...observed) : 0)];
 }
 
 export function factoryCountAxisTicks(domain: readonly [number, number]): number[] {
 	const [min, max] = domain;
 	if (max <= min) return [min, min + 1];
 	if (max - min <= 4) return [min, max];
-	const mid = Math.round((min + max) / 2);
-	return [min, mid, max];
+	return [min, Math.round((min + max) / 2), max];
 }
 
 const FACTORY_RATE_AXIS_TICKS = [0, 0.25, 0.5, 0.75, 1] as const;
-
-const FACTORY_DUAL_AXIS_MARGIN = { top: 8, right: 12, bottom: 0, left: 16 } as const;
-
-const FACTORY_SECONDARY_Y_AXIS = {
-	hide: false,
-	axisLine: false,
-	tickLine: false,
-	tick: {
-		fill: "var(--color-basalt-muted-foreground)",
-		fontSize: 12,
-	},
-} as const;
 
 /** Output (bars, left axis) against how widely the work was spread (line, right axis). */
 export function CommitBreadthChart({ days }: { days: Day[] }) {
 	const data = days.map((d) => ({ ...d, commitsKnown: known(d, "commits", "commits") }));
 	const breadthDomain = factoryCountAxisDomain(data.map((d) => d.activeRepos7));
-	const breadthTicks = factoryCountAxisTicks(breadthDomain);
-	const series = [
-		{ key: "commitsKnown", label: "每日提交", color: FLOW_COLORS.commits },
-		{ key: "activeRepos7", label: "7 日活跃仓库数 · 右轴", color: FLOW_COLORS.release },
-	];
 	return (
-		<ChartShell
-			legend={<ChartLegend items={series} shape="line" />}
+		<TimeSeriesChart
+			data={data}
+			xKey="date"
 			ariaLabel="提交产出与覆盖面"
 			size="factory-plot factory-plot-tall w-full"
+			legend={{
+				shape: "line",
+				items: [
+					{ key: "commitsKnown", label: "每日提交", color: FLOW_COLORS.commits },
+					{ key: "activeRepos7", label: "7 日活跃仓库数 · 右轴", color: FLOW_COLORS.release },
+				],
+			}}
 			summary={
 				<span className="sr-only">
 					柱为每日提交数（左轴），折线为截至当日 7
 					天内有提交的仓库数（右轴）；完整逐日数值见每日账本。
 				</span>
 			}
-		>
-			<ComposedChart data={data} margin={FACTORY_DUAL_AXIS_MARGIN} barCategoryGap={1}>
-				<CartesianGrid {...GRID_PROPS} />
-				<XAxis
-					dataKey="date"
-					{...cartesianAxisProps()}
-					tickFormatter={(v) => formatDate(String(v)).slice(5, 10)}
-					minTickGap={24}
-				/>
-				<YAxis
-					yAxisId="flow"
-					{...cartesianAxisProps()}
-					allowDecimals={false}
-					width={44}
-					label={axisLabel("提交", "left")}
-				/>
-				<YAxis
-					yAxisId="breadth"
-					orientation="right"
-					{...FACTORY_SECONDARY_Y_AXIS}
-					domain={breadthDomain}
-					ticks={breadthTicks}
-					allowDecimals={false}
-					allowDataOverflow
-					width={40}
-				/>
-				<Tooltip
-					{...chartTooltipProps({ cursor: "bar" })}
-					content={
-						<DayTooltip
-							rows={[
-								{
-									label: "提交",
-									color: FLOW_COLORS.commits,
-									value: (d) => shown(d.commits, d.complete.commits),
-								},
-								{
-									label: "7 日活跃仓库",
-									color: FLOW_COLORS.release,
-									value: (d) => (d.activeRepos7 === null ? "—" : n(d.activeRepos7)),
-								},
-							]}
-						/>
-					}
-				/>
-				<Bar
-					yAxisId="flow"
-					dataKey="commitsKnown"
-					name="提交"
-					fill={FLOW_COLORS.commits}
-					fillOpacity={0.85}
-					radius={BAR_RADIUS.vertical}
-					{...ANIMATION_PROPS}
-				/>
-				<Line
-					yAxisId="breadth"
-					dataKey="activeRepos7"
-					name="7 日活跃仓库"
-					type="monotone"
-					stroke={FLOW_COLORS.release}
-					strokeWidth={2}
-					dot={false}
-					connectNulls={false}
-					{...ANIMATION_PROPS}
-				/>
-			</ComposedChart>
-		</ChartShell>
+			leftAxis={{ label: "提交" }}
+			rightAxis={{
+				domain: breadthDomain,
+				ticks: factoryCountAxisTicks(breadthDomain),
+				allowDecimals: false,
+				allowDataOverflow: true,
+				secondaryStyle: true,
+			}}
+			tooltipTitle={(d) => formatDayRange(d.date, d.date, d.timezone)}
+			tooltipRows={[
+				{
+					label: "提交",
+					color: FLOW_COLORS.commits,
+					value: (d) => shown(d.commits, d.complete.commits),
+				},
+				{
+					label: "7 日活跃仓库",
+					color: FLOW_COLORS.release,
+					value: (d) => (d.activeRepos7 === null ? "—" : n(d.activeRepos7)),
+				},
+			]}
+			bars={[
+				{
+					key: "commitsKnown",
+					name: "提交",
+					color: FLOW_COLORS.commits,
+					fillOpacity: 0.85,
+					radius: BAR_RADIUS.vertical,
+				},
+			]}
+			lines={[
+				{
+					key: "activeRepos7",
+					name: "7 日活跃仓库",
+					color: FLOW_COLORS.release,
+					type: "monotone",
+				},
+			]}
+		/>
 	);
 }
 
@@ -393,135 +317,77 @@ export function FlowStockChart({ days, kind }: { days: Day[]; kind: "prs" | "iss
 		};
 	});
 	const title = prs ? "PR" : "Issue";
-	const series = [
-		{ key: "opened", label: `新开 ${title} ↑`, color: FLOW_COLORS.opened },
-		{
-			key: "closed",
-			label: prs ? "合并 ↓" : "关闭 ↓",
-			color: FLOW_COLORS.closed,
-		},
-		...(prs ? [{ key: "rejected", label: "未合并关闭 ↓", color: FLOW_COLORS.muted }] : []),
-		{ key: "stock", label: "Open 存量 · 右轴", color: FLOW_COLORS.stock },
-	];
 	const stockDomain = factoryCountAxisDomain(data.map((d) => d.stock));
-	const stockTicks = factoryCountAxisTicks(stockDomain);
 	return (
-		<ChartShell
-			legend={<ChartLegend items={series} shape="bar" />}
+		<TimeSeriesChart
+			data={data}
+			xKey="date"
 			ariaLabel={`${title} 流量与存量`}
 			size="factory-plot w-full"
+			stackOffset="sign"
+			zeroLine
+			legend={{
+				shape: "bar",
+				items: [
+					{ key: "opened", label: `新开 ${title} ↑`, color: FLOW_COLORS.opened },
+					{ key: "closed", label: prs ? "合并 ↓" : "关闭 ↓", color: FLOW_COLORS.closed },
+					...(prs ? [{ key: "rejected", label: "未合并关闭 ↓", color: FLOW_COLORS.muted }] : []),
+					{ key: "stock", label: "Open 存量 · 右轴", color: FLOW_COLORS.stock },
+				],
+			}}
 			summary={
 				<span className="sr-only">
 					每日新开向上、完成向下（左轴）；折线为当日结束时 open 的 {title}{" "}
 					数（右轴），由当前数量按事件倒推。
 				</span>
 			}
-		>
-			<ComposedChart
-				data={data}
-				margin={FACTORY_DUAL_AXIS_MARGIN}
-				stackOffset="sign"
-				barCategoryGap={1}
-			>
-				<CartesianGrid {...GRID_PROPS} />
-				<XAxis
-					dataKey="date"
-					{...cartesianAxisProps()}
-					tickFormatter={(v) => formatDate(String(v)).slice(5, 10)}
-					minTickGap={24}
-				/>
-				<YAxis
-					yAxisId="flow"
-					{...cartesianAxisProps()}
-					allowDecimals={false}
-					width={44}
-					tickFormatter={(v: number) => n(Math.abs(v))}
-					label={axisLabel("每日流量", "left")}
-				/>
-				<YAxis
-					yAxisId="stock"
-					orientation="right"
-					{...FACTORY_SECONDARY_Y_AXIS}
-					domain={stockDomain}
-					ticks={stockTicks}
-					allowDecimals={false}
-					allowDataOverflow
-					width={40}
-				/>
-				<ReferenceLine yAxisId="flow" y={0} stroke="var(--color-basalt-border)" />
-				<Tooltip
-					{...chartTooltipProps({ cursor: "bar" })}
-					content={
-						<DayTooltip
-							rows={[
-								{
-									label: "新开",
-									color: FLOW_COLORS.opened,
-									value: (d) => shown(prs ? d.prOpened : d.issueOpened, d.complete[kind]),
-								},
-								{
-									label: prs ? "合并" : "关闭",
-									color: FLOW_COLORS.closed,
-									value: (d) => shown(prs ? d.prMerged : d.issueClosed, d.complete[kind]),
-								},
-								...(prs
-									? [
-											{
-												label: "未合并关闭 ↓",
-												color: FLOW_COLORS.muted,
-												value: (d: Day) => shown(d.prClosed, d.complete.prs),
-											},
-										]
-									: []),
-								{
-									label: "日终 open",
-									color: FLOW_COLORS.stock,
-									value: (d) => {
-										const v = prs ? d.openPrs : d.openIssues;
-										return v === null ? "无法倒推" : n(v);
-									},
-								},
-							]}
-						/>
-					}
-				/>
-				<Bar
-					yAxisId="flow"
-					dataKey="opened"
-					stackId="f"
-					fill={FLOW_COLORS.opened}
-					radius={BAR_RADIUS.vertical}
-					{...ANIMATION_PROPS}
-				/>
-				<Bar
-					yAxisId="flow"
-					dataKey="closed"
-					stackId="f"
-					fill={FLOW_COLORS.closed}
-					{...ANIMATION_PROPS}
-				/>
-				{prs ? (
-					<Bar
-						yAxisId="flow"
-						dataKey="rejected"
-						stackId="f"
-						fill={FLOW_COLORS.muted}
-						fillOpacity={0.65}
-						{...ANIMATION_PROPS}
-					/>
-				) : null}
-				<Line
-					yAxisId="stock"
-					dataKey="stock"
-					type="stepAfter"
-					stroke={FLOW_COLORS.stock}
-					strokeWidth={2}
-					dot={false}
-					connectNulls={false}
-					{...ANIMATION_PROPS}
-				/>
-			</ComposedChart>
-		</ChartShell>
+			leftAxis={{ label: "每日流量", tickFormatter: (v) => n(Math.abs(v)) }}
+			rightAxis={{
+				domain: stockDomain,
+				ticks: factoryCountAxisTicks(stockDomain),
+				allowDecimals: false,
+				allowDataOverflow: true,
+				secondaryStyle: true,
+			}}
+			tooltipTitle={(d) => formatDayRange(d.date, d.date, d.timezone)}
+			tooltipRows={[
+				{
+					label: "新开",
+					color: FLOW_COLORS.opened,
+					value: (d) => shown(prs ? d.prOpened : d.issueOpened, d.complete[kind]),
+				},
+				{
+					label: prs ? "合并" : "关闭",
+					color: FLOW_COLORS.closed,
+					value: (d) => shown(prs ? d.prMerged : d.issueClosed, d.complete[kind]),
+				},
+				...(prs
+					? [
+							{
+								label: "未合并关闭 ↓",
+								color: FLOW_COLORS.muted,
+								value: (d: Day) => shown(d.prClosed, d.complete.prs),
+							},
+						]
+					: []),
+				{
+					label: "日终 open",
+					color: FLOW_COLORS.stock,
+					value: (d) => {
+						const v = prs ? d.openPrs : d.openIssues;
+						return v === null ? "无法倒推" : n(v);
+					},
+				},
+			]}
+			bars={[
+				{ key: "opened", stackId: "f", color: FLOW_COLORS.opened, radius: BAR_RADIUS.vertical },
+				{ key: "closed", stackId: "f", color: FLOW_COLORS.closed },
+				...(prs
+					? [{ key: "rejected", stackId: "f", color: FLOW_COLORS.muted, fillOpacity: 0.65 }]
+					: []),
+			]}
+			lines={[{ key: "stock", color: FLOW_COLORS.stock, type: "stepAfter" }]}
+		/>
 	);
 }
 
@@ -532,99 +398,58 @@ export function DeliveryChart({ days }: { days: Day[] }) {
 		merged: known(d, "prMerged", "prs"),
 		rel: known(d, "releases", "releases"),
 	}));
-	const series = [
-		{ key: "merged", label: "合并 PR", color: FLOW_COLORS.merged },
-		{ key: "rel", label: "Release", color: FLOW_COLORS.opened },
-		{ key: "ciRate7", label: "CI 7 日成功率 · 右轴", color: FLOW_COLORS.release },
-	];
 	return (
-		<ChartShell
-			legend={<ChartLegend items={series} shape="line" />}
+		<TimeSeriesChart
+			data={data}
+			xKey="date"
 			ariaLabel="交付吞吐"
 			size="factory-plot w-full"
+			legend={{
+				shape: "line",
+				items: [
+					{ key: "merged", label: "合并 PR", color: FLOW_COLORS.merged },
+					{ key: "rel", label: "Release", color: FLOW_COLORS.opened },
+					{ key: "ciRate7", label: "CI 7 日成功率 · 右轴", color: FLOW_COLORS.release },
+				],
+			}}
 			summary={
 				<span className="sr-only">
 					柱为每日合并 PR 与 Release（左轴），折线为截至当日 7 天 CI
 					成功率（右轴）；逐日数值见每日账本。
 				</span>
 			}
-		>
-			<ComposedChart data={data} margin={FACTORY_DUAL_AXIS_MARGIN} barCategoryGap={1}>
-				<CartesianGrid {...GRID_PROPS} />
-				<XAxis
-					dataKey="date"
-					{...cartesianAxisProps()}
-					tickFormatter={(v) => formatDate(String(v)).slice(5, 10)}
-					minTickGap={24}
-				/>
-				<YAxis
-					yAxisId="flow"
-					{...cartesianAxisProps()}
-					allowDecimals={false}
-					width={44}
-					label={axisLabel("交付数", "left")}
-				/>
-				<YAxis
-					yAxisId="rate"
-					orientation="right"
-					{...FACTORY_SECONDARY_Y_AXIS}
-					domain={[0, 1]}
-					ticks={[...FACTORY_RATE_AXIS_TICKS]}
-					allowDataOverflow
-					width={40}
-					tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
-				/>
-				<Tooltip
-					{...chartTooltipProps({ cursor: "bar" })}
-					content={
-						<DayTooltip
-							rows={[
-								{
-									label: "合并 PR",
-									color: FLOW_COLORS.merged,
-									value: (d) => shown(d.prMerged, d.complete.prs),
-								},
-								{
-									label: "Release",
-									color: FLOW_COLORS.opened,
-									value: (d) => shown(d.releases, d.complete.releases),
-								},
-								{
-									label: "CI 7 日成功率",
-									color: FLOW_COLORS.release,
-									value: (d) => formatRate(d.ciRate7),
-								},
-							]}
-						/>
-					}
-				/>
-				<Bar
-					yAxisId="flow"
-					dataKey="merged"
-					stackId="d"
-					fill={FLOW_COLORS.merged}
-					{...ANIMATION_PROPS}
-				/>
-				<Bar
-					yAxisId="flow"
-					dataKey="rel"
-					stackId="d"
-					fill={FLOW_COLORS.opened}
-					radius={BAR_RADIUS.vertical}
-					{...ANIMATION_PROPS}
-				/>
-				<Line
-					yAxisId="rate"
-					dataKey="ciRate7"
-					type="monotone"
-					stroke={FLOW_COLORS.release}
-					strokeWidth={2}
-					dot={false}
-					connectNulls={false}
-					{...ANIMATION_PROPS}
-				/>
-			</ComposedChart>
-		</ChartShell>
+			leftAxis={{ label: "交付数" }}
+			rightAxis={{
+				domain: [0, 1],
+				ticks: FACTORY_RATE_AXIS_TICKS,
+				allowDataOverflow: true,
+				secondaryStyle: true,
+				tickFormatter: (v) => `${Math.round(v * 100)}%`,
+			}}
+			tooltipTitle={(d) => formatDayRange(d.date, d.date, d.timezone)}
+			tooltipRows={[
+				{
+					label: "合并 PR",
+					color: FLOW_COLORS.merged,
+					value: (d) => shown(d.prMerged, d.complete.prs),
+				},
+				{
+					label: "Release",
+					color: FLOW_COLORS.opened,
+					value: (d) => shown(d.releases, d.complete.releases),
+				},
+				{
+					label: "CI 7 日成功率",
+					color: FLOW_COLORS.release,
+					value: (d) => formatRate(d.ciRate7),
+				},
+			]}
+			bars={[
+				{ key: "merged", stackId: "d", color: FLOW_COLORS.merged },
+				{ key: "rel", stackId: "d", color: FLOW_COLORS.opened, radius: BAR_RADIUS.vertical },
+			]}
+			lines={[{ key: "ciRate7", color: FLOW_COLORS.release, type: "monotone" }]}
+		/>
 	);
 }
 
@@ -896,7 +721,7 @@ export function ActivityQuadrant({
 						allowDecimals={false}
 						width={32}
 						{...cartesianAxisProps()}
-						label={axisLabel("积压 ↑", "left")}
+						label={chartAxisLabel("积压 ↑", "left")}
 						tickFormatter={(v: number) => (Number.isInteger(v) && v >= 0 ? n(v) : "")}
 						allowDataOverflow
 					/>

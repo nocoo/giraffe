@@ -1,21 +1,12 @@
 import { Button } from "@nocoo/basalt";
-import {
-	ANIMATION_PROPS,
-	BAR_RADIUS,
-	ChartLegend,
-	ChartTooltipRow,
-	cartesianAxisProps,
-	chartTooltipProps,
-	GRID_PROPS,
-} from "@nocoo/basalt/components/chart";
+import { BAR_RADIUS } from "@nocoo/basalt/components/chart";
 import { FilterChip } from "@nocoo/basalt/components/filter-bar";
 import { X } from "@nocoo/basalt/icons";
 import type { ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCount } from "../../lib/format";
 import type { AGE_BUCKETS } from "../../viewmodels/overview";
 import { ChartBrick } from "./chart-brick";
-import { ChartShell } from "./charts";
+import { TimeSeriesChart } from "./charts";
 import { RankBars, type RankRow } from "./rank-bars";
 
 export const AGE_COLORS: Record<(typeof AGE_BUCKETS)[number]["key"], string> = {
@@ -149,55 +140,31 @@ export function CountBars({
 	stacked?: boolean;
 }) {
 	return (
-		<ChartShell
+		<TimeSeriesChart
+			data={data}
 			ariaLabel={label}
 			className={className}
-			legend={series.length > 1 ? <ChartLegend items={series} shape="bar" /> : null}
+			xFormat={xFormat}
+			minTickGap={16}
+			margin={{ top: 6, right: 4, bottom: 0, left: 0 }}
+			barCategoryGap={2}
+			leftAxis={{ width: 28 }}
+			legend={series.length > 1 ? { items: series, shape: "bar" } : null}
 			summary={<span className="sr-only">{label}，悬停查看每个时段的数值。</span>}
-		>
-			<BarChart data={data} margin={{ top: 6, right: 4, bottom: 0, left: 0 }} barCategoryGap={2}>
-				<CartesianGrid {...GRID_PROPS} />
-				<XAxis
-					dataKey="x"
-					{...cartesianAxisProps()}
-					tickFormatter={(v) => xFormat(String(v))}
-					minTickGap={16}
-				/>
-				<YAxis {...cartesianAxisProps()} allowDecimals={false} width={28} />
-				<Tooltip
-					{...chartTooltipProps({ cursor: "bar" })}
-					content={({ active, payload, label: x }) =>
-						active && payload?.length ? (
-							<div className="factory-chart-tip">
-								<strong>{tooltipFormat(String(x))}</strong>
-								{series.map((s) => {
-									const hit = payload.find((p) => p.dataKey === s.key);
-									return (
-										<ChartTooltipRow
-											key={s.key}
-											label={s.label}
-											color={s.color}
-											value={formatCount(Number(hit?.value ?? 0))}
-										/>
-									);
-								})}
-							</div>
-						) : null
-					}
-				/>
-				{series.map((s, i) => (
-					<Bar
-						key={s.key}
-						dataKey={s.key}
-						name={s.label}
-						{...(stacked ? { stackId: "s" } : {})}
-						fill={s.color}
-						{...(!stacked || i === series.length - 1 ? { radius: BAR_RADIUS.vertical } : {})}
-						{...ANIMATION_PROPS}
-					/>
-				))}
-			</BarChart>
-		</ChartShell>
+			tooltipTitle={(row) => tooltipFormat(String(row.x))}
+			tooltipRows={series.map((s) => ({
+				label: s.label,
+				color: s.color,
+				value: (row) => formatCount(Number(row[s.key] ?? 0)),
+			}))}
+			bars={series.map((s, i) => ({
+				key: s.key,
+				name: s.label,
+				color: s.color,
+				...(stacked ? { stackId: "s" } : {}),
+				...(!stacked || i === series.length - 1 ? { radius: BAR_RADIUS.vertical } : {}),
+			}))}
+		/>
 	);
 }
 

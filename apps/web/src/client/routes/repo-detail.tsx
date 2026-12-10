@@ -1,4 +1,5 @@
 import { Button, Link, Tabs, TabsContent, TabsList, TabsTrigger, toast } from "@nocoo/basalt";
+import { BAR_RADIUS } from "@nocoo/basalt/components/chart";
 import { Code } from "@nocoo/basalt/components/code";
 import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
@@ -43,10 +44,9 @@ import {
 import { UserChip } from "../components/github-user";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick, ChartEmpty, ChartRow } from "../components/layout/chart-brick";
-import { AreaChart } from "../components/layout/charts";
+import { AreaChart, DonutChart, TimeSeriesChart } from "../components/layout/charts";
 import { TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
-import { DonutChart } from "../components/layout/donut-chart";
 import { EmptyState } from "../components/layout/empty-state";
 import { Kpi, KpiRow } from "../components/layout/kpi";
 import {
@@ -69,7 +69,7 @@ import { useProjectIdentity } from "../components/layout/use-project-identity";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { RepoAgentStateCard } from "../components/repo-agent-state";
 import { RepoMetaCard } from "../components/repo-meta";
-import { categoryColor, chartColor } from "../lib/chart-theme";
+import { categoryColor, chartColor, FLOW_COLORS } from "../lib/chart-theme";
 import { catchLoad } from "../lib/error-ui";
 import {
 	churnFilled,
@@ -78,6 +78,7 @@ import {
 	formatConclusion,
 	formatCount,
 	formatDate,
+	formatDayRange,
 	formatReview,
 	formatRunStatus,
 	NUM_CELL,
@@ -105,9 +106,125 @@ import {
 	trafficPoints,
 } from "../viewmodels/repo-detail";
 import { securityKpi } from "../viewmodels/security";
-import { ReleaseTimeline, RepoActivityChart, RunOutcomeChart } from "./repo-charts";
 import { RepoFactoryTab } from "./repo-factory";
 import { RepoCurrentActivity } from "./today";
+
+const RUN_OUTCOMES = [
+	{ key: "success", label: "成功", color: "var(--color-basalt-chart-5)" },
+	{ key: "failure", label: "失败", color: "hsl(var(--basalt-accent-8))" },
+	{ key: "other", label: "取消 / 跳过", color: "var(--color-basalt-muted-foreground)" },
+	{ key: "pending", label: "进行中", color: FLOW_COLORS.opened },
+];
+
+function RepoActivityChart({ days }: { days: ReturnType<typeof repoFactorySeries> }) {
+	return (
+		<TimeSeriesChart
+			data={days}
+			ariaLabel={`仓库 ${days.length} 天活动`}
+			className="h-64 w-full"
+			margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+			legend={{
+				shape: "line",
+				items: [
+					{ key: "commits", label: "提交", color: FLOW_COLORS.commits },
+					{ key: "prMerged", label: "合并 PR", color: FLOW_COLORS.merged },
+					{ key: "ciRate", label: "CI 7 日成功率 · 右轴", color: FLOW_COLORS.release },
+				],
+			}}
+			summary={
+				<span className="sr-only">
+					每日提交与合并 PR（左轴），截至当日 7 天 CI 成功率（右轴）。
+				</span>
+			}
+			leftAxis={{ width: 32 }}
+			rightAxis={{ domain: [0, 1], tickFormatter: (v) => `${Math.round(v * 100)}%` }}
+			tooltipTitle={(d) => formatDayRange(d.x, d.x, d.timezone)}
+			tooltipRows={[
+				{ label: "提交", color: FLOW_COLORS.commits, value: (d) => formatCount(d.commits) },
+				{ label: "合并 PR", color: FLOW_COLORS.merged, value: (d) => formatCount(d.prMerged) },
+				{
+					label: "新开 / 关闭 Issue",
+					hideIndicator: true,
+					value: (d) => `${formatCount(d.issueOpened)} / ${formatCount(d.issueClosed)}`,
+				},
+				{
+					label: "CI 7 日成功率",
+					color: FLOW_COLORS.release,
+					value: (d) => (d.ciRate === null ? "—" : `${Math.round(d.ciRate * 100)}%`),
+				},
+			]}
+			bars={[
+				{ key: "commits", color: FLOW_COLORS.commits, radius: BAR_RADIUS.vertical },
+				{ key: "prMerged", color: FLOW_COLORS.merged, radius: BAR_RADIUS.vertical },
+			]}
+			lines={[{ key: "ciRate", color: FLOW_COLORS.release, type: "monotone" }]}
+		/>
+	);
+}
+
+function RunOutcomeChart({ ci }: { ci: ReturnType<typeof repoActivityBoard>["ci"] }) {
+	return (
+		<TimeSeriesChart
+			data={ci.daily.points}
+			ariaLabel="近 30 天工作流结果"
+			className="h-44 w-full"
+			minTickGap={20}
+			margin={{ top: 6, right: 4, bottom: 0, left: 0 }}
+			barCategoryGap={2}
+			leftAxis={{ width: 28 }}
+			legend={{ shape: "bar", items: RUN_OUTCOMES }}
+			summary={<span className="sr-only">每日工作流运行按结果堆叠，最新 100 次运行。</span>}
+			tooltipFormatter={formatCount}
+			tooltipLabelFormatter={(value) => formatDayRange(value)}
+			bars={RUN_OUTCOMES.map((o, i) => ({
+				key: o.key,
+				name: o.label,
+				stackId: "o",
+				color: o.color,
+				...(i === RUN_OUTCOMES.length - 1 ? { radius: BAR_RADIUS.vertical } : {}),
+			}))}
+		/>
+	);
+}
+
+function ReleaseTimeline({
+	releases,
+}: {
+	releases: ReturnType<typeof repoActivityBoard>["releases"];
+}) {
+	const items = releases.timeline;
+	if (!items.length) return null;
+	const first = Date.parse(items[0]?.at ?? "");
+	const span = Math.max(1, Date.parse(items.at(-1)?.at ?? "") - first);
+	return (
+		<div
+			className="giraffe-release-line"
+			role="img"
+			aria-label={`${items.length} 个版本，从 ${formatDate(items[0]?.at)} 到 ${formatDate(items.at(-1)?.at)}`}
+		>
+			<span className="giraffe-release-axis" aria-hidden="true" />
+			{items.map((r, i) => (
+				<span
+					key={r.tag}
+					className="giraffe-release-dot"
+					data-prerelease={r.prerelease || undefined}
+					style={{
+						left: `${items.length === 1 ? 50 : ((Date.parse(r.at) - first) / span) * 100}%`,
+					}}
+					title={`${r.tag} · ${formatDate(r.at)}${r.prerelease ? " · 预发布" : ""}`}
+				>
+					{i === 0 || i === items.length - 1 || items.length <= 8 ? (
+						<small aria-hidden="true">{formatDate(r.at).slice(5, 10)}</small>
+					) : null}
+				</span>
+			))}
+			<div className="giraffe-release-ends" aria-hidden="true">
+				<span>最早 {items[0]?.tag}</span>
+				<span>最新 {items.at(-1)?.tag}</span>
+			</div>
+		</div>
+	);
+}
 
 const DETAIL_TABS = [...REPO_TABS, "factory"] as const;
 type DetailTab = RepoTab | "factory";

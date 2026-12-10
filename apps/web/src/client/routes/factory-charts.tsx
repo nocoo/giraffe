@@ -1,14 +1,11 @@
 import { Tooltip as BasaltTooltip, Button, TooltipContent, TooltipTrigger } from "@nocoo/basalt";
 import { ANIMATION_PROPS, chartTooltipProps } from "@nocoo/basalt/components/chart";
-import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { Text } from "@nocoo/basalt/components/text";
-import { ChartNoAxesCombined } from "@nocoo/basalt/icons";
 import type { ReactNode } from "react";
 import { Tooltip, Treemap } from "recharts";
 import type { FactoryRepo } from "../../lib/factory-types";
+import { ChartBrick } from "../components/layout/chart-brick";
 import { ChartFrame, Sparkline } from "../components/layout/charts";
-import { HelpTooltip } from "../components/layout/help-tooltip";
-import { IconLabel } from "../components/layout/icon-label";
 import { categoryColor, chartColor } from "../lib/chart-theme";
 import { formatDate, formatDayRange } from "../lib/format";
 import { formatFactoryCount as n } from "../viewmodels/factory";
@@ -27,19 +24,15 @@ export function FactoryPanel({
 	flush?: boolean;
 }) {
 	return (
-		<LayerCard className={`min-w-0 ${className}`}>
-			<LayerCard.Header>
-				<div className="flex items-center gap-2">
-					<Text as="h2" variant="heading">
-						<IconLabel icon={ChartNoAxesCombined}>{title}</IconLabel>
-					</Text>
-					{hint ? <HelpTooltip label={`${title}说明`}>{hint}</HelpTooltip> : null}
-				</div>
-			</LayerCard.Header>
-			<LayerCard.Body className={`factory-panel-body ${flush ? "p-0" : ""}`}>
-				{children}
-			</LayerCard.Body>
-		</LayerCard>
+		<ChartBrick
+			as="h2"
+			title={title}
+			{...(hint ? { description: hint } : {})}
+			className={className}
+			bodyClassName={`factory-panel-body ${flush ? "p-0" : ""}`.trim()}
+		>
+			{children}
+		</ChartBrick>
 	);
 }
 /** A day series left to right; `range` labels both ends so the newest side is explicit. */

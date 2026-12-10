@@ -1,11 +1,4 @@
 import { Link, toast } from "@nocoo/basalt";
-import {
-	ChartLegend,
-	ChartTooltipRow,
-	cartesianAxisProps,
-	chartTooltipProps,
-	GRID_PROPS,
-} from "@nocoo/basalt/components/chart";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
@@ -19,13 +12,16 @@ import {
 	ShieldCheck,
 } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 import type { FactoryViewSnapshot } from "../../lib/factory-types";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick, ChartEmpty, ChartRow } from "../components/layout/chart-brick";
-import { BarChart, ChartShell, StackedBarChart } from "../components/layout/charts";
+import {
+	BarChart,
+	DonutChart,
+	StackedBarChart,
+	TimeSeriesChart,
+} from "../components/layout/charts";
 import { DataTimeSource } from "../components/layout/data-time";
-import { DonutChart } from "../components/layout/donut-chart";
 import { IconLabel } from "../components/layout/icon-label";
 import { InsightsSkeleton } from "../components/layout/page-skeleton";
 import { ProjectLabel } from "../components/layout/project-identity";
@@ -74,88 +70,47 @@ const PR_STATUS_SERIES = [
 
 type StockDay = { x: string; issues: number | null; prs: number | null };
 
-function StockTooltip({
-	active,
-	payload,
-}: {
-	active?: boolean;
-	payload?: readonly { payload?: StockDay }[];
-}) {
-	const day = payload?.[0]?.payload;
-	if (!active || !day) return null;
-	return (
-		<div className="factory-chart-tip">
-			<strong>{formatDate(day.x)}</strong>
-			<ChartTooltipRow
-				label="Open Issues"
-				color={chartColor(0)}
-				value={day.issues === null ? "无法倒推" : formatCount(day.issues)}
-			/>
-			<ChartTooltipRow
-				label="Open PRs"
-				color={chartColor(1)}
-				value={day.prs === null ? "无法倒推" : formatCount(day.prs)}
-			/>
-		</div>
-	);
-}
-
 /** Two backlogs with different magnitudes: own axis each, so neither flattens the other. */
 function StockTrend({ days }: { days: StockDay[] }) {
 	return (
-		<ChartShell
-			legend={
-				<ChartLegend
-					items={[
-						{ key: "issues", label: "Open Issues · 左轴", color: chartColor(0) },
-						{ key: "prs", label: "Open Pull Requests · 右轴", color: chartColor(1) },
-					]}
-					shape="line"
-				/>
-			}
+		<TimeSeriesChart
+			data={days}
 			ariaLabel="open issues and pull requests over time"
 			size="factory-plot w-full"
+			margin={{ top: 8, right: 16, bottom: 0, left: 16 }}
+			cursor="line"
+			legend={{
+				shape: "line",
+				items: [
+					{ key: "issues", label: "Open Issues · 左轴", color: chartColor(0) },
+					{ key: "prs", label: "Open Pull Requests · 右轴", color: chartColor(1) },
+				],
+			}}
 			summary={
 				<span className="sr-only">
 					蓝线为每日日终 open Issue（左轴），红线为 open PR（右轴），由当前数量按事件倒推。
 				</span>
 			}
-		>
-			<LineChart data={days} margin={{ top: 8, right: 16, bottom: 0, left: 16 }}>
-				<CartesianGrid {...GRID_PROPS} />
-				<XAxis
-					dataKey="x"
-					{...cartesianAxisProps()}
-					tickFormatter={(value) => formatDate(String(value)).slice(5, 10)}
-					minTickGap={24}
-				/>
-				<YAxis yAxisId="issues" {...cartesianAxisProps()} width={48} allowDecimals={false} />
-				<YAxis
-					yAxisId="prs"
-					orientation="right"
-					{...cartesianAxisProps()}
-					width={40}
-					allowDecimals={false}
-				/>
-				<Tooltip {...chartTooltipProps({ cursor: "line" })} content={<StockTooltip />} />
-				<Line
-					yAxisId="issues"
-					dataKey="issues"
-					stroke={chartColor(0)}
-					dot={false}
-					strokeWidth={2}
-					connectNulls={false}
-				/>
-				<Line
-					yAxisId="prs"
-					dataKey="prs"
-					stroke={chartColor(1)}
-					dot={false}
-					strokeWidth={2}
-					connectNulls={false}
-				/>
-			</LineChart>
-		</ChartShell>
+			leftAxis={{ width: 48 }}
+			rightAxis={{ allowDecimals: false }}
+			tooltipTitle={(day) => formatDate(day.x)}
+			tooltipRows={[
+				{
+					label: "Open Issues",
+					color: chartColor(0),
+					value: (d) => (d.issues === null ? "无法倒推" : formatCount(d.issues)),
+				},
+				{
+					label: "Open PRs",
+					color: chartColor(1),
+					value: (d) => (d.prs === null ? "无法倒推" : formatCount(d.prs)),
+				},
+			]}
+			lines={[
+				{ key: "issues", color: chartColor(0), axis: "left" },
+				{ key: "prs", color: chartColor(1), axis: "right" },
+			]}
+		/>
 	);
 }
 

@@ -9,22 +9,28 @@ export function ChartBrick({
 	title,
 	description,
 	children,
+	as = "h3",
+	className = "h-full",
+	bodyClassName = "flex flex-1 flex-col",
 }: {
 	title: string;
 	description?: string;
 	children: ReactNode;
+	as?: "h2" | "h3";
+	className?: string;
+	bodyClassName?: string;
 }) {
 	return (
-		<LayerCard className="h-full min-w-0">
+		<LayerCard className={`min-w-0 ${className}`.trim()}>
 			<LayerCard.Header>
 				<div className="flex items-center gap-2">
-					<Text as="h3" variant="heading">
+					<Text as={as} variant="heading">
 						<IconLabel icon={ChartNoAxesCombined}>{title}</IconLabel>
 					</Text>
 					{description ? <HelpTooltip label={`${title}说明`}>{description}</HelpTooltip> : null}
 				</div>
 			</LayerCard.Header>
-			<LayerCard.Body className="flex flex-1 flex-col">{children}</LayerCard.Body>
+			<LayerCard.Body className={bodyClassName}>{children}</LayerCard.Body>
 		</LayerCard>
 	);
 }

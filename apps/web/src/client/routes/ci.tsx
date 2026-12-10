@@ -1,4 +1,5 @@
 import { Button, Link, SegmentControl, toast } from "@nocoo/basalt";
+import { BAR_RADIUS } from "@nocoo/basalt/components/chart";
 import { FilterBar } from "@nocoo/basalt/components/filter-bar";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
@@ -25,6 +26,7 @@ import { useMemo, useState } from "react";
 import { CI_IDLE_DAYS, CI_RECENT, type CiReportResponse } from "../../lib/ci-health";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
+import { TimeSeriesChart } from "../components/layout/charts";
 import { SearchField, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
@@ -38,7 +40,14 @@ import { INLINE_SEGMENT } from "../components/layout/segment";
 import { SnapshotPending } from "../components/layout/snapshot-pending";
 import { useSnapshotRead } from "../components/layout/use-snapshot-read";
 import { catchLoad } from "../lib/error-ui";
-import { DATE_CELL, formatCount, formatDate, NUM_CELL, NUM_HEAD } from "../lib/format";
+import {
+	DATE_CELL,
+	formatCount,
+	formatDate,
+	formatDayRange,
+	NUM_CELL,
+	NUM_HEAD,
+} from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
 import {
 	type CiStream,
@@ -50,7 +59,72 @@ import {
 	runTimeline,
 } from "../viewmodels/ci";
 import { daysAgo } from "../viewmodels/overview";
-import { CiTrend } from "./ci-trend";
+
+const TREND_COLORS = {
+	success: "var(--color-basalt-chart-5)",
+	failure: "hsl(var(--basalt-accent-8))",
+	other: "var(--color-basalt-muted-foreground)",
+	rate: "var(--color-basalt-chart-1)",
+};
+
+function CiTrend({
+	daily,
+}: {
+	daily: readonly { x: string; success: number; failure: number; other: number }[];
+}) {
+	const data = daily.map((day, index) => {
+		const window = daily.slice(Math.max(0, index - 6), index + 1);
+		const success = window.reduce((n, d) => n + d.success, 0);
+		const decisive = success + window.reduce((n, d) => n + d.failure, 0);
+		return { ...day, rate: decisive ? success / decisive : null };
+	});
+	return (
+		<TimeSeriesChart
+			data={data}
+			ariaLabel="近 30 天运行结果与成功率"
+			size="factory-plot w-full"
+			margin={{ top: 8, right: 16, bottom: 0, left: 16 }}
+			barCategoryGap={2}
+			legend={{
+				shape: "bar",
+				items: [
+					{ key: "success", label: "成功", color: TREND_COLORS.success },
+					{ key: "failure", label: "失败", color: TREND_COLORS.failure },
+					{ key: "other", label: "取消 / 跳过", color: TREND_COLORS.other },
+					{ key: "rate", label: "7 日成功率 · 右轴", color: TREND_COLORS.rate },
+				],
+			}}
+			summary={
+				<span className="sr-only">
+					柱为每日完成运行次数（左轴），折线为截至当日 7 天的成功率（右轴）；成功率只计成功与失败。
+				</span>
+			}
+			rightAxis={{ domain: [0, 1], tickFormatter: (value) => `${Math.round(value * 100)}%` }}
+			tooltipTitle={(day) => formatDayRange(day.x)}
+			tooltipRows={[
+				{ label: "成功", color: TREND_COLORS.success, value: (d) => formatCount(d.success) },
+				{ label: "失败", color: TREND_COLORS.failure, value: (d) => formatCount(d.failure) },
+				{ label: "取消 / 跳过", color: TREND_COLORS.other, value: (d) => formatCount(d.other) },
+				{
+					label: "7 日成功率",
+					color: TREND_COLORS.rate,
+					value: (d) => (d.rate === null ? "无判定" : `${Math.round(d.rate * 100)}%`),
+				},
+			]}
+			bars={[
+				{
+					key: "success",
+					stackId: "outcome",
+					color: TREND_COLORS.success,
+					radius: BAR_RADIUS.vertical,
+				},
+				{ key: "failure", stackId: "outcome", color: TREND_COLORS.failure },
+				{ key: "other", stackId: "outcome", color: TREND_COLORS.other },
+			]}
+			lines={[{ key: "rate", color: TREND_COLORS.rate }]}
+		/>
+	);
+}
 
 const VERDICT = {
 	broken: { label: "持续失败", tone: "red", color: "hsl(var(--basalt-accent-8))" },
