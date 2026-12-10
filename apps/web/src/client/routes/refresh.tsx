@@ -37,28 +37,26 @@ import { NUM_CELL, NUM_HEAD } from "../lib/format";
 import { isRemoteReadOnly } from "../lib/local-environment";
 import {
 	defaultRefreshParams,
+	type RefreshState,
+	type RefreshViewModel,
 	refreshActive,
-	refreshStatus,
-	validateRefreshParams,
-} from "../viewmodels/refresh";
-import {
-	type RefreshCenterState,
-	RefreshCenterViewModel,
 	refreshCurrentStep,
 	refreshHistoryRows,
 	refreshProgressOf,
 	refreshScopeLabel,
-} from "../viewmodels/refresh-center";
+	refreshStatus,
+	validateRefreshParams,
+} from "../viewmodels/refresh";
 import { RefreshRunDetails } from "./refresh-run-details";
 
-type RefreshModel = NonNullable<ReturnType<typeof useRefreshModel>>;
-
 function PlanForm({
-	center,
+	model,
 	live,
+	onStarted,
 }: {
-	center: RefreshCenterViewModel;
-	live: RefreshCenterState["live"];
+	model: RefreshViewModel;
+	live: RefreshState;
+	onStarted: () => void;
 }) {
 	const [params, setParams] = useState(defaultRefreshParams);
 	const readOnly = isRemoteReadOnly();
@@ -75,7 +73,7 @@ function PlanForm({
 					onSubmit={(event) => {
 						event.preventDefault();
 						if (disabled || invalid) return;
-						void center.start(params);
+						void model.start(params).then(onStarted);
 					}}
 				>
 					<p className="text-sm text-basalt-muted-foreground">
@@ -117,13 +115,32 @@ function PlanForm({
 	);
 }
 
-function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
-	const state = useSyncExternalStore(center.subscribe, center.getSnapshot, center.getSnapshot);
+function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
+	const state = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
 	const [tab, setTab] = useState("progress");
-	const current = state.live.run;
-	const historyRows = refreshHistoryRows(state.runs, state.now);
-	const currentProgress = current ? refreshProgressOf(current) : null;
+	const [selectedId, setSelectedId] = useState("");
+	const [prevAccount, setPrevAccount] = useState(state.accountId);
+	const [now, setNow] = useState(Date.now);
+	if (prevAccount !== state.accountId) {
+		setPrevAccount(state.accountId);
+		setSelectedId("");
+	}
+	const current = state.run;
 	const currentActive = refreshActive(current);
+	useEffect(() => {
+		if (!state.loading && !state.historyLoaded) void model.loadHistory();
+	}, [model, state.loading, state.historyLoaded]);
+	useEffect(() => {
+		if (!currentActive) return;
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [currentActive]);
+	const selected = selectedId
+		? (state.runs.find((run) => run.id === selectedId) ?? null)
+		: (current ?? state.runs[0] ?? null);
+	const historyRows = refreshHistoryRows(state.runs, now);
+	const currentProgress = current ? refreshProgressOf(current) : null;
+	const loadingHistory = state.loading || state.historyLoading;
 	const bannerIcon = currentActive ? (
 		<LoaderCircle className="animate-spin" aria-hidden="true" />
 	) : current?.status === "failed" || current?.status === "partial" ? (
@@ -163,7 +180,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 						)
 					}
 					action={
-						<Banner.Action variant="ghost" onClick={() => void center.refreshAll()}>
+						<Banner.Action variant="ghost" onClick={() => void model.refreshAll()}>
 							<RefreshCw aria-hidden="true" />
 							更新状态
 						</Banner.Action>
@@ -182,15 +199,11 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 						<Button
 							variant="ghost"
 							size="sm"
-							disabled={!refreshActive(current) || current.cancelRequested || state.live.cancelling}
-							onClick={() => void center.cancel()}
+							disabled={!refreshActive(current) || current.cancelRequested || state.cancelling}
+							onClick={() => void model.cancel()}
 						>
 							<Square className="size-3.5" aria-hidden="true" />
-							{current.cancelRequested
-								? "等待停止"
-								: state.live.cancelling
-									? "正在取消…"
-									: "结束刷新"}
+							{current.cancelRequested ? "等待停止" : state.cancelling ? "正在取消…" : "结束刷新"}
 						</Button>
 					</div>
 				) : null}
@@ -207,20 +220,6 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 							{state.runs.length} 次运行 · {current?.repos.length ?? 0} 个仓库
 						</span>
 					</div>
-					{state.live.error ? (
-						<Banner
-							role="alert"
-							size="sm"
-							tone="danger"
-							icon={<AlertCircle aria-hidden="true" />}
-							description={state.live.error}
-							action={
-								<Banner.Action variant="secondary" onClick={() => void center.refreshAll()}>
-									重试读取
-								</Banner.Action>
-							}
-						/>
-					) : null}
 					{state.error ? (
 						<Banner
 							role="alert"
@@ -229,7 +228,21 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 							icon={<AlertCircle aria-hidden="true" />}
 							description={state.error}
 							action={
-								<Banner.Action variant="secondary" onClick={() => void center.load()}>
+								<Banner.Action variant="secondary" onClick={() => void model.refreshAll()}>
+									重试读取
+								</Banner.Action>
+							}
+						/>
+					) : null}
+					{state.historyError ? (
+						<Banner
+							role="alert"
+							size="sm"
+							tone="danger"
+							icon={<AlertCircle aria-hidden="true" />}
+							description={state.historyError}
+							action={
+								<Banner.Action variant="secondary" onClick={() => void model.loadHistory()}>
 									重试读取记录
 								</Banner.Action>
 							}
@@ -238,35 +251,33 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 					<TabsContent value="progress" className="space-y-basalt-layout">
 						<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-basalt-muted-foreground">
 							<span role="status">
-								{state.loading && !state.runs.length
+								{loadingHistory && !state.runs.length
 									? "正在读取刷新记录…"
-									: state.selectedId
+									: selectedId
 										? "正在查看历史运行"
 										: ""}
 							</span>
 							<div className="flex items-center gap-2">
-								{state.selectedId ? (
-									<Button size="sm" variant="ghost" onClick={() => center.select("")}>
+								{selectedId ? (
+									<Button size="sm" variant="ghost" onClick={() => setSelectedId("")}>
 										回到当前
 									</Button>
 								) : null}
-								<Button size="sm" variant="ghost" onClick={() => void center.refreshAll()}>
+								<Button size="sm" variant="ghost" onClick={() => void model.refreshAll()}>
 									<RefreshCw className="size-3.5" aria-hidden="true" />
 									更新记录
 								</Button>
 							</div>
 						</div>
-						{state.selected ? (
+						{selected ? (
 							<RefreshRunDetails
-								key={state.selected.id}
-								run={state.selected}
-								now={state.now}
-								{...(current?.id === state.selected.id
-									? { onCancel: () => void center.cancel() }
-									: {})}
-								cancelling={state.live.cancelling}
+								key={selected.id}
+								run={selected}
+								now={now}
+								{...(current?.id === selected.id ? { onCancel: () => void model.cancel() } : {})}
+								cancelling={state.cancelling}
 							/>
-						) : state.loading ? (
+						) : loadingHistory ? (
 							<RefreshSkeleton label="加载刷新记录" />
 						) : (
 							<EmptyState
@@ -304,7 +315,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 												{historyRows.map((row, index) => {
 													const run = state.runs[index];
 													if (!run) return null;
-													const viewing = state.selected?.id === row.id;
+													const viewing = selected?.id === row.id;
 													return (
 														<TableRow
 															key={row.id}
@@ -340,7 +351,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 																	variant="ghost"
 																	aria-label={`查看 ${row.at} 的运行详情`}
 																	onClick={() =>
-																		center.select(row.id === current?.id ? "" : row.id)
+																		setSelectedId(row.id === current?.id ? "" : row.id)
 																	}
 																>
 																	{viewing ? "查看中" : "查看"}
@@ -357,7 +368,7 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 						) : null}
 					</TabsContent>
 					<TabsContent value="plan" className="space-y-basalt-layout">
-						<PlanForm center={center} live={state.live} />
+						<PlanForm model={model} live={state} onStarted={() => setSelectedId("")} />
 					</TabsContent>
 					<TabsContent value="schedule" className="space-y-basalt-layout">
 						<LayerCard>
@@ -396,15 +407,8 @@ function RefreshCenterBody({ center }: { center: RefreshCenterViewModel }) {
 	);
 }
 
-export function RefreshCenter({ model }: { model: RefreshModel }) {
-	const [center, setCenter] = useState<RefreshCenterViewModel | null>(null);
-	useEffect(() => {
-		const next = new RefreshCenterViewModel(model);
-		setCenter(next);
-		return () => next.dispose();
-	}, [model]);
-	if (!center) return <RefreshSkeleton label="加载刷新中心" />;
-	return <RefreshCenterBody center={center} />;
+export function RefreshCenter({ model }: { model: RefreshViewModel }) {
+	return <RefreshCenterBody model={model} />;
 }
 
 export function RefreshPage() {

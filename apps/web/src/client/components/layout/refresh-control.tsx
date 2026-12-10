@@ -13,9 +13,9 @@ import {
 	defaultRefreshParams,
 	refreshActive,
 	refreshProgress,
+	refreshScopeLabel,
 	refreshStatus,
 } from "../../viewmodels/refresh";
-import { refreshScopeLabel } from "../../viewmodels/refresh-center";
 import { RefreshParamFields } from "./refresh-fields";
 import { useRefreshModel } from "./refresh-provider";
 

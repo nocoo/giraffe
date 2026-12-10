@@ -4,8 +4,7 @@ import {
 	type RefreshParams,
 	type RefreshRun,
 } from "../../../lib/refresh-types";
-import { REFRESH_LABELS, refreshTimezone } from "../../viewmodels/refresh";
-import { refreshProgressOf } from "../../viewmodels/refresh-center";
+import { REFRESH_LABELS, refreshProgressOf, refreshTimezone } from "../../viewmodels/refresh";
 
 const STATUS_TONE: Record<RefreshRun["status"], "green" | "amber" | "red" | "gray" | "blue"> = {
 	completed: "green",

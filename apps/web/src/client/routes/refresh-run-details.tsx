@@ -28,13 +28,14 @@ import { EmptyState } from "../components/layout/empty-state";
 import { ProjectLabel } from "../components/layout/project-identity";
 import { RefreshProgressBar, refreshStatusTone } from "../components/layout/refresh-fields";
 import { formatCount, formatPreciseDate, NUM_CELL, NUM_HEAD } from "../lib/format";
-import { REFRESH_LABELS, refreshActive, refreshStatus } from "../viewmodels/refresh";
 import {
 	canCancelRefresh,
+	REFRESH_LABELS,
 	type RefreshReason,
 	type RefreshRepoRow,
 	type RefreshStepStatus,
 	refreshAccountRow,
+	refreshActive,
 	refreshCurrentStep,
 	refreshFailureText,
 	refreshProblemRepos,
@@ -44,10 +45,11 @@ import {
 	refreshRequestNote,
 	refreshRequestRows,
 	refreshScopeLabel,
+	refreshStatus,
 	type refreshStepTiming,
 	refreshTimingRows,
 	refreshWindowLabel,
-} from "../viewmodels/refresh-center";
+} from "../viewmodels/refresh";
 
 const DIMENSION_SHORT: Record<RefreshDimension, string> = {
 	commits: "提交",
