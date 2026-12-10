@@ -23,6 +23,7 @@ import { ApiError } from "./errors";
 import {
 	type AccountObservationResource,
 	accountReadPlan,
+	ciPagesStatement,
 	decodeFactoryResource,
 	decodePublication,
 	factoryStreamReadPlan,
@@ -116,13 +117,7 @@ export async function readCiObservation(db: Db, account: string, policy: Policy)
 }
 
 async function readCiGroups(db: Db, account: string) {
-	// One statement for every repository keeps the Worker well inside the D1 statement cap.
-	const rows = await db
-		.prepare(
-			"SELECT kind, payload, fetched_at, content_meta FROM refresh_snapshots WHERE account_id=? AND kind LIKE 'repo:%' AND (kind LIKE '%:actions' OR kind LIKE '%:actions#2' OR kind LIKE '%:releases' OR kind LIKE '%:releases#2' OR kind LIKE '%:details' OR kind LIKE '%:details#2')",
-		)
-		.bind(account)
-		.all<SnapshotPage & { fetched_at: string }>();
+	const rows = await ciPagesStatement(db, account).all<SnapshotPage & { fetched_at: string }>();
 	return latestSnapshotGroups(rows.results);
 }
 
@@ -188,14 +183,15 @@ export function ciObservationInputs(
 				: null,
 		);
 		times.push(...dependencies);
-		if (snapshotFreshness(dependencies).missing > 0) missing++;
+		const repoFreshness = snapshotFreshness(dependencies);
+		if (repoFreshness.missing > 0) missing++;
 		if (!actions || actions.unavailable === true || actions.forbidden === true) {
 			unsaved.push(name);
 			continue;
 		}
 		entries.push({
 			repo: name,
-			fetched_at: snapshotFreshness(dependencies).latestAt ?? "",
+			fetched_at: repoFreshness.latestAt ?? "",
 			truncated: limited,
 			runs: Array.isArray(actions.runs) ? (actions.runs as CiRun[]) : [],
 			...(details?.unavailable !== true &&

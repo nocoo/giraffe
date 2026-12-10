@@ -11,6 +11,7 @@ import {
 } from "./activity-store";
 import { type CatalogRow, catalogView } from "./catalog-read";
 import {
+	type ContentMetadata,
 	composeContent,
 	decodeContent,
 	factoryStreamContent,
@@ -28,14 +29,18 @@ import {
 	projectFactoryObservation,
 } from "./machine-observations";
 import type { StarRow } from "./repo-stars";
-import { activeCatalogStatement } from "./saved-read";
+import {
+	activeCatalogStatement,
+	logicalSnapshotStatement,
+	observationStarsStatement,
+} from "./saved-read";
 import { assembleSnapshotGroups, latestSnapshots, type SnapshotPage } from "./snapshot-pages";
 import { factoryObserved, policyFromSaved, projectSnapshot } from "./snapshot-projection";
 import { selectionFromStars } from "./snapshot-scope";
 import type { SourceTiming } from "./source-timing";
 
 const ACTIVITY_STREAMS = ["issues", "prs", "actions", "releases"] as const;
-type ActivityStream = (typeof ACTIVITY_STREAMS)[number];
+const ACTIVITY_STREAM_SET = new Set<string>(ACTIVITY_STREAMS);
 type ResourceMetaRow = {
 	kind: string;
 	content_meta?: string | null;
@@ -47,6 +52,16 @@ type ResourceMetaRow = {
 	next?: string | null;
 	has_next?: number | null;
 };
+type ActivityMetaEntry = {
+	content: string | null;
+	data: {
+		runId: string;
+		coverage: FactoryCoverage;
+		ranges: FactoryWindow[];
+		next?: string | null;
+	} | null;
+};
+
 const sourceQuerySchema = z
 	.object({
 		repository: z
@@ -96,16 +111,8 @@ export async function readSources(
 	if (!parsed.success) throw new ApiError(400, "validation_failed", "invalid source filters");
 	const [catalogRows, stars, owners, publicationRows, rows, resourceRows, historyRows] =
 		await db.batch<SnapshotPage & StarRow & CatalogRow & { login: string }>([
-			db
-				.prepare(
-					"SELECT kind,payload,content_meta FROM refresh_snapshots WHERE account_id=? AND kind IN ('repos','repos#2')",
-				)
-				.bind(account),
-			db
-				.prepare(
-					"SELECT repo,starred,source,updated_at,reason FROM repo_stars WHERE account_id=? ORDER BY repo",
-				)
-				.bind(account),
+			logicalSnapshotStatement(db, account, "repos"),
+			observationStarsStatement(db, account),
 			db.prepare("SELECT login FROM accounts WHERE id=?").bind(account),
 			db.prepare(activityPublicationSql).bind(account),
 			db
@@ -150,6 +157,7 @@ export async function readSources(
 	}
 	const decode = <T>(fn: () => T) => (timing ? timing.measure("decode", fn) : fn());
 	const hash = <T>(fn: () => Promise<T>) => (timing ? timing.measureAsync("hash", fn) : fn());
+	const login = owners.results[0]?.login ?? "";
 	const policy = decode(() =>
 		policyFromSaved(
 			catalogView(
@@ -157,7 +165,7 @@ export async function readSources(
 				historyRows.results,
 			),
 			selectionFromStars(stars.results, "all"),
-			owners.results[0]?.login ?? "",
+			login,
 			historyRows.results,
 		),
 	);
@@ -170,13 +178,33 @@ export async function readSources(
 		throw new ApiError(404, "not_found", "repository outside saved account catalog");
 	const publication = decode(() => activityPublication(publicationRows.results));
 	const since = parsed.data.since ? Date.parse(parsed.data.since) : null;
-	const resources = decode(() => resourceRows.results as unknown as ResourceMetaRow[]);
-	const resourceCoverage = new Map(
-		resources.map((row) => [
-			`${row.repo_id}:${row.stream}`,
-			row.coverage ? (JSON.parse(row.coverage) as FactoryCoverage) : null,
-		]),
-	);
+	const { resourceCoverage, streamMeta, activityMeta } = decode(() => {
+		const resourceCoverage = new Map<string, FactoryCoverage | null>();
+		const streamMeta = new Map<string, ContentMetadata | null>();
+		const activityMeta = new Map<string, ActivityMetaEntry>();
+		for (const row of resourceRows.results as unknown as ResourceMetaRow[]) {
+			const repoStream = `${row.repo_id}:${row.stream}`;
+			const parsedCoverage = row.coverage ? (JSON.parse(row.coverage) as FactoryCoverage) : null;
+			const meta = decodeContent(row.content_meta);
+			resourceCoverage.set(repoStream, parsedCoverage);
+			streamMeta.set(row.kind, meta);
+			if (row.stream && ACTIVITY_STREAM_SET.has(row.stream)) {
+				activityMeta.set(repoStream, {
+					content: meta?.hash ?? null,
+					data:
+						typeof row.run_id === "string" && parsedCoverage
+							? {
+									runId: row.run_id,
+									coverage: parsedCoverage,
+									ranges: (row.ranges ? JSON.parse(row.ranges) : []) as FactoryWindow[],
+									...(row.has_next === 1 ? { next: row.next ?? null } : {}),
+								}
+							: null,
+				});
+			}
+		}
+		return { resourceCoverage, streamMeta, activityMeta };
+	});
 	const streams = (publication ? factoryObserved(publication, policy) : []).flatMap((repo) => {
 		if (
 			!policy.includes(repo.name) ||
@@ -207,35 +235,6 @@ export async function readSources(
 		});
 	});
 	const saved = decode(() => assembleSnapshotGroups(rows.results));
-	const streamMeta = decode(
-		() => new Map(resources.map((row) => [row.kind, decodeContent(row.content_meta)])),
-	);
-	const activityMeta = decode(
-		() =>
-			new Map(
-				resources
-					.filter((row) => row.stream && ACTIVITY_STREAMS.includes(row.stream as ActivityStream))
-					.map(
-						(row) =>
-							[
-								`${row.repo_id}:${row.stream}`,
-								{
-									content: decodeContent(row.content_meta)?.hash ?? null,
-									data:
-										typeof row.run_id === "string" && typeof row.coverage === "string"
-											? {
-													runId: row.run_id,
-													coverage: JSON.parse(row.coverage) as FactoryCoverage,
-													ranges: (row.ranges ? JSON.parse(row.ranges) : []) as FactoryWindow[],
-													...(row.has_next === 1 ? { next: row.next ?? null } : {}),
-												}
-											: null,
-								},
-							] as const,
-					),
-			),
-	);
-	const login = owners.results[0]?.login ?? "";
 	const members = decode(() =>
 		historyRows.results
 			.filter((row) => {
@@ -277,8 +276,9 @@ export async function readSources(
 	};
 	if (publication) {
 		const window = { ...publication.window, gap: true, first: true };
+		const pubRepoById = new Map(publication.repos.map((repo) => [repo.id, repo]));
 		const evidence = members.map((member) => {
-			const published = publication.repos.find((repo) => repo.id === member.id);
+			const published = pubRepoById.get(member.id);
 			return ACTIVITY_STREAMS.map((stream) =>
 				activityEvidenceCoverage(
 					stream,
@@ -288,15 +288,15 @@ export async function readSources(
 				),
 			);
 		});
-		const times = evidence.map((streams) =>
-			streams.map((coverage) => coverage.source?.fetchedAt ?? null),
+		const times = evidence.map((repoStreams) =>
+			repoStreams.map((coverage) => coverage.source?.fetchedAt ?? null),
 		);
 		const freshness = snapshotFreshness(times.flat());
 		freshness.total = times.length;
 		freshness.missing = times.filter((values) => snapshotFreshness(values).missing > 0).length;
 		const truncated =
 			publication.truncated === true ||
-			evidence.some((streams) => streams.some((coverage) => coverage.truncated));
+			evidence.some((repoStreams) => repoStreams.some((coverage) => coverage.truncated));
 		const publishedAt = publication.publication?.publishedAt ?? publication.fetched_at;
 		const runId = publication.runId;
 		const data = {
