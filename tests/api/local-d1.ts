@@ -16,8 +16,8 @@ function findSqliteFile(persist: string): string {
 export function executeLocalD1Sync(sql: string, context: FixtureContext): string {
 	const root = resolve(context.root ?? process.cwd());
 	if (
-		resolve(context.persist) !== resolve(root, ".wrangler/e2e") ||
-		resolve(context.config) !== resolve(root, ".wrangler/e2e-run/wrangler.toml")
+		resolve(context.persist) !== resolve(root, ".cloudflare/e2e") ||
+		resolve(context.config) !== resolve(root, "apps/web/cloudflare.config.ts")
 	)
 		throw new Error("dedicated local L2 runner context required");
 
@@ -42,8 +42,8 @@ export function localD1Rows(sql: string): Record<string, unknown>[] {
 	const config = process.env.GIRAFFE_CONFIG;
 	if (
 		process.env.GIRAFFE_E2E !== "http://127.0.0.1:17045" ||
-		persist !== resolve(root, ".wrangler/e2e") ||
-		config !== resolve(root, ".wrangler/e2e-run/wrangler.toml")
+		persist !== resolve(root, ".cloudflare/e2e") ||
+		config !== resolve(root, "apps/web/cloudflare.config.ts")
 	)
 		throw new Error("dedicated local L2 runner context required");
 	const context = { persist, config, root };

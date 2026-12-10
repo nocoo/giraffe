@@ -65,7 +65,7 @@ The configured development entry is `https://giraffe.dev.hexly.ai`. It requires 
 bun run dev
 ```
 
-This initializes local D1 and starts Vite on `:7045` and the Wrangler API server on `:37045`. Vite forwards `/api` to the Worker; development data stays in local `.wrangler/state`. The default GitHub API endpoint is still the real `api.github.com`.
+This initializes local D1 and starts Vite on `:7045` and the Cloudflare CLI (`cf dev`) API server on `:37045`. Vite forwards `/api` to the Worker; development data stays in local `apps/web/.cloudflare/state`. The default GitHub API endpoint is still the real `api.github.com`.
 
 ```bash
 bun run typecheck
@@ -73,7 +73,7 @@ bun run lint
 bun run build
 ```
 
-Build output goes to `dist/client`; `build` does not include type checking. Self-hosting requires D1, production encryption keys, and Cloudflare Access for the dashboard and all paths except `/api/v1/*`. Configure Access bypass only for `/api/v1/*`; the Worker requires a bearer token on every request there. Update the custom domain, Access team and audience, and browser-write Origin allowlist together. See the [server documentation](04-server.md) and [wrangler.toml](../wrangler.toml).
+Build output goes to `apps/web/.cloudflare/output` (Build Output v1); `build` does not include type checking. Self-hosting requires D1, production encryption keys, and Cloudflare Access for the dashboard and all paths except `/api/v1/*`. Configure Access bypass only for `/api/v1/*`; the Worker requires a bearer token on every request there. Update the custom domain, Access team and audience, and browser-write Origin allowlist together. See the [server documentation](04-server.md) and [cloudflare.config.ts](../apps/web/cloudflare.config.ts).
 
 The main code lives in `apps/web/src/client` (Views and ViewModels) and `apps/web/src/server` (API and collection). Root commands own versioning, installation, tests and deployment.
 

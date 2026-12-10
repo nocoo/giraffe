@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it, vi } from "vitest";
-import { ensureLocalSchema } from "./local-d1";
+import { ensureLocalSchema, GIRAFFE_D1_ID } from "./local-d1";
 
 const LEGACY_BASE = `
 CREATE TABLE accounts (id TEXT PRIMARY KEY, login TEXT NOT NULL, avatar_url TEXT NOT NULL DEFAULT '', token_ciphertext TEXT NOT NULL, token_last4 TEXT NOT NULL, key_version INTEGER NOT NULL DEFAULT 1, scopes TEXT NOT NULL DEFAULT '', capabilities TEXT NOT NULL DEFAULT '{}', is_active INTEGER NOT NULL DEFAULT 0 CHECK (is_active IN (0, 1)), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_used_at TEXT);
@@ -20,6 +20,27 @@ function applyMigrationsBefore(db: DatabaseSync, before: string) {
 	}
 }
 
+function runMockCfD1Raw(db: DatabaseSync, args: string[]): string {
+	expect(args.slice(0, 5)).toEqual(["d1", "raw", GIRAFFE_D1_ID, "--local", "--sql"]);
+	const sql = args[5];
+	if (!sql) throw new Error("Missing SQL query");
+	if (/^\s*SELECT\b/i.test(sql) && !sql.trim().slice(0, -1).includes(";")) {
+		const rows = db.prepare(sql).all() as Record<string, unknown>[];
+		const columns = rows[0] ? Object.keys(rows[0]) : [];
+		return JSON.stringify([
+			{
+				success: true,
+				results: {
+					columns,
+					rows: rows.map((row) => columns.map((column) => row[column])),
+				},
+			},
+		]);
+	}
+	db.exec(sql);
+	return JSON.stringify([{ success: true, results: { columns: [], rows: [] } }]);
+}
+
 const execute = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ execFileSync: execute }));
 
@@ -34,17 +55,7 @@ it.each([false, true])("prepares active schema on startup with existing data: %s
 				INSERT INTO snapshots(account_id,kind,payload,fetched_at) VALUES('fixture','repos','{"items":[]}','2000');
 			`);
 		}
-		execute.mockImplementation((_bin: string, args: string[]) => {
-			expect(args.slice(0, 4)).toEqual(["d1", "execute", "giraffe-db", "--local"]);
-			const file = args.find((arg) => arg.startsWith("--file="));
-			if (file) {
-				db.exec(readFileSync(file.slice("--file=".length), "utf8"));
-				return "";
-			}
-			const query = args[args.indexOf("--command") + 1];
-			if (!query) throw new Error("Missing schema query");
-			return JSON.stringify([{ results: db.prepare(query).all() }]);
-		});
+		execute.mockImplementation((_bin: string, args: string[]) => runMockCfD1Raw(db, args));
 		ensureLocalSchema();
 		expect(db.prepare("SELECT * FROM repo_stars").all()).toEqual([]);
 		expect(
@@ -76,16 +87,7 @@ it("rejects a partially applied star provenance migration", () => {
 	try {
 		applyMigrationsBefore(db, "0017_star_provenance.sql");
 		db.exec("ALTER TABLE repo_stars ADD COLUMN starred INTEGER NOT NULL DEFAULT 1");
-		execute.mockImplementation((_bin: string, args: string[]) => {
-			const file = args.find((arg) => arg.startsWith("--file="));
-			if (file) {
-				db.exec(readFileSync(file.slice("--file=".length), "utf8"));
-				return "";
-			}
-			const query = args[args.indexOf("--command") + 1];
-			if (!query) throw new Error("Missing schema query");
-			return JSON.stringify([{ results: db.prepare(query).all() }]);
-		});
+		execute.mockImplementation((_bin: string, args: string[]) => runMockCfD1Raw(db, args));
 		expect(() => ensureLocalSchema()).toThrow("Partial star provenance migration");
 	} finally {
 		execute.mockReset();

@@ -22,12 +22,13 @@
 		}
 	},
 	"include": [
-		"worker-configuration.d.ts",
+		"apps/web/.cloudflare/types/index.d.ts",
+		"apps/web/cloudflare.config.ts",
 		"apps/web/src/**/*.ts",
 		"apps/web/src/**/*.tsx",
 		"tests/bench/**/*.ts",
 		"vitest.config.ts",
 		"vitest.setup.ts"
 	],
-	"exclude": ["node_modules", "dist", ".wrangler", "coverage", "apps/web/src/client"]
+	"exclude": ["node_modules", "dist", "coverage", "apps/web/src/client"]
 }

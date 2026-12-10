@@ -83,7 +83,7 @@
 			"!**/node_modules",
 			"!**/dist",
 			"!**/coverage",
-			"!**/.wrangler",
+			"!**/.cloudflare",
 			"!**/.factory-cache",
 			"!**/test-results",
 			"!**/playwright-report",

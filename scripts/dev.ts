@@ -1,4 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureDevVars } from "./ensure-dev-vars";
@@ -6,33 +5,40 @@ import { ensureLocalSchema } from "./local-d1";
 import { seedLocalDemoIfEmpty } from "./seed-local";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const wranglerBin = join(root, "node_modules/.bin/wrangler");
+const webDir = join(root, "apps/web");
+const cfBin = join(root, "node_modules/.bin/cf");
 const viteBin = join(root, "node_modules/.bin/vite");
 const serverOnly = process.argv.includes("--server-only");
 
-if (serverOnly) {
-	await mkdir(join(root, "dist/client"), { recursive: true });
-	await writeFile(join(root, "dist/client/index.html"), "<!doctype html><title>giraffe</title>\n");
-}
 ensureDevVars(root);
 ensureLocalSchema();
 seedLocalDemoIfEmpty();
 
-const spawn = (cmd: string[]) =>
-	Bun.spawn(cmd, { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+const spawn = (cmd: string[], env: Record<string, string> = {}) =>
+	Bun.spawn(cmd, {
+		cwd: webDir,
+		env: { ...process.env, ...env },
+		stdin: "inherit",
+		stdout: "inherit",
+		stderr: "inherit",
+	});
 
-const wrangler = spawn([
-	wranglerBin,
-	"dev",
-	"--local",
-	"--ip",
-	"127.0.0.1",
-	"--port",
-	serverOnly ? "7045" : "37045",
-]);
+const worker = spawn(
+	[
+		cfBin,
+		"dev",
+		"--",
+		"--host",
+		"127.0.0.1",
+		"--port",
+		serverOnly ? "7045" : "37045",
+		"--strictPort",
+	],
+	{ GIRAFFE_WORKER_ONLY: "1" },
+);
 const children = serverOnly
-	? [wrangler]
-	: [wrangler, spawn([viteBin, "--port", "7045", "--strictPort"])];
+	? [worker]
+	: [worker, spawn([viteBin, "--port", "7045", "--strictPort"], { GIRAFFE_DEV_PROXY: "1" })];
 
 const stop = () => {
 	for (const child of children) child.kill();

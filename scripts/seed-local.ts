@@ -6,7 +6,7 @@ import { ensureLocalSchema } from "./local-d1";
 import { buildLocalSeedSql } from "./seed-local-data";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const d1Dir = join(root, ".wrangler/state/v3/d1/miniflare-D1DatabaseObject");
+const d1Dir = join(root, "apps/web/.cloudflare/state/v3/d1/miniflare-D1DatabaseObject");
 
 function findLocalSqlitePath(): string {
 	const files = readdirSync(d1Dir).filter(

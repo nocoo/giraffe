@@ -4,9 +4,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GIRAFFE_D1_ID } from "./local-d1";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const WRANGLER_BIN = join(ROOT, "node_modules/.bin/wrangler");
+export const WEB_DIR = join(ROOT, "apps/web");
+export const CF_BIN = join(ROOT, "node_modules/.bin/cf");
+export const CF_CONFIG = join(WEB_DIR, "cloudflare.config.ts");
 export const ZERO_KEY = "0".repeat(64);
 const SCHEMA = join(ROOT, "apps/web/src/server/lib/db/schema.sql");
 
@@ -89,10 +92,15 @@ export function createRunner() {
 		});
 	};
 
-	const run = (cmd: string, args: string[], extra: Record<string, string> = {}) =>
+	const run = (
+		cmd: string,
+		args: string[],
+		extra: Record<string, string> = {},
+		cwd: string = ROOT,
+	) =>
 		new Promise<void>((resolve, reject) => {
 			const child = spawn(cmd, args, {
-				cwd: ROOT,
+				cwd,
 				env: { ...process.env, ...extra },
 				stdio: "inherit",
 			});
@@ -102,16 +110,16 @@ export function createRunner() {
 			);
 		});
 
-	async function stopWrangler(wrangler: ChildProcess): Promise<void> {
-		if (wrangler.exitCode !== null) return;
-		wrangler.kill("SIGTERM");
+	async function stopWorker(worker: ChildProcess): Promise<void> {
+		if (worker.exitCode !== null) return;
+		worker.kill("SIGTERM");
 		await Promise.race([
-			new Promise<void>((resolve) => wrangler.once("exit", () => resolve())),
+			new Promise<void>((resolve) => worker.once("exit", () => resolve())),
 			Bun.sleep(1_000),
 		]);
-		if (wrangler.exitCode === null) {
-			wrangler.kill("SIGKILL");
-			await new Promise<void>((resolve) => wrangler.once("exit", () => resolve()));
+		if (worker.exitCode === null) {
+			worker.kill("SIGKILL");
+			await new Promise<void>((resolve) => worker.once("exit", () => resolve()));
 		}
 	}
 
@@ -129,88 +137,71 @@ export function createRunner() {
 		throw new Error("live poll timeout");
 	}
 
-	async function writeWranglerConfig(
-		tmp: string,
-		port: number,
-		assetsDir: string,
-	): Promise<string> {
-		const configPath = join(tmp, "wrangler.toml");
-		const rootToml = await readFile(join(ROOT, "wrangler.toml"), "utf8");
-		await writeFile(
-			configPath,
-			rootToml
-				.replaceAll("port = 7045", `port = ${port}`)
-				.replaceAll('directory = "./dist/client"', `directory = ${JSON.stringify(assetsDir)}`)
-				.replaceAll(
-					'main = "apps/web/src/server/index.ts"',
-					`main = ${JSON.stringify(join(ROOT, "apps/web/src/server/index.ts"))}`,
-				),
-		);
-		return configPath;
-	}
-
-	async function applySchema(persist: string, tmp: string, config: string): Promise<void> {
+	async function applySchema(persist: string): Promise<void> {
 		await rm(persist, { recursive: true, force: true });
 		await mkdir(persist, { recursive: true });
-		const d1 = (file: string) =>
-			run(WRANGLER_BIN, [
-				"d1",
-				"execute",
-				"giraffe-db",
-				"--local",
-				`--persist-to=${persist}`,
-				`--config=${config}`,
-				`--file=${file}`,
-			]);
-		await d1(SCHEMA);
-		const marker = join(tmp, "marker.sql");
-		await writeFile(
-			marker,
-			"CREATE TABLE IF NOT EXISTS _test_marker (key TEXT PRIMARY KEY, value TEXT NOT NULL);\nINSERT OR REPLACE INTO _test_marker (key, value) VALUES ('env', 'test');\n",
-		);
-		await d1(marker);
+		const schemaSql = await readFile(SCHEMA, "utf8");
+		const markerSql =
+			"CREATE TABLE IF NOT EXISTS _test_marker (key TEXT PRIMARY KEY, value TEXT NOT NULL);\nINSERT OR REPLACE INTO _test_marker (key, value) VALUES ('env', 'test');\n";
+		const d1 = (sql: string) =>
+			run(
+				CF_BIN,
+				["d1", "raw", GIRAFFE_D1_ID, "--local", "--persist-to", persist, "--sql", sql],
+				{},
+				WEB_DIR,
+			);
+		await d1(schemaSql);
+		await d1(markerSql);
 	}
 
 	async function withWorker(
 		opts: {
 			port: number;
 			persist: string;
-			tmp: string;
-			config: string;
-			envFile: string;
+			mode: "test-a" | "test-b" | "bdd";
 			logPath: string;
 		},
 		fn: () => Promise<void>,
 	): Promise<void> {
-		await applySchema(opts.persist, opts.tmp, opts.config);
+		await applySchema(opts.persist);
 		await assertPortFree(opts.port);
 		await writeFile(opts.logPath, "");
 		const logFd = openSync(opts.logPath, "a");
-		const wrangler = spawn(
-			WRANGLER_BIN,
+		const worker = spawn(
+			CF_BIN,
 			[
 				"dev",
-				"--local",
+				"--mode",
+				opts.mode,
+				"--",
+				"--host",
+				"127.0.0.1",
 				"--port",
 				String(opts.port),
-				`--persist-to=${opts.persist}`,
-				`--config=${opts.config}`,
-				`--env-file=${opts.envFile}`,
+				"--strictPort",
 			],
-			{ cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] },
+			{
+				cwd: WEB_DIR,
+				env: {
+					...process.env,
+					GIRAFFE_WORKER_ONLY: "1",
+					GIRAFFE_PERSIST: opts.persist,
+				},
+				stdio: ["ignore", "pipe", "pipe"],
+			},
 		);
-		track(wrangler);
+		track(worker);
 		const pipe = (stream: NodeJS.WriteStream) => (chunk: Buffer) => {
 			writeSync(logFd, Uint8Array.from(chunk));
 			stream.write(chunk);
 		};
-		wrangler.stdout?.on("data", pipe(process.stdout));
-		wrangler.stderr?.on("data", pipe(process.stderr));
+		worker.stdout?.on("data", pipe(process.stdout));
+		worker.stderr?.on("data", pipe(process.stderr));
 		try {
 			await waitLive(opts.port);
 			await fn();
 		} finally {
-			await stopWrangler(wrangler);
+			await stopWorker(worker);
 			fsyncSync(logFd);
 			closeSync(logFd);
 		}
@@ -241,5 +232,5 @@ export function createRunner() {
 		return handle;
 	};
 
-	return { run, writeWranglerConfig, withWorker, shutdown, registerSignals, listenTracked };
+	return { run, withWorker, shutdown, registerSignals, listenTracked };
 }

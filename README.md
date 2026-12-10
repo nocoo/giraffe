@@ -65,7 +65,7 @@ cp -n dev.vars.example .dev.vars
 bun run dev
 ```
 
-该命令初始化本地 D1，并启动 Vite `:7045` 与 Wrangler API 服务 `:37045`。Vite 将 `/api` 转发到 Worker；开发数据库保存在本机 `.wrangler/state`。默认 GitHub API 地址仍是真实的 `api.github.com`。
+该命令初始化本地 D1，并启动 Vite `:7045` 与 Cloudflare CLI（`cf dev`）API 服务 `:37045`。Vite 将 `/api` 转发到 Worker；开发数据库保存在本机 `apps/web/.cloudflare/state`。默认 GitHub API 地址仍是真实的 `api.github.com`。
 
 ```bash
 bun run typecheck
@@ -73,7 +73,7 @@ bun run lint
 bun run build
 ```
 
-构建产物在 `dist/client`；`build` 不包含类型检查。自托管需要准备 D1、生产加密密钥及 Cloudflare Access：保护控制台和除 `/api/v1/*` 外的路径；仅为 `/api/v1/*` 配置 Access bypass，并由 Worker 对该路径的每个请求强制校验 Bearer Token。还需同步修改自定义域名、Access team / audience 与浏览器写入 Origin 白名单。部署配置见 [Server 文档](docs/04-server.md)和 [wrangler.toml](wrangler.toml)。
+构建产物在 `apps/web/.cloudflare/output`（Build Output v1）；`build` 不包含类型检查。自托管需要准备 D1、生产加密密钥及 Cloudflare Access：保护控制台和除 `/api/v1/*` 外的路径；仅为 `/api/v1/*` 配置 Access bypass，并由 Worker 对该路径的每个请求强制校验 Bearer Token。还需同步修改自定义域名、Access team / audience 与浏览器写入 Origin 白名单。部署配置见 [Server 文档](docs/04-server.md)和 [cloudflare.config.ts](apps/web/cloudflare.config.ts)。
 
 主要代码位于 `apps/web/src/client`（页面与 ViewModel）及 `apps/web/src/server`（API 与采集）。根目录统一版本、安装、测试和部署。
 
@@ -121,7 +121,7 @@ HTTP 与浏览器脚本自动准备隔离的本地 D1 和 GitHub stub，不需�
 ## Machine API and external analysis
 
 The Worker and React/Basalt application live in `apps/web`; root Bun scripts,
-Wrangler configuration and migrations remain the operational entrypoints. The
+Cloudflare CLI configuration (`apps/web/cloudflare.config.ts`) and migrations remain the operational entrypoints. The
 machine API reads saved observations and stores externally produced reports,
 records and jobs. It does not run local code or model inference. See the
 [v1 API contract](docs/11-agent-api.md) and the [complete API reference](docs/api.md)

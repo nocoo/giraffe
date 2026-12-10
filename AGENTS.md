@@ -5,7 +5,8 @@ Docs: [README](README.md) · [Docs Index](docs/README.md) · [Unified Refresh](d
 
 ## Commands & Pitfalls
 
-- Daily dev: `bun run dev` (`https://giraffe.dev.hexly.ai`, Vite `7045` + Worker `37045`; `dev:server` runs API-only on `7045`).
+- Daily dev: `bun run dev` (`https://giraffe.dev.hexly.ai`, Vite `7045` + `cf dev` Worker `37045`; `dev:server` runs API-only on `7045`).
+- Cloudflare CLI (`cf@1.0.0`, config `apps/web/cloudflare.config.ts`): `bun run cf:typegen` (`cf workers types --include-runtime=false` → `apps/web/.cloudflare/types/index.d.ts`), `bun run build` (`cf build` → `apps/web/.cloudflare/output`), `bun run deploy:check` (`cf deploy --prebuilt --dry-run`), D1 UUID `02138e3b-9b18-48b3-95b3-fa8bccd8faa8` (`cf d1 migrations apply 02138e3b-9b18-48b3-95b3-fa8bccd8faa8`).
 - `.dev.vars` seeds from `dev.vars.example`; replace `TOKEN_ENCRYPTION_KEY_V1` before storing real PATs and keep `TOKEN_ENCRYPTION_KEY_CURRENT=1`.
 - L4 (`bun run test:e2e:bdd`) needs Chromium (`bunx playwright install chromium`); `bun run gate:security` fails if `gitleaks` or `osv-scanner` is missing.
 - Keep fixed test ports free across concurrent worktrees; conflicts fail instead of falling back to dev.
@@ -17,7 +18,7 @@ Docs: [README](README.md) · [Docs Index](docs/README.md) · [Unified Refresh](d
 - **Access & tenancy**: `workers_dev = false`, `preview_urls = false`; Access JWT (`iss`/`aud`/JWKS), no in-app login; deployment-shared accounts.
 - **Fetch & layers**: Browser uses `apps/web/src/client/lib/api.ts` (`/api/`); GitHub uses `createGithubClient(env)`; server tests never import `client/`.
 - **Read-only GET**: Snapshot/observation GETs never fetch upstream, write, or log token activity; prod ignores fixture GitHub/JWKS overrides.
-- **Test isolation**: Tests use local Wrangler/SQLite + stubs — never real PATs, daily `.dev.vars`, `api.github.com`, remote D1, or remote `-test`.
+- **Test isolation**: Tests use local `cf dev`/Miniflare SQLite + stubs — never real PATs, daily `.dev.vars`, `api.github.com`, remote D1, or remote `-test`.
 - **Unified refresh**: Single `RefreshRunner` (A then serial B), 03:00 Shanghai starred cron (`0 19 * * *`); new repos get initial observations, no auto-star.
 - **Observation cache**: Only new refresh tables feed observations; legacy modes/queues and `/analysis` stay removed ([spec](docs/15-unified-refresh.md)).
 - **Backfill & blackout**: `lookbackDays` covers closed Shanghai days for starred repos only; operational blackout 00:50 Shanghai until daily refresh ends.
@@ -31,7 +32,7 @@ Docs: [README](README.md) · [Docs Index](docs/README.md) · [Unified Refresh](d
 Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml); `quality / Z1: Gate` required on `main`; hooks in `.husky/`).
 
 - `L1 Unit`: >=90% stmts/funcs/lines, >=85% branches on `apps/web/src/**/*.{ts,tsx}` (excludes shells in `vitest.config.ts`); `L2 Runtime`: `N/A` (in `L3`).
-- `P1 Package`: `wrangler deploy --dry-run` reusing `B1`; `manual`: backup D1 migration check; `planned`: per-run temp dirs, full factory L3 inventory.
+- `P1 Package`: `bun run deploy:check` (`cf deploy --prebuilt --dry-run`) reusing `B1` (`apps/web/.cloudflare/output`); `manual`: backup D1 migration check; `planned`: per-run temp dirs, full factory L3 inventory.
 
 ## Skills
 
@@ -39,11 +40,11 @@ Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.y
 
 ## Resources & Isolation
 
-| Lane      | Endpoints / State                                        | Boundary                                               |
-| --------- | -------------------------------------------------------- | ------------------------------------------------------ |
-| Daily dev | `7045`/`37045` (`dev:server`: `7045`); `.wrangler/state` | `giraffe.dev.hexly.ai`; local D1, real GitHub default  |
-| L3 API    | `17045`, GitHub `17046`, JWKS `17047`; `.wrangler/e2e`   | Separate Workers for A + signed-JWT B; runner env only |
-| L4 E2E    | `27045`, GitHub `27046`; `.wrangler/e2e-pw`              | Built SPA (`dist/client`) with dev-auth fixtures       |
-| Prod      | `giraffe.hexly.ai`, Worker `giraffe`, D1 `giraffe-db`    | `production`; read-only unless authorized; `/api/live` |
+| Lane      | Endpoints / State                                                   | Boundary                                                |
+| --------- | ------------------------------------------------------------------- | ------------------------------------------------------- |
+| Daily dev | `7045`/`37045` (`dev:server`: `7045`); `apps/web/.cloudflare/state` | `giraffe.dev.hexly.ai`; local D1, real GitHub default   |
+| L3 API    | `17045`, GitHub `17046`, JWKS `17047`; `.cloudflare/e2e`            | Separate Workers for A + signed-JWT B; runner env only  |
+| L4 E2E    | `27045`, GitHub `27046`; `.cloudflare/e2e-pw`                       | Built output (`apps/web/.cloudflare/output`) + fixtures |
+| Prod      | `giraffe.hexly.ai`, Worker `giraffe`, D1 `giraffe-db`               | `production`; read-only unless authorized; `/api/live`  |
 
 - Target runner: verify `_test_marker(env=test)` before reset/cleanup; reject remote bindings or credential fallback.

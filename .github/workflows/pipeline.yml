@@ -30,10 +30,12 @@ jobs:
     with:
       runtime-version: "1.4.0"
       install-policy: project
-      artifact-name: b1-dist
-      artifact-path: dist/client
+      deploy-cli: cf
+      cf-version: "1.0.0"
+      artifact-name: cf-output-${{ github.sha }}
+      artifact-path: apps/web/.cloudflare/output
       d1-migrations: true
-      d1-databases: giraffe-db
+      d1-databases: 02138e3b-9b18-48b3-95b3-fa8bccd8faa8
       deploy-script: "bun run scripts/deploy-worker.ts"
       environment: production
       concurrency-group: deploy-worker-production

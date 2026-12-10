@@ -3,7 +3,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "bun --cwd ../.. run build"
+		"cf:typegen": "cf workers types --include-runtime=false",
+		"build": "cf build",
+		"deploy": "cf deploy --prebuilt",
+		"deploy:check": "cf deploy --prebuilt --dry-run"
 	},
 	"dependencies": {
 		"@nocoo/basalt": "^3.6.3",

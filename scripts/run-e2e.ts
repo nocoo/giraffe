@@ -1,11 +1,11 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { hexlyProjectFixture } from "../tests/fixtures/project-identity";
-import { createRunner, ROOT, readBody, sendJson, ZERO_KEY } from "./e2e-harness";
+import { CF_CONFIG, createRunner, ROOT, readBody, sendJson } from "./e2e-harness";
 import { refreshGraphqlStub, refreshRestStub } from "./refresh-stub";
 
-const persist = join(ROOT, ".wrangler/e2e");
-const tmp = join(ROOT, ".wrangler/e2e-run");
+const persist = join(ROOT, ".cloudflare/e2e");
+const tmp = join(ROOT, ".cloudflare/e2e-run");
 const runner = createRunner();
 runner.registerSignals();
 
@@ -142,49 +142,32 @@ await runner.listenTracked(17047, (req, res) => {
 });
 
 async function suite(name: "A" | "B"): Promise<void> {
-	const assets = join(tmp, "dist/client");
-	await mkdir(assets, { recursive: true });
-	await writeFile(join(assets, "index.html"), "<!doctype html><title>giraffe</title>\n");
-	const config = await runner.writeWranglerConfig(tmp, 17045, assets);
-	const envFile = join(tmp, `.env.${name}`);
-	const envLines = [
-		name === "A" ? "ENVIRONMENT=development" : "ENVIRONMENT=test",
-		"TOKEN_ENCRYPTION_KEY_CURRENT=1",
-		`TOKEN_ENCRYPTION_KEY_V1=${ZERO_KEY}`,
-		"GITHUB_API_BASE=http://127.0.0.1:17046",
-		"HEXLY_API_BASE=http://127.0.0.1:17046/hexly",
-		...(name === "B"
-			? [
-					"CF_ACCESS_TEAM_DOMAIN=http://127.0.0.1:17047",
-					"CF_ACCESS_AUD=giraffe-e2e",
-					"ACCESS_JWKS_URL=http://127.0.0.1:17047/cdn-cgi/access/certs",
-				]
-			: []),
-	];
-	await writeFile(envFile, `${envLines.join("\n")}\n`);
-	const logPath = join(tmp, `wrangler-${name}.log`);
-	await runner.withWorker({ port: 17045, persist, tmp, config, envFile, logPath }, async () => {
-		const suiteB = [
-			"tests/api/project-identity.test.ts",
-			"tests/api/collection-retirement.test.ts",
-		];
-		const targets =
-			process.argv.length > 2 ? process.argv.slice(2) : name === "B" ? suiteB : ["tests/api"];
-		await runner.run(
-			join(ROOT, "node_modules/.bin/vitest"),
-			["run", ...targets, "--config", "vitest.e2e.config.ts"],
-			{
-				GIRAFFE_SUITE: name,
-				GIRAFFE_E2E: "http://127.0.0.1:17045",
-				GIRAFFE_JWT: tokens.jwt,
-				GIRAFFE_JWT_BAD_AUD: tokens.jwtBadAud,
-				GIRAFFE_JWT_BAD_SIG: tokens.jwtBadSig,
-				GIRAFFE_WRANGLER_LOG: logPath,
-				GIRAFFE_PERSIST: persist,
-				GIRAFFE_CONFIG: config,
-			},
-		);
-	});
+	const logPath = join(tmp, `cf-${name}.log`);
+	await runner.withWorker(
+		{ port: 17045, persist, mode: name === "A" ? "test-a" : "test-b", logPath },
+		async () => {
+			const suiteB = [
+				"tests/api/project-identity.test.ts",
+				"tests/api/collection-retirement.test.ts",
+			];
+			const targets =
+				process.argv.length > 2 ? process.argv.slice(2) : name === "B" ? suiteB : ["tests/api"];
+			await runner.run(
+				join(ROOT, "node_modules/.bin/vitest"),
+				["run", ...targets, "--config", "vitest.e2e.config.ts"],
+				{
+					GIRAFFE_SUITE: name,
+					GIRAFFE_E2E: "http://127.0.0.1:17045",
+					GIRAFFE_JWT: tokens.jwt,
+					GIRAFFE_JWT_BAD_AUD: tokens.jwtBadAud,
+					GIRAFFE_JWT_BAD_SIG: tokens.jwtBadSig,
+					GIRAFFE_WORKER_LOG: logPath,
+					GIRAFFE_PERSIST: persist,
+					GIRAFFE_CONFIG: CF_CONFIG,
+				},
+			);
+		},
+	);
 }
 
 try {

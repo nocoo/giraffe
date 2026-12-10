@@ -26,6 +26,6 @@
 		"apps/web/src/client/**/*.ts",
 		"apps/web/src/client/**/*.tsx",
 		"apps/web/src/lib/version.ts",
-		"vite.config.ts"
+		"apps/web/vite.config.ts"
 	]
 }

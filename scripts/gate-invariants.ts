@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { Glob } from "bun";
+import cloudflareConfig from "../apps/web/cloudflare.config";
 
 const ALLOWED_FETCH = new Set([
 	"apps/web/src/client/lib/api.ts",
@@ -15,15 +16,21 @@ const fail = (message: string) => {
 	failed = true;
 };
 
-const wrangler = await readFile("wrangler.toml", "utf8");
-for (const [pattern, label] of [
-	[/\bGITHUB_API_BASE\b/, "GITHUB_API_BASE"],
-	[/\bHEXLY_API_BASE\b/, "HEXLY_API_BASE"],
-	[/\bACCESS_JWKS_URL\b/, "ACCESS_JWKS_URL"],
-	[/\bENVIRONMENT\s*=\s*["']development["']/, 'ENVIRONMENT = "development"'],
-	[/\bENVIRONMENT\s*=\s*["']test["']/, 'ENVIRONMENT = "test"'],
-] as const) {
-	if (pattern.test(wrangler)) fail(`wrangler.toml must not contain ${label}`);
+for (const mode of ["production", "default"] as const) {
+	const resolved =
+		typeof cloudflareConfig === "function"
+			? await cloudflareConfig({ mode, isPreview: false })
+			: cloudflareConfig;
+	const env = (resolved.worker?.env ?? {}) as Record<string, { type?: string; value?: unknown }>;
+	for (const forbiddenKey of ["GITHUB_API_BASE", "HEXLY_API_BASE", "ACCESS_JWKS_URL"] as const) {
+		if (forbiddenKey in env) {
+			fail(`apps/web/cloudflare.config.ts (${mode}) must not define ${forbiddenKey}`);
+		}
+	}
+	const environmentVar = env.ENVIRONMENT?.value;
+	if (environmentVar === "development" || environmentVar === "test") {
+		fail(`apps/web/cloudflare.config.ts (${mode}) must not set ENVIRONMENT=${environmentVar}`);
+	}
 }
 
 const apiClient = await readFile("apps/web/src/client/lib/api.ts", "utf8");

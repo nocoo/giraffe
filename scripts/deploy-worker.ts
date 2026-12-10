@@ -1,4 +1,8 @@
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const cloudflareId = z.string().regex(/^[a-f0-9]{32}$/);
 const queuesSchema = z.array(
@@ -22,7 +26,8 @@ export async function deployWorker(
 	environment: Record<string, string | undefined> = process.env,
 	request: (url: string, init: RequestInit) => Promise<Response> = fetch,
 	deploy = async () => {
-		const process = Bun.spawn(["node_modules/.bin/wrangler", "deploy"], {
+		const process = Bun.spawn([join(root, "node_modules/.bin/cf"), "deploy", "--prebuilt"], {
+			cwd: join(root, "apps/web"),
 			stdout: "inherit",
 			stderr: "inherit",
 		});

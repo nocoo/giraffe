@@ -8,8 +8,11 @@
 		"login:prod": "cloudflared access login https://giraffe.hexly.ai > /dev/null",
 		"dev:server": "bun run scripts/dev.ts --server-only",
 		"seed:local": "bun run scripts/seed-local.ts",
-		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.scripts.json && bun run scripts/check-wrangler-types.ts",
-		"build": "bun run scripts/generate-pwa-icons.ts && vite build",
+		"cf:typegen": "bun --cwd apps/web cf workers types --include-runtime=false",
+		"typecheck": "bun run cf:typegen && tsc --noEmit && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.scripts.json",
+		"build": "bun run scripts/generate-pwa-icons.ts && bun --cwd apps/web cf build",
+		"deploy": "bun --cwd apps/web cf deploy --prebuilt",
+		"deploy:check": "bun --cwd apps/web cf deploy --prebuilt --dry-run",
 		"lint": "biome check --error-on-warnings . && bun run gate:invariants",
 		"lint:fix": "biome check --write .",
 		"test": "vitest run",
@@ -22,6 +25,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
+		"@cloudflare/vite-plugin": "2.0.0",
 		"@cloudflare/workers-types": "5.20261207.1",
 		"@octokit/graphql-schema": "^16.0.0",
 		"@playwright/test": "^1.65.2",
@@ -31,15 +35,15 @@
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.1",
 		"@vitest/coverage-v8": "5.1.2",
+		"cf": "1.0.0",
 		"graphql": "17.1.0",
 		"happy-dom": "^21.0.4",
 		"husky": "9.1.7",
 		"sharp": "0.35.6",
 		"tailwindcss": "^4.3.5",
 		"typescript": "7.0.2",
-		"vite": "^8.4.1",
-		"vitest": "5.1.2",
-		"wrangler": "4.171.1"
+		"vite": "8.4.1",
+		"vitest": "5.1.2"
 	},
 	"workspaces": [
 		"apps/*"

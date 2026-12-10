@@ -22,8 +22,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("unified refresh deployment", () => {
 	it("declares only the daily Shanghai refresh and uses guarded deployment", () => {
-		expect(readFileSync("wrangler.toml", "utf8")).toMatch(
-			/\[triggers\]\s+crons = \["0 19 \* \* \*"\]/,
+		expect(readFileSync("apps/web/cloudflare.config.ts", "utf8")).toMatch(
+			/triggers:\s*\[triggers\.scheduled\(\{\s*schedule:\s*"0 19 \* \* \*"\s*\}\)\]/,
 		);
 		expect(readFileSync(".github/workflows/pipeline.yml", "utf8")).toContain(
 			'deploy-script: "bun run scripts/deploy-worker.ts"',

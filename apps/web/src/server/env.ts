@@ -8,8 +8,8 @@ export type AppVars = {
 	sourceTiming?: SourceTiming;
 };
 
-export interface Env extends Omit<CloudflareBindings, "REFRESH_RUNNER"> {
-	REFRESH_RUNNER?: CloudflareBindings["REFRESH_RUNNER"];
+export interface Env extends Pick<Cloudflare.Env, "DB" | "ASSETS"> {
+	REFRESH_RUNNER?: Cloudflare.Env["REFRESH_RUNNER"];
 	ENVIRONMENT?: string;
 	TOKEN_ENCRYPTION_KEY_CURRENT: string;
 	CF_ACCESS_TEAM_DOMAIN?: string;
