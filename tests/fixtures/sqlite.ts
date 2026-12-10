@@ -68,7 +68,10 @@ export type SeedAccountOptions = {
 	lastUsedAt?: string | null;
 };
 
-export async function seedAccount(db: D1Database, opts: SeedAccountOptions = {}): Promise<string> {
+export async function seedAccount(
+	db: Pick<D1Database, "prepare">,
+	opts: SeedAccountOptions = {},
+): Promise<string> {
 	const id = opts.id ?? "a";
 	const at = opts.at ?? "2026-10-22T00:00:00.000Z";
 	await db

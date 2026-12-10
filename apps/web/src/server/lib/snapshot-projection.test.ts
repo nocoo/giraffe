@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { seedAccount, sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { storedContent } from "./content-version";
 import { createDb } from "./db/d1";
 import { readSnapshot } from "./db/snapshots";
@@ -54,11 +54,7 @@ it.each([
 	"composes %s content from the selected repository snapshots, not observation times",
 	async (kind, key) => {
 		const db = createDb(sqliteFixture());
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-			)
-			.run();
+		await seedAccount(db, { isActive: false, at: "t" });
 		const save = async (resource: string, data: Record<string, unknown>, at: string) =>
 			db.batch(await replaceSnapshotStmts(db, "a", resource, data, at));
 		await save("repos", { repos: [{ name_with_owner: "owner/app" }] }, "2026-10-18T00:00:00Z");
@@ -96,11 +92,7 @@ it.each([
 it("keeps legacy and absent dependencies distinct and catalog flags in projected hashes", async () => {
 	const raw = sqliteFixture();
 	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const catalog = { repos: [{ name_with_owner: "owner/app" }] };
 	const save = async (
 		resource: string,
@@ -147,11 +139,7 @@ it("keeps legacy and absent dependencies distinct and catalog flags in projected
 it("uses saved catalog membership for all selectors and never revives removed repositories", async () => {
 	const raw = sqliteFixture();
 	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	await db.batch(
 		await replaceSnapshotStmts(
 			db,
@@ -188,11 +176,7 @@ it("uses saved catalog membership for all selectors and never revives removed re
 
 it("includes baseline timestamps for the entire catalog and for served incomplete data", async () => {
 	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const baseline = "2026-10-18T12:50:00Z";
 	const recent = "2026-10-20T12:02:00Z";
 	await db.batch(
@@ -278,12 +262,7 @@ it.each(["pending", "complete", "unavailable"] as const)(
 		const account = snapshot.account_id;
 		const repo = snapshot.repos[0];
 		if (!repo) throw new Error("fixture");
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(account)
-			.run();
+		await seedAccount(db, { id: account, login: "nocoo", isActive: false, at: "t" });
 		await db.batch(
 			await replaceSnapshotStmts(
 				db,
@@ -347,11 +326,7 @@ it.each([
 	"preserves incomplete %s coverage independently of observed timestamps",
 	async (kind, key, suffix) => {
 		const db = createDb(sqliteFixture());
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-			)
-			.run();
+		await seedAccount(db, { isActive: false, at: "t" });
 		const at = "2026-10-18T12:50:00Z";
 		await db.batch(
 			await replaceSnapshotStmts(
@@ -386,11 +361,7 @@ it.each([
 it("handles first-day baselines and incomplete source metadata without invented deltas", async () => {
 	const raw = sqliteFixture();
 	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','o','encrypted','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { login: "o", isActive: false, at: "t" });
 	await db.batch(
 		await replaceSnapshotStmts(
 			db,
@@ -432,12 +403,7 @@ it("deduplicates legacy dependency summaries per repo in first-seen order withou
 	publication.repos.push({ ...repo, name: "nocoo/second" });
 	const before = structuredClone(publication);
 	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-		)
-		.bind(publication.account_id)
-		.run();
+	await seedAccount(db, { id: publication.account_id, login: "nocoo", isActive: false, at: "t" });
 	const policy = await repoPolicy(db, publication.account_id, {
 		repos: publication.repos.map(({ name }) => ({ name_with_owner: name })),
 	});
@@ -459,12 +425,7 @@ it("normalizes summary reads without extra queries or stored changes", async () 
 	const publication = factoryFixture();
 	const account = publication.account_id;
 	const now = publication.fetched_at;
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-		)
-		.bind(account)
-		.run();
+	await seedAccount(db, { id: account, login: "nocoo", isActive: false, at: "t" });
 	const repo = publication.repos[0];
 	if (!repo) throw new Error("fixture");
 	const dependency = { name: "external", version: "^1", path: "package.json", url: "saved" };

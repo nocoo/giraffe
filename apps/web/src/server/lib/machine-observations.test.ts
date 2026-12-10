@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { seedAccount, sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { FACTORY_STREAMS } from "../../lib/factory-types";
 import { prSnapshot } from "../../lib/pull-request";
 import type { Env } from "../env";
@@ -30,12 +30,7 @@ it("serves unsupported dependency analysis without inventing saved evidence", as
 		reason: "dependency_analysis_unavailable",
 		observed: 0,
 	};
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,'nocoo','fake','fake',1,'t','t')",
-		)
-		.bind(snap.account_id)
-		.run();
+	await seedAccount(db, { id: snap.account_id, login: "nocoo", at: "t" });
 	for (const [kind, data] of [
 		["repos", { repos: [{ id: repo.id, name_with_owner: repo.name }] }],
 		["factory", snap],
@@ -71,12 +66,7 @@ it.each(FACTORY_STREAMS)(
 		const snap = factoryFixture();
 		const repo = snap.repos[0];
 		if (!repo) throw new Error("fixture");
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(snap.account_id)
-			.run();
+		await seedAccount(db, { id: snap.account_id, login: "nocoo", isActive: false, at: "t" });
 		const save = async (kind: string, payload: Record<string, unknown>) =>
 			db.batch(await replaceSnapshotStmts(db, snap.account_id, kind, payload, snap.fetched_at));
 		await save("factory", snap);
@@ -132,11 +122,7 @@ it.each(FACTORY_STREAMS)(
 
 it("uses the newest saved CI evidence across historical repository casing", async () => {
 	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const old = "2026-10-18T00:00:00Z";
 	const latest = "2026-10-20T00:00:00Z";
 	const save = async (kind: string, payload: Record<string, unknown>, at = latest) =>
@@ -181,11 +167,7 @@ it("uses the newest saved CI evidence across historical repository casing", asyn
 
 it("reads the same immutable page version advertised by a case-insensitive source index", async () => {
 	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const save = async (
 		kind: string,
 		payload: Record<string, unknown>,
@@ -215,11 +197,7 @@ it("reads the same immutable page version advertised by a case-insensitive sourc
 it("shares catalog-wide provenance and page replacements with browser reads without statistics filtering", async () => {
 	const raw = sqliteFixture();
 	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const baseline = "2026-10-18T12:50:00Z";
 	const recent = "2026-10-20T12:02:00Z";
 	const save = async (kind: string, value: Record<string, unknown>, at = baseline) =>
@@ -277,11 +255,7 @@ it("shares catalog-wide provenance and page replacements with browser reads with
 
 it("assembles CI evidence case-insensitively and keeps missing dependencies unknown", async () => {
 	const db = createDb(sqliteFixture());
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const at = "2026-10-20T00:00:00Z";
 	const save = async (kind: string, value: Record<string, unknown>) =>
 		db.batch(await replaceSnapshotStmts(db, "a", kind, value, at));
@@ -319,11 +293,7 @@ it("assembles CI evidence case-insensitively and keeps missing dependencies unkn
 it("does not certify health from unavailable CI dependencies and exposes any dependency truncation", async () => {
 	const raw = sqliteFixture();
 	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES('a','owner','fake','fake','t','t')",
-		)
-		.run();
+	await seedAccount(db, { isActive: false, at: "t" });
 	const at = "2026-10-20T00:00:00Z";
 	const save = async (kind: string, value: Record<string, unknown>) =>
 		db.batch(await replaceSnapshotStmts(db, "a", kind, value, at));
@@ -373,12 +343,7 @@ it("exposes saved unfiltered sources without writes or upstream fetches", async 
 	const db = createDb(raw);
 	const snap = factoryFixture();
 	const a = snap.account_id;
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?, 'nocoo','fake','fake','t','t')",
-		)
-		.bind(a)
-		.run();
+	await seedAccount(db, { id: a, login: "nocoo", isActive: false, at: "t" });
 	const save = async (kind: string, value: Record<string, unknown>) =>
 		db.batch(await replaceSnapshotStmts(db, a, kind, value, snap.fetched_at));
 	await save("repos", {
@@ -430,12 +395,7 @@ it("preserves immutable run resources, missing coverage and mixed source flags",
 	const a = snap.account_id;
 	const repo = snap.repos[0];
 	if (!repo) throw new Error("fixture repo missing");
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-		)
-		.bind(a)
-		.run();
+	await seedAccount(db, { id: a, login: "nocoo", isActive: false, at: "t" });
 	const save = async (kind: string, value: Record<string, unknown>) =>
 		db.batch(await replaceSnapshotStmts(db, a, kind, value, snap.fetched_at));
 	await save("repos", {
@@ -518,12 +478,7 @@ it.each(["run", "legacy"] as const)(
 		const snap = factoryFixture();
 		const repo = snap.repos[0];
 		if (!repo) throw new Error("fixture");
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(snap.account_id)
-			.run();
+		await seedAccount(db, { id: snap.account_id, login: "nocoo", isActive: false, at: "t" });
 		const save = async (kind: string, payload: Record<string, unknown>) =>
 			db.batch(await replaceSnapshotStmts(db, snap.account_id, kind, payload, snap.fetched_at));
 		repo.observation = { version: "r", source, window: snap.window, refreshedAt: snap.fetched_at };
@@ -618,12 +573,7 @@ it("projects the latest saved publication rate over an older publication", async
 	const raw = sqliteFixture();
 	const db = createDb(raw);
 	const snap = factoryFixture();
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-		)
-		.bind(snap.account_id)
-		.run();
+	await seedAccount(db, { id: snap.account_id, login: "nocoo", isActive: false, at: "t" });
 	await db.prepare("UPDATE accounts SET is_active=1").run();
 	const read = async () =>
 		(
@@ -704,12 +654,7 @@ it.each([
 		const raw = sqliteFixture();
 		const db = createDb(raw);
 		const snap = factoryFixture();
-		await db
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-			)
-			.bind(snap.account_id)
-			.run();
+		await seedAccount(db, { id: snap.account_id, login: "nocoo", isActive: false, at: "t" });
 		await db.prepare("UPDATE accounts SET is_active=1").run();
 		await db.batch(
 			await replaceSnapshotStmts(
