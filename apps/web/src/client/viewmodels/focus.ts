@@ -23,6 +23,7 @@ export type FocusSources = {
 	ci: { repos: CiRepo[]; streams: CiStream[] } | null;
 	fetchedAt: string;
 };
+export type Finding = { tone: "red" | "amber" | "blue" | "gray"; text: string };
 
 export const FOCUS_LIMIT = 10;
 const DAY = 86_400_000;
@@ -41,12 +42,21 @@ export const FOCUS_CATEGORY: Record<FocusCategory, string> = {
 const ageDays = (now: number, at: string) => Math.max(0, Math.floor((now - Date.parse(at)) / DAY));
 const ownerOf = (repo: string) => repo.slice(0, repo.indexOf("/")).toLowerCase();
 const key = (repo: string) => repo.toLowerCase();
+const isHighAlert = (a: { severity: string }) => a.severity === "critical" || a.severity === "high";
+const isExternalPr = (p: PullRow) =>
+	Boolean(
+		p.author_login &&
+			!BOT.test(p.author_login) &&
+			p.author_login.toLowerCase() !== ownerOf(p.name_with_owner),
+	);
 
 function group<T>(rows: T[] | null, repo: (row: T) => string): Map<string, T[]> {
 	const map = new Map<string, T[]>();
 	for (const row of rows ?? []) {
 		const k = key(repo(row));
-		map.set(k, [...(map.get(k) ?? []), row]);
+		const list = map.get(k);
+		if (list) list.push(row);
+		else map.set(k, [row]);
 	}
 	return map;
 }
@@ -55,20 +65,19 @@ function ciReasons(repo: CiRepo | undefined, streams: CiStream[]): FocusReason[]
 	if (!repo) return [];
 	const broken = streams.filter((s) => s.verdict === "broken" && s.scope === "main");
 	const recurring = streams.filter((s) => s.recurring);
-	const out: FocusReason[] = [];
-	for (const s of broken.slice(0, 2))
-		out.push({
-			category: "delivery",
-			weight: 22 + Math.min(s.streak, 6) * 2,
-			text: `${s.workflow} ${s.reason}`,
-		});
-	if (!broken.length && recurring.length)
+	const out: FocusReason[] = broken.slice(0, 2).map((s) => ({
+		category: "delivery",
+		weight: 22 + Math.min(s.streak, 6) * 2,
+		text: `${s.workflow} ${s.reason}`,
+	}));
+	if (!broken.length && recurring.length) {
 		out.push({
 			category: "delivery",
 			weight: 8,
 			text: `${recurring[0]?.workflow ?? "CI"} 反复失败（${recurring.length} 条工作流）`,
 		});
-	if (repo.release?.pipeline === "broken")
+	}
+	if (repo.release?.pipeline === "broken") {
 		out.push({
 			category: "delivery",
 			weight: 6,
@@ -76,6 +85,7 @@ function ciReasons(repo: CiRepo | undefined, streams: CiStream[]): FocusReason[]
 				? `发布流水线失败，最新版本 ${repo.release.latest}`
 				: "发布流水线失败，尚无成功发布",
 		});
+	}
 	return out;
 }
 
@@ -86,74 +96,46 @@ function workReasons(
 	now: number,
 ): FocusReason[] {
 	const out: FocusReason[] = [];
-	const high = row.alerts.filter((a) => a.severity === "critical" || a.severity === "high");
-	if (high.length)
-		out.push({
-			category: "security",
-			weight: 20 + Math.min(high.length - 1, 4) * 5,
-			text: `${high.length} 个高危/严重安全告警`,
-		});
-	else if (row.alerts.length)
-		out.push({ category: "security", weight: 6, text: `${row.alerts.length} 个安全告警` });
-	const security = issues.filter((i) => i.labels.some((l) => SECURITY_LABEL.test(l.name)));
-	if (security.length)
-		out.push({
-			category: "security",
-			weight: 15,
-			text: `${security.length} 个安全相关 Issue 未关闭`,
-		});
+	const add = (category: FocusCategory, weight: number, text: string) =>
+		out.push({ category, weight, text });
+	const high = row.alerts.filter(isHighAlert).length;
+	if (high) add("security", 20 + Math.min(high - 1, 4) * 5, `${high} 个高危/严重安全告警`);
+	else if (row.alerts.length) add("security", 6, `${row.alerts.length} 个安全告警`);
+
+	const security = issues.filter((i) => i.labels.some((l) => SECURITY_LABEL.test(l.name))).length;
+	if (security) add("security", 15, `${security} 个安全相关 Issue 未关闭`);
+
 	const staleIssues = issues.filter((i) => ageDays(now, i.created_at) > 30).length;
 	if (staleIssues)
-		out.push({
-			category: "issues",
-			weight: Math.min(staleIssues, 10),
-			text: `${staleIssues} 个 Issue 超过 30 天未关闭`,
-		});
-	if (row.open_issue_count >= 20)
-		out.push({ category: "issues", weight: 8, text: `${row.open_issue_count} 个 open Issue 积压` });
-	const owner = ownerOf(row.name_with_owner);
-	const external = pulls.filter(
-		(p) => p.author_login && !BOT.test(p.author_login) && p.author_login.toLowerCase() !== owner,
-	);
-	if (external.length)
-		out.push({
-			category: "review",
-			weight: 8 + (external.length - 1) * 2,
-			text: `${external.length} 个外部贡献者 PR 等待处理`,
-		});
+		add("issues", Math.min(staleIssues, 10), `${staleIssues} 个 Issue 超过 30 天未关闭`);
+	if (row.open_issue_count >= 20) add("issues", 8, `${row.open_issue_count} 个 open Issue 积压`);
+
+	const external = pulls.filter(isExternalPr).length;
+	if (external) add("review", 8 + (external - 1) * 2, `${external} 个外部贡献者 PR 等待处理`);
 	const blocked = pulls.filter(
 		(p) =>
 			!p.is_draft &&
 			(p.review_decision === "CHANGES_REQUESTED" || p.review_decision === "REVIEW_REQUIRED"),
 	).length;
-	if (blocked)
-		out.push({
-			category: "review",
-			weight: 3 * Math.min(blocked, 4),
-			text: `${blocked} 个 PR 待审查或需修改`,
-		});
+	if (blocked) add("review", 3 * Math.min(blocked, 4), `${blocked} 个 PR 待审查或需修改`);
 	const stalePulls = pulls.filter((p) => ageDays(now, p.updated_at) > 14).length;
-	if (stalePulls)
-		out.push({ category: "review", weight: 4, text: `${stalePulls} 个 PR 超过 14 天无更新` });
-	const pending = issues.length + pulls.length;
-	if (row.days_since_push >= 90 && pending)
-		out.push({
-			category: "activity",
-			weight: 10,
-			text: `${row.days_since_push >= 9999 ? "从未" : `${row.days_since_push} 天未`}推送，仍有 ${pending} 项待办`,
-		});
-	else if (row.days_since_push >= 180)
-		out.push({
-			category: "activity",
-			weight: 2,
-			text: `${row.days_since_push >= 9999 ? "没有推送记录" : `${row.days_since_push} 天未推送`}`,
-		});
-	return out;
-}
+	if (stalePulls) add("review", 4, `${stalePulls} 个 PR 超过 14 天无更新`);
 
-function levelOf(score: number, reasons: FocusReason[]): FocusRepo["level"] {
-	if (score >= 40 || reasons.some((r) => r.weight >= 20)) return "urgent";
-	return score >= 15 ? "attention" : "watch";
+	const pending = issues.length + pulls.length;
+	if (row.days_since_push >= 90 && pending) {
+		add(
+			"activity",
+			10,
+			`${row.days_since_push >= 9999 ? "从未" : `${row.days_since_push} 天未`}推送，仍有 ${pending} 项待办`,
+		);
+	} else if (row.days_since_push >= 180) {
+		add(
+			"activity",
+			2,
+			row.days_since_push >= 9999 ? "没有推送记录" : `${row.days_since_push} 天未推送`,
+		);
+	}
+	return out;
 }
 
 /** Ranks scoped repositories by weighted evidence; every point carries a readable reason. */
@@ -180,12 +162,16 @@ export function focusRanking(src: FocusSources, limit = FOCUS_LIMIT): FocusRepo[
 		const byCategory = new Map<FocusCategory, number>();
 		for (const r of reasons)
 			byCategory.set(r.category, (byCategory.get(r.category) ?? 0) + r.weight);
-		const domains = [...byCategory].sort((a, b) => b[1] - a[1]);
-		const primary = domains[0]?.[0] ?? "activity";
+		const primary = [...byCategory].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "activity";
 		ranked.push({
 			repo: row.name_with_owner,
 			score,
-			level: levelOf(score, reasons),
+			level:
+				score >= 40 || reasons.some((r) => r.weight >= 20)
+					? "urgent"
+					: score >= 15
+						? "attention"
+						: "watch",
 			primary,
 			reasons,
 			issues: src.issues ? repoIssues.length : row.open_issue_count,
@@ -196,13 +182,10 @@ export function focusRanking(src: FocusSources, limit = FOCUS_LIMIT): FocusRepo[
 	return ranked.sort((a, b) => b.score - a.score || a.repo.localeCompare(b.repo)).slice(0, limit);
 }
 
-export type Finding = { tone: "red" | "amber" | "blue" | "gray"; text: string };
-
 /** Account-wide observations that no single chart states directly. */
 export function focusFindings(src: FocusSources): Finding[] {
 	const now = Date.parse(src.fetchedAt);
 	const out: Finding[] = [];
-	const repos = src.rows.length;
 	const broken = new Set(
 		(src.ci?.streams ?? [])
 			.filter((s) => s.verdict === "broken" && s.scope === "main")
@@ -210,10 +193,8 @@ export function focusFindings(src: FocusSources): Finding[] {
 	);
 	if (broken.size)
 		out.push({ tone: "red", text: `${broken.size} 个仓库默认分支 CI 持续失败，交付被阻塞` });
-	const high = src.rows.filter((r) =>
-		r.alerts.some((a) => a.severity === "critical" || a.severity === "high"),
-	);
-	if (high.length) out.push({ tone: "red", text: `${high.length} 个仓库存在高危或严重安全告警` });
+	const high = src.rows.filter((r) => r.alerts.some(isHighAlert)).length;
+	if (high) out.push({ tone: "red", text: `${high} 个仓库存在高危或严重安全告警` });
 	if (src.issues?.length) {
 		const deps = src.issues.filter((i) => i.labels.some((l) => DEPENDENCY_LABEL.test(l.name)));
 		const share = deps.length / src.issues.length;
@@ -244,38 +225,26 @@ export function focusFindings(src: FocusSources): Finding[] {
 				text: `Issue 高度集中：前 3 个仓库占 ${Math.round((top3 / src.issues.length) * 100)}%`,
 			});
 	}
-	if (src.pulls) {
-		const external = src.pulls.filter(
-			(p) =>
-				p.author_login &&
-				!BOT.test(p.author_login) &&
-				p.author_login.toLowerCase() !== ownerOf(p.name_with_owner),
-		);
-		if (external.length)
-			out.push({
-				tone: "amber",
-				text: `${external.length} 个外部贡献者 PR 等待回复，及时审查有助于留住贡献者`,
-			});
-	}
+	const external = (src.pulls ?? []).filter(isExternalPr).length;
+	if (external)
+		out.push({
+			tone: "amber",
+			text: `${external} 个外部贡献者 PR 等待回复，及时审查有助于留住贡献者`,
+		});
 	const quiet = src.rows.filter((r) => r.days_since_push >= 90).length;
-	if (repos && quiet / repos >= 0.2)
+	if (src.rows.length && quiet / src.rows.length >= 0.2)
 		out.push({
 			tone: "gray",
 			text: `当前范围有 ${quiet} 个仓库超过 90 天未推送，可考虑归档或取消星标以缩小关注范围`,
 		});
-
 	return out;
 }
 
-async function optional<T>(load: () => Promise<T | { missing: true }>): Promise<T | null> {
-	try {
-		const value = await load();
-		return value && typeof value === "object" && "missing" in value ? null : (value as T);
-	} catch {
-		return null;
-	}
-}
-
 export async function loadFocusSources(scope = getRepositoryScope()) {
-	return { ci: await optional(() => loadCi(scope)) };
+	try {
+		const value = await loadCi(scope);
+		return { ci: "missing" in value ? null : value };
+	} catch {
+		return { ci: null };
+	}
 }

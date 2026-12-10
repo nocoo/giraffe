@@ -4,7 +4,9 @@ import type {
 	ActivityRun,
 	ActivitySnapshot,
 } from "../../lib/activity-types";
+import { CI_FAILED_CONCLUSIONS } from "../../lib/ci-health";
 import type { FactoryEvent } from "../../lib/factory-types";
+import { formatCount } from "../lib/format";
 import { loadKind } from "./snapshot";
 
 export function loadActivity(repository?: string) {
@@ -19,9 +21,8 @@ export function activitySectionState(count: number | null, incomplete: boolean) 
 	return count === 0 ? "empty" : "ready";
 }
 
-export function isActivityFailure(conclusion: string | null): boolean {
-	return ["failure", "timed_out", "action_required", "startup_failure"].includes(conclusion ?? "");
-}
+export const isActivityFailure = (conclusion: string | null): boolean =>
+	conclusion !== null && CI_FAILED_CONCLUSIONS.has(conclusion);
 
 export type ActivityRow = {
 	id: string;
@@ -166,9 +167,8 @@ export function activitySections(snapshot: ActivitySnapshot) {
 	});
 }
 
-export function activityCount(value: number | null): string {
-	return value === null ? "未知" : value.toLocaleString("zh-CN");
-}
+export const activityCount = (value: number | null): string =>
+	value === null ? "未知" : formatCount(value);
 
 export function activityObservedCount(
 	value: number | null,

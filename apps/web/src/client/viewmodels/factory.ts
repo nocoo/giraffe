@@ -11,14 +11,11 @@ import {
 	type FactoryViewSnapshot,
 	type FactoryWindow,
 } from "../../lib/factory-types";
-import {
-	factoryEvidenceFreshness,
-	type SnapshotFreshness,
-	snapshotFreshness,
-} from "../../lib/snapshot-freshness";
+import { factoryEvidenceFreshness, snapshotFreshness } from "../../lib/snapshot-freshness";
 import { apiGet } from "../lib/api";
 import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
-import { ApiError } from "../lib/error-ui";
+import { ApiError, type ErrorCode } from "../lib/error-ui";
+import { median } from "./overview";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { ensureSession, getActiveAccountId } from "./session";
 import { loadKind } from "./snapshot";
@@ -65,9 +62,7 @@ export type FactoryDetail = {
 export const loadFactory = (scope = getRepositoryScope()) =>
 	loadKind<FactoryViewSnapshot>(scopedResource("factory", scope));
 
-export function factoryFreshness(repos: FactoryRepo[]): SnapshotFreshness {
-	return factoryEvidenceFreshness(repos);
-}
+export const factoryFreshness = factoryEvidenceFreshness;
 export async function loadFactoryDetail(
 	repo: string,
 	stream: FactoryStreamName,
@@ -86,14 +81,17 @@ export async function loadFactoryDetail(
 	if (getActiveAccountId() !== stamp || result.account_id !== stamp) return null;
 	return result;
 }
+const FACTORY_ERRORS: Partial<Record<ErrorCode, string>> = {
+	account_conflict: "账号已切换，请重新读取已保存的快照。",
+	account_missing: "请先在设置中连接 GitHub 账号。",
+	snapshot_missing: "暂无已保存的快照。",
+	github_unauthorized: "GitHub 令牌失效，请在设置中更新。",
+};
 export function factoryError(error: unknown): string {
-	if (error instanceof ApiError) {
-		if (error.code === "account_conflict") return "账号已切换，请重新读取已保存的快照。";
-		if (error.code === "account_missing") return "请先在设置中连接 GitHub 账号。";
-		if (error.code === "snapshot_missing") return "暂无已保存的快照。";
-		if (error.code === "github_unauthorized") return "GitHub 令牌失效，请在设置中更新。";
-	}
-	return "暂时无法读取已保存的快照，请稍后重试。";
+	return (
+		(error instanceof ApiError && FACTORY_ERRORS[error.code]) ||
+		"暂时无法读取已保存的快照，请稍后重试。"
+	);
 }
 export function filterFactoryRepos<Repo extends FactorySelectedRepo>(
 	repos: Repo[],
@@ -124,18 +122,14 @@ export function factoryBoard(
 	rangeDays: number = DEFAULT_FACTORY_RANGE,
 ) {
 	const selectedNames = new Set(selectedRepos.map((repo) => repo.name.toLowerCase()));
-	repos = repos.filter((repo) => selectedNames.has(repo.name.toLowerCase()));
-	const observations = new Map(repos.map((repo) => [repo.name.toLowerCase(), repo]));
+	const scoped = repos.filter((repo) => selectedNames.has(repo.name.toLowerCase()));
+	const observations = new Map(scoped.map((repo) => [repo.name.toLowerCase(), repo]));
 	const unpublished = selectedRepos.filter((repo) => !observations.has(repo.name.toLowerCase()));
 	const membershipComplete = unpublished.length === 0;
-	const aggregate = aggregateFactory(repos);
-	const windowOf: StreamWindow = (repo, stream) =>
-		repo.coverage[stream].observation?.window ??
-		repo.observation?.collectionWindow ??
-		repo.observation?.window ??
-		snapshot.window;
-	const windows = repos.length
-		? repos.flatMap((repo) => factoryCalendarWindows(repo, snapshot.window))
+	const aggregate = aggregateFactory(scoped);
+	const windowOf = streamWindow(snapshot.window);
+	const windows = scoped.length
+		? scoped.flatMap((repo) => factoryCalendarWindows(repo, snapshot.window))
 		: [snapshot.window];
 	const mixedTimezones = new Set(windows.map((window) => window.timezone ?? "UTC")).size > 1;
 	const timezone = windows[0]?.timezone ?? "UTC";
@@ -147,12 +141,13 @@ export function factoryBoard(
 	);
 	const firstDay = isoDay(earliest);
 	const lastWindowDay = isoDay(end - 1);
-	const latestDay = latestObservedDay(repos, firstDay, lastWindowDay);
+	const latestDay = latestObservedDay(scoped, firstDay, lastWindowDay);
 	const latestStart = Date.parse(`${latestDay}T00:00:00.000Z`);
-	const rangeStart = latestStart - (rangeDays - 1) * DAY_MS;
-	const firstDayStart = Date.parse(`${firstDay}T00:00:00.000Z`);
-	const startDay = isoDay(rangeStart);
-	const availableDays = Math.max(1, Math.round((latestStart - firstDayStart) / DAY_MS) + 1);
+	const startDay = isoDay(latestStart - (rangeDays - 1) * DAY_MS);
+	const availableDays = Math.max(
+		1,
+		Math.round((latestStart - Date.parse(`${firstDay}T00:00:00.000Z`)) / DAY_MS) + 1,
+	);
 	const days: BoardDay[] = [];
 	for (
 		let date = Date.parse(`${startDay}T00:00:00.000Z`);
@@ -166,7 +161,7 @@ export function factoryBoard(
 				stream,
 				selectedRepos.length > 0 &&
 					membershipComplete &&
-					repos.every((repo) =>
+					scoped.every((repo) =>
 						coversWindow(repo, stream, windowOf, date, Math.min(date + DAY_MS, end)),
 					),
 			]),
@@ -175,7 +170,7 @@ export function factoryBoard(
 			date: day,
 			timezone,
 			observed: values !== undefined,
-			...(values ?? missingDay()),
+			...(values ?? { ...MISSING_DAY }),
 			complete,
 		});
 	}
@@ -185,16 +180,34 @@ export function factoryBoard(
 		unavailable: 0,
 		limited: 0,
 	};
-	for (const r of repos)
+	const streamComplete = Object.fromEntries(FACTORY_STREAMS.map((k) => [k, 0])) as Record<
+		FactoryStreamName,
+		number
+	>;
+	const observed = Object.fromEntries(FACTORY_STREAMS.map((k) => [k, false])) as Record<
+		FactoryStreamName,
+		boolean
+	>;
+	for (const r of scoped)
 		for (const stream of FACTORY_STREAMS) {
 			const status = r.coverage[stream].status;
-			if (status === "complete") coverage.complete++;
+			if (status === "complete") {
+				coverage.complete++;
+				streamComplete[stream]++;
+			}
 			if (status === "unavailable") coverage.unavailable++;
 			if (status === "limited") coverage.limited++;
+			if (hasFactoryMeasurement(r, stream)) observed[stream] = true;
 		}
-	const periodEnd = repos.length
+	const series = addStock(
+		days,
+		scoped,
+		membershipComplete && latestDay === lastWindowDay,
+		timezone,
+	);
+	const periodEnd = scoped.length
 		? Math.min(
-				...repos.map((repo) => {
+				...scoped.map((repo) => {
 					const window = repo.observation?.window ?? snapshot.window;
 					return window.timezone
 						? calendarBounds(window).until
@@ -203,7 +216,7 @@ export function factoryBoard(
 				mixedTimezones ? Number.POSITIVE_INFINITY : latestStart + DAY_MS,
 			)
 		: latestStart + DAY_MS;
-	const calendarRepos = mixedTimezones ? [] : repos;
+	const calendarRepos = mixedTimezones ? [] : scoped;
 	const repoActivity = calendarRepos.map((r) =>
 		activityOf(
 			r,
@@ -212,7 +225,6 @@ export function factoryBoard(
 			calendarBounds(r.observation?.window ?? snapshot.window).until,
 		),
 	);
-	const series = addStock(days, repos, membershipComplete && latestDay === lastWindowDay, timezone);
 	const stockOn = (date: string, key: "openIssues" | "openPrs") =>
 		series.find((d) => d.date === date)?.[key] ?? null;
 	const periods = PERIODS.map((length) => {
@@ -237,19 +249,35 @@ export function factoryBoard(
 		};
 	});
 	const languageBytes = new Map<string, number>();
-	for (const r of repos)
+	const totals = {
+		repos: selectedRepos.length,
+		private: 0,
+		sizeKiB: 0,
+		languageBytes: 0,
+		allCommits: 0,
+		openIssues: 0,
+		closedIssues: 0,
+		openPrs: 0,
+		closedPrs: 0,
+		mergedPrs: 0,
+	};
+	for (const r of scoped) {
+		if (r.private) totals.private++;
+		totals.sizeKiB += r.diskKiB;
+		totals.languageBytes += r.languageBytes;
+		totals.allCommits += r.totalCommits;
+		totals.openIssues += r.openIssues;
+		totals.closedIssues += r.closedIssues;
+		totals.openPrs += r.openPrs;
+		totals.closedPrs += r.closedPrs;
+		totals.mergedPrs += r.mergedPrs;
 		for (const l of r.languages)
 			languageBytes.set(l.name, (languageBytes.get(l.name) ?? 0) + l.bytes);
+	}
 	const languageTotal = [...languageBytes.values()].reduce((a, b) => a + b, 0);
 	const languages = [...languageBytes]
 		.map(([name, bytes]) => ({ name, bytes, share: languageTotal ? bytes / languageTotal : 0 }))
 		.sort((a, b) => b.bytes - a.bytes);
-	const observed = Object.fromEntries(
-		FACTORY_STREAMS.map((stream) => [
-			stream,
-			repos.some((repo) => hasFactoryMeasurement(repo, stream)),
-		]),
-	) as Record<FactoryStreamName, boolean>;
 	const activity = activityBuckets(repoActivity, periodEnd);
 	activity.unknown += mixedTimezones ? selectedRepos.length : unpublished.length;
 
@@ -277,35 +305,19 @@ export function factoryBoard(
 			timezone,
 		},
 		aggregate,
-		streamComplete: Object.fromEntries(
-			FACTORY_STREAMS.map((k) => [
-				k,
-				repos.filter((r) => r.coverage[k].status === "complete").length,
-			]),
-		) as Record<FactoryStreamName, number>,
+		streamComplete,
 		languages,
 		observed,
 		days: series,
 		coverage,
-		totals: {
-			repos: selectedRepos.length,
-			private: repos.filter((r) => r.private).length,
-			sizeKiB: repos.reduce((n, r) => n + r.diskKiB, 0),
-			languageBytes: repos.reduce((n, r) => n + r.languageBytes, 0),
-			allCommits: repos.reduce((n, r) => n + r.totalCommits, 0),
-			openIssues: repos.reduce((n, r) => n + r.openIssues, 0),
-			closedIssues: repos.reduce((n, r) => n + r.closedIssues, 0),
-			openPrs: repos.reduce((n, r) => n + r.openPrs, 0),
-			closedPrs: repos.reduce((n, r) => n + r.closedPrs, 0),
-			mergedPrs: repos.reduce((n, r) => n + r.mergedPrs, 0),
-		},
+		totals,
 		periods,
 		repoActivity,
 		activity,
-		ranking: [...repos].sort(
+		ranking: [...scoped].sort(
 			(a, b) => b.metrics.commits - a.metrics.commits || a.name.localeCompare(b.name),
 		),
-		anomalies: repos.flatMap((r) => {
+		anomalies: scoped.flatMap((r) => {
 			const signals: FactorySignal[] = [];
 			if (r.metrics.agedPrs)
 				signals.push({
@@ -348,17 +360,6 @@ export function factoryRange(value: string | null | undefined): FactoryRange {
 		? (parsed as FactoryRange)
 		: DEFAULT_FACTORY_RANGE;
 }
-type Flow = {
-	commits: number;
-	prOpened: number;
-	prMerged: number;
-	prClosed: number;
-	issueOpened: number;
-	issueClosed: number;
-	releases: number;
-	ciSuccess: number;
-	ciFailure: number;
-};
 const FLOW_KEYS = [
 	"commits",
 	"prOpened",
@@ -369,11 +370,18 @@ const FLOW_KEYS = [
 	"releases",
 	"ciSuccess",
 	"ciFailure",
-] as const satisfies readonly (keyof Flow)[];
+] as const satisfies readonly (keyof FactoryDay)[];
 const PERIOD_STREAMS = ["commits", "issues", "prs", "actions", "releases"] as const;
-const emptyFlow = (): Flow => Object.fromEntries(FLOW_KEYS.map((k) => [k, 0])) as Flow;
+const emptyFlow = (): FactoryDay => Object.fromEntries(FLOW_KEYS.map((k) => [k, 0])) as FactoryDay;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 type StreamWindow = (repo: FactoryRepo, stream: FactoryStreamName) => FactoryWindow;
+const streamWindow =
+	(fallback: FactoryWindow): StreamWindow =>
+	(repo, stream) =>
+		repo.coverage[stream].observation?.window ??
+		repo.observation?.collectionWindow ??
+		repo.observation?.window ??
+		fallback;
 
 function coversWindow(
 	repo: FactoryRepo,
@@ -400,7 +408,7 @@ function coversWindow(
 	return false;
 }
 
-function sumFlow(days: Record<string, Flow>, from: number, to: number): Flow {
+function sumFlow(days: Record<string, FactoryDay>, from: number, to: number): FactoryDay {
 	const flow = emptyFlow();
 	for (const [date, value] of Object.entries(days)) {
 		const t = Date.parse(date);
@@ -427,7 +435,7 @@ function activityOf(r: FactoryRepo, windowOf: StreamWindow, midnight: number, as
 		last,
 		periods: Object.fromEntries(
 			PERIODS.map((n) => [n, sumFlow(r.metrics.days, midnight - n * DAY_MS, midnight)]),
-		) as Record<Period, Flow>,
+		) as Record<Period, FactoryDay>,
 		previous7: sumFlow(r.metrics.days, midnight - 14 * DAY_MS, midnight - 7 * DAY_MS).commits,
 		openIssues: r.openIssues,
 		openPrs: r.openPrs,
@@ -506,20 +514,7 @@ type FactoryBoardDay = DayFlow & {
 };
 type BoardDay = Omit<FactoryBoardDay, "openIssues" | "openPrs" | "ciRate7" | "activeRepos7">;
 
-const MISSING_DAY: DayFlow = {
-	commits: null,
-	issueOpened: null,
-	issueClosed: null,
-	prOpened: null,
-	prMerged: null,
-	prClosed: null,
-	ciSuccess: null,
-	ciFailure: null,
-	releases: null,
-};
-function missingDay(): DayFlow {
-	return { ...MISSING_DAY };
-}
+const MISSING_DAY = Object.fromEntries(FLOW_KEYS.map((k) => [k, null])) as DayFlow;
 function latestObservedDay(repos: FactoryRepo[], firstDay: string, lastWindowDay: string) {
 	let latest = "";
 	for (const repo of repos)
@@ -638,13 +633,6 @@ export function backlogRows(activity: RepoActivity[]) {
 	};
 }
 
-function median(values: number[]): number {
-	if (!values.length) return 0;
-	const sorted = [...values].sort((a, b) => a - b);
-	const mid = Math.floor(sorted.length / 2);
-	const upper = sorted[mid] as number;
-	return sorted.length % 2 ? upper : ((sorted[mid - 1] as number) + upper) / 2;
-}
 /** Low activity with above-median backlog marks where work is accumulating. */
 export function activityQuadrant(activity: RepoActivity[]) {
 	const points = activity
@@ -656,8 +644,8 @@ export function activityQuadrant(activity: RepoActivity[]) {
 			backlog: r.openIssues + r.openPrs,
 			last: r.last,
 		}));
-	const medianCommits = median(points.map((p) => p.commits));
-	const medianBacklog = median(points.map((p) => p.backlog));
+	const medianCommits = median(points.map((p) => p.commits)) ?? 0;
+	const medianBacklog = median(points.map((p) => p.backlog)) ?? 0;
 	return {
 		points,
 		medianCommits,
@@ -773,16 +761,17 @@ export function factoryParams(
 	return next;
 }
 
-export function factoryRepoPage(repos: FactoryRepo[], page: number) {
-	const pages = Math.max(1, Math.ceil(repos.length / 25));
+function paginate<T>(items: readonly T[], page: number, pageSize: number) {
+	const pages = Math.max(1, Math.ceil(items.length / pageSize));
 	const current = Math.min(pages, Math.max(1, page));
-	return { rows: repos.slice((current - 1) * 25, current * 25), current, pages };
+	return { rows: items.slice((current - 1) * pageSize, current * pageSize), current, pages };
 }
+
+export const factoryRepoPage = (repos: FactoryRepo[], page: number) => paginate(repos, page, 25);
 
 export type FactorySignal = { repo: string; label: string; stream: FactoryStreamName };
 export type FactorySignalGroup = { repo: string; signals: FactorySignal[] };
 
-/** One row per repository keeps the inspection panel short; heaviest groups lead. */
 /** Published daily series for a snapshot's selected membership, shared by trend charts. */
 export function factoryDays(snapshot: FactoryViewSnapshot) {
 	return factoryBoard(snapshot, snapshot.repos, snapshot.selectedRepos).days;
@@ -803,12 +792,8 @@ export function factorySignalGroups(anomalies: readonly FactorySignal[]): Factor
 export const SIGNAL_PAGE_SIZE = 6;
 
 export function factorySignalPage(groups: readonly FactorySignalGroup[], page: number) {
-	const pages = Math.max(1, Math.ceil(groups.length / SIGNAL_PAGE_SIZE));
-	const current = Math.min(pages, Math.max(1, page));
 	return {
-		rows: groups.slice((current - 1) * SIGNAL_PAGE_SIZE, current * SIGNAL_PAGE_SIZE),
-		current,
-		pages,
+		...paginate(groups, page, SIGNAL_PAGE_SIZE),
 		groups: groups.length,
 		signals: groups.reduce((n, group) => n + group.signals.length, 0),
 	};
@@ -838,11 +823,7 @@ export function factoryRepoCommits(
 	dates: readonly string[],
 	fallbackWindow: FactoryWindow,
 ): (number | null)[] {
-	const windowOf: StreamWindow = (source, stream) =>
-		source.coverage[stream].observation?.window ??
-		source.observation?.collectionWindow ??
-		source.observation?.window ??
-		fallbackWindow;
+	const windowOf = streamWindow(fallbackWindow);
 	return dates.map((date) => {
 		const count = repo.metrics.days[date]?.commits;
 		if (count === undefined) return null;

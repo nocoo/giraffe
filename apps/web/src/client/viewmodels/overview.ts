@@ -126,4 +126,12 @@ export function matchesFilters<T>(
 	});
 }
 
+export function median(values: number[]): number | null {
+	if (!values.length) return null;
+	const sorted = [...values].sort((a, b) => a - b);
+	const mid = Math.floor(sorted.length / 2);
+	const upper = sorted[mid] as number;
+	return sorted.length % 2 ? upper : ((sorted[mid - 1] as number) + upper) / 2;
+}
+
 export const shortRepo = (name: string) => name.slice(name.lastIndexOf("/") + 1);

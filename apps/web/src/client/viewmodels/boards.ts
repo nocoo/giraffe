@@ -1,3 +1,4 @@
+import { CI_FAILED_CONCLUSIONS } from "../../lib/ci-health";
 import type { FactoryDay, FactoryRepo, FactoryWindow } from "../../lib/factory-types";
 import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
 import type { AlertItem } from "./alerts";
@@ -10,18 +11,13 @@ import {
 	dailySeries,
 	daysAgo,
 	matchesFilters,
+	median,
 	weeklySeries,
 } from "./overview";
 import type { ActionRun, RepoRelease } from "./repo-detail";
 import type { RepoRow } from "./repos";
 import type { IssueRow, PullRow } from "./work-items";
 
-function median(values: number[]): number | null {
-	if (!values.length) return null;
-	const s = [...values].sort((a, b) => a - b);
-	const m = Math.floor(s.length / 2);
-	return s.length % 2 ? (s[m] as number) : ((s[m - 1] as number) + (s[m] as number)) / 2;
-}
 const ageOf = (at: string | null | undefined, now: string): AgeBucket | "" => {
 	const d = daysAgo(at, now);
 	return d === null ? "" : ageBucket(d);
@@ -136,11 +132,12 @@ export function mergedHistory(repos: FlowRepo[], now: string, days: number) {
 		merged: 0,
 		opened: 0,
 	}));
+	const byDay = new Map(daily.map((slot) => [slot.x, slot]));
 	let closed = 0;
 	const perRepo: { name: string }[] = [];
 	for (const r of repos) {
 		for (const [date, v] of Object.entries(r.metrics.days)) {
-			const slot = daily.find((d) => d.x === date);
+			const slot = byDay.get(date);
 			if (!slot) continue;
 			slot.merged += v.prMerged;
 			slot.opened += v.prOpened;
@@ -274,7 +271,6 @@ export function reposBoard(
 	};
 }
 
-const FAILED = ["failure", "timed_out", "action_required", "startup_failure"];
 export function repoActivityBoard(
 	data: { runs: ActionRun[]; releases: RepoRelease[] },
 	now: string,
@@ -284,7 +280,7 @@ export function repoActivityBoard(
 			? "pending"
 			: r.conclusion === "success"
 				? "success"
-				: FAILED.includes(r.conclusion)
+				: CI_FAILED_CONCLUSIONS.has(r.conclusion)
 					? "failure"
 					: "other";
 	const count = (k: string) => data.runs.filter((r) => outcome(r) === k).length;
