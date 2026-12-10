@@ -1,37 +1,15 @@
 import { expect, it, vi } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
+import { seedAccount } from "../../../../../tests/fixtures/sqlite";
 import { dailyAt, dailyPayload } from "../../lib/__tests__/github-daily-fixture";
 import type { ApiScope } from "../../lib/api-access";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createApiToken } from "../lib/api-tokens";
-import { createDb } from "../lib/db/d1";
 import { ApiError } from "../lib/errors";
 import * as reportLatest from "../lib/report-latest";
 
 async function fixture(active = true) {
-	const raw = sqliteFixture();
-	await raw
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('a','owner','fake','fake',?,?,?),('b','other','fake','fake',0,?,?)",
-		)
-		.bind(Number(active), dailyAt, dailyAt, dailyAt, dailyAt)
-		.run();
-	const mint = (scopes: ApiScope[]) =>
-		createApiToken(createDb(raw), {
-			accountId: "a",
-			label: "reports",
-			scopes,
-			expiresInDays: 1,
-			creator: "fixture@local",
-		});
-	const token = await mint(["agent:read", "agent:write"]);
-	const app = createApp();
-	const env = {
-		DB: raw,
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://fixture",
-	} as unknown as Env;
+	const s = await createServerFixture({ isActive: active, at: dailyAt });
+	await seedAccount(s.raw, { id: "b", login: "other", isActive: false, at: dailyAt });
+	const token = await s.mint(["agent:read", "agent:write"]);
 	const call = (
 		suffix: string,
 		browser = false,
@@ -40,22 +18,23 @@ async function fixture(active = true) {
 		headers: Record<string, string> = {},
 		account = "a",
 	) =>
-		app.request(
-			`http://localhost${browser ? `/api/agent/accounts/${account}` : `/api/v1/accounts/${account}/agent`}${suffix}`,
+		s.call(
+			`${browser ? `/api/agent/accounts/${account}` : `/api/v1/accounts/${account}/agent`}${suffix}`,
 			{
 				method,
-				headers: {
-					"content-type": "application/json",
-					...(browser
-						? { origin: "http://localhost" }
-						: { authorization: `Bearer ${token.token}` }),
-					...headers,
-				},
-				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				body,
+				bearer: browser ? undefined : token.token,
+				headers: { ...(browser ? { origin: "http://localhost" } : {}), ...headers },
 			},
-			env,
 		);
-	return { raw, app, env, mint, token, call };
+	return {
+		raw: s.raw,
+		app: s.app,
+		env: s.env,
+		mint: (scopes: ApiScope[]) => s.mint(scopes),
+		token,
+		call,
+	};
 }
 const body = () => ({ type: "github-daily", status: "completed", payload: dailyPayload() });
 

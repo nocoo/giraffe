@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { createServerFixture, TEST_ORIGIN } from "../../../../../tests/fixtures/server-app";
+import { seedStars, sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { Env } from "../env";
 import { createApp } from "../index";
 import { createDb } from "../lib/db/d1";
 import { readSnapshot, replaceSnapshotStmts } from "../lib/db/snapshots";
 import { MAX_FETCHES } from "../lib/github-client";
-import { encryptToken, parseKeyBytes } from "../lib/token-crypto";
 
 const PAT = `ghp_${"A".repeat(36)}`;
+const headers = { origin: TEST_ORIGIN, "content-type": "application/json" };
 
 function env(): Env {
 	return {
@@ -20,38 +21,20 @@ function env(): Env {
 	} as Env;
 }
 
-const headers = {
-	origin: "https://giraffe.dev.hexly.ai",
-	"content-type": "application/json",
-};
-
 const scopedAccount = "notifications_test_01";
 const collectedAt = "2026-09-01T00:00:00.000Z";
 async function scopedFixture() {
-	const bindings = { ...env(), DB: sqliteFixture() };
-	const db = createDb(bindings.DB);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,?,?,'fake',1,?,?)",
-		)
-		.bind(
-			scopedAccount,
-			"owner",
-			await encryptToken("fake-test-token", parseKeyBytes("0".repeat(64))),
-			collectedAt,
-			collectedAt,
-		)
-		.run();
-	const save = async (kind: string, payload: Record<string, unknown>) =>
-		db.batch(await replaceSnapshotStmts(db, scopedAccount, kind, payload, collectedAt));
-	await save("repos", {
+	const s = await createServerFixture({
+		accountId: scopedAccount,
+		encryptPat: "fake-test-token",
+		at: collectedAt,
 		repos: [
 			{ name_with_owner: "owner/app" },
 			{ name_with_owner: "owner/hidden" },
 			{ name_with_owner: "owner/fork", is_fork: true },
 		],
 	});
-	await save("notifications", {
+	await s.save("notifications", {
 		notifications: [
 			{ id: "11", name_with_owner: "owner/app", unread: true },
 			{ id: "12", name_with_owner: "OWNER/APP", unread: false },
@@ -60,23 +43,12 @@ async function scopedFixture() {
 			{ id: "15", name_with_owner: "owner/app", unread: true },
 		],
 	});
-	await db
-		.prepare("INSERT INTO repo_stars(account_id,repo) VALUES(?, 'OWNER/APP')")
-		.bind(scopedAccount)
-		.run();
-	await db
-		.prepare("INSERT INTO repo_stars(account_id,repo) VALUES(?, 'owner/fork')")
-		.bind(scopedAccount)
-		.run();
+	await seedStars(s.raw, scopedAccount, ["OWNER/APP", "owner/fork"]);
 	return {
-		db,
-		save,
+		db: s.db,
+		save: (kind: string, payload: Record<string, unknown>) => s.save(kind, payload),
 		post: (path: string, body: unknown = { account_id: scopedAccount }, origin = headers.origin) =>
-			createApp().request(
-				`http://localhost/api/notifications/${path}`,
-				{ method: "POST", headers: { ...headers, origin }, body: JSON.stringify(body) },
-				bindings,
-			),
+			s.call(`notifications/${path}`, { method: "POST", body, headers: { origin } }),
 	};
 }
 

@@ -1,5 +1,4 @@
 import type { ApiScope } from "../../apps/web/src/lib/api-access";
-import type { FactoryWindow } from "../../apps/web/src/lib/factory-types";
 import type { Env } from "../../apps/web/src/server/env";
 import { createApp } from "../../apps/web/src/server/index";
 import { createApiToken } from "../../apps/web/src/server/lib/api-tokens";
@@ -16,10 +15,10 @@ export type ServerFixtureOptions = {
 	login?: string;
 	withAccount?: boolean;
 	isActive?: boolean;
-	encryptPat?: string;
+	encryptPat?: string | undefined;
 	scopes?: string;
 	at?: string;
-	repos?: Record<string, unknown>[];
+	repos?: Record<string, unknown>[] | undefined;
 	env?: Partial<Env>;
 };
 
@@ -57,27 +56,40 @@ export async function createServerFixture(opts: ServerFixtureOptions = {}) {
 		kind: string,
 		payload: Record<string, unknown>,
 		savedAt = at,
-		window?: FactoryWindow,
 		targetAccount = accountId,
 	) => {
-		await db.batch(await savedObservationStmts(db, targetAccount, kind, payload, savedAt, window));
+		await db.batch(await savedObservationStmts(db, targetAccount, kind, payload, savedAt));
 	};
 
 	if (opts.repos) await save("repos", { repos: opts.repos }, at);
 
-	const mint = (scopes: ApiScope[], targetAccount = accountId, label = "test-token") =>
-		createApiToken(db, {
-			accountId: targetAccount,
-			label,
-			scopes,
-			expiresInDays: 1,
-			creator: "fixture@local",
-		});
+	const mint = (
+		scopes: ApiScope[],
+		targetAccount = accountId,
+		now?: string,
+		label = "test-token",
+	) =>
+		createApiToken(
+			db,
+			{
+				accountId: targetAccount,
+				label,
+				scopes,
+				expiresInDays: 1,
+				creator: "fixture@local",
+			},
+			now,
+		);
 
 	const app = createApp();
 	const call = (
 		path: string,
-		init?: { method?: string; body?: unknown; headers?: Record<string, string>; bearer?: string },
+		init?: {
+			method?: string;
+			body?: unknown;
+			headers?: Record<string, string>;
+			bearer?: string | null | undefined;
+		},
 	) => {
 		const method = init?.method ?? (init?.body === undefined ? "GET" : "POST");
 		return app.request(

@@ -1,10 +1,6 @@
 import { expect, it } from "vitest";
-
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createDb } from "../lib/db/d1";
-import { replaceSnapshotStmts } from "../lib/db/snapshots";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
+import { seedStars } from "../../../../../tests/fixtures/sqlite";
 
 const at = "2026-10-21T00:00:00.000Z";
 const available = { status: "available", reason_code: null, reason: null };
@@ -21,32 +17,19 @@ const mixed = {
 };
 
 async function setup() {
-	const raw = sqliteFixture();
-	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('a','owner','fake','fake',1,?,?)",
-		)
-		.bind(at, at)
-		.run();
-	const save = async (kind: string, data: Record<string, unknown>, time = at) =>
-		db.batch(await replaceSnapshotStmts(db, "a", kind, data, time));
-	await save("repos", {
+	const s = await createServerFixture({
+		at,
 		repos: [{ name_with_owner: "owner/app", open_issue_count: 0, pushed_at: at }],
 	});
-	await save("issues", { issues: [] });
-	await save("insights", { insights: [], alerts_incomplete: true });
-	await db.prepare("INSERT INTO repo_stars(account_id,repo) VALUES('a','owner/app')").run();
+	await s.save("issues", { issues: [] });
+	await s.save("insights", { insights: [], alerts_incomplete: true });
+	await seedStars(s.raw, "a", ["owner/app"]);
 	const request = async (kind: string, scope: string) => {
-		const response = await createApp().request(`http://localhost/api/${kind}?scope=${scope}`, {}, {
-			DB: raw,
-			ENVIRONMENT: "development",
-			GITHUB_API_BASE: "http://127.0.0.1:17046",
-		} as Env);
+		const response = await s.call(`${kind}?scope=${scope}`);
 		expect(response.status).toBe(200);
 		return response.json() as Promise<Record<string, unknown>>;
 	};
-	return { raw, save, request };
+	return { raw: s.raw, save: s.save, request };
 }
 
 it.each(["all", "starred"])(

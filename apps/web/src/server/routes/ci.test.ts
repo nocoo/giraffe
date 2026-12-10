@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import type { CiReportResponse } from "../../lib/ci-health";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createDb } from "../lib/db/d1";
-import { replaceSnapshotStmts } from "../lib/db/snapshots";
 
 const id = "account_ci_000000001";
 const at = "2026-09-18T12:00:00.000Z";
@@ -21,35 +17,12 @@ const run = (name: string, conclusion: string | null, created: string, branch = 
 });
 
 async function setup(withAccount = true) {
-	const raw = sqliteFixture();
-	if (withAccount)
-		await raw
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)",
-			)
-			.bind(id, "nocoo", "encrypted", "fake", at, at)
-			.run();
-	const env = {
-		TOKEN_ENCRYPTION_KEY_CURRENT: "1",
-		DB: raw,
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://127.0.0.1:17046",
-		ASSETS: { fetch: async () => new Response() } as unknown as Fetcher,
-	} satisfies Env;
-	const save = async (kind: string, payload: Record<string, unknown>, fetchedAt = at) => {
-		const db = createDb(raw);
-		await db.batch(await replaceSnapshotStmts(db, id, kind, payload, fetchedAt));
-	};
-	const app = createApp();
+	const s = await createServerFixture({ accountId: id, login: "nocoo", withAccount, at });
 	return {
-		save,
-		raw,
-		call: (path = "/api/ci", method = "GET") =>
-			app.request(
-				`http://localhost${path}`,
-				{ method, headers: { origin: "https://giraffe.dev.hexly.ai" } },
-				env,
-			),
+		save: (kind: string, payload: Record<string, unknown>, fetchedAt = at) =>
+			s.save(kind, payload, fetchedAt),
+		raw: s.raw,
+		call: (path = "/api/ci", method = "GET") => s.call(path, { method }),
 	};
 }
 

@@ -1,39 +1,11 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
+import { createServerFixture, TEST_ORIGIN } from "../../../../../tests/fixtures/server-app";
 
 const id = "a".repeat(21);
 it("keeps browser token CRUD behind Access and Origin", async () => {
-	const raw = sqliteFixture();
-	for (const sql of readFileSync("migrations/0011_api_access.sql", "utf8")
-		.split(";")
-		.filter((s) => s.trim()))
-		await raw.prepare(sql).run();
-	await raw
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','t','t')",
-		)
-		.bind(id)
-		.run();
-	const app = createApp();
-	const env = { DB: raw, ENVIRONMENT: "development", GITHUB_API_BASE: "http://fixture" } as Env;
-	const call = (
-		path: string,
-		method = "GET",
-		body?: unknown,
-		origin = "https://giraffe.dev.hexly.ai",
-	) =>
-		app.request(
-			`http://localhost/api/${path}`,
-			{
-				method,
-				headers: { origin, "content-type": "application/json" },
-				...(body === undefined ? {} : { body: JSON.stringify(body) }),
-			},
-			env,
-		);
+	const s = await createServerFixture({ accountId: id, login: "nocoo", isActive: false, at: "t" });
+	const call = (path: string, method = "GET", body?: unknown, origin = TEST_ORIGIN) =>
+		s.call(path, { method, body, headers: { origin } });
 	expect((await call("tokens")).status).toBe(400);
 	expect((await call(`tokens?account_id=${"b".repeat(21)}`)).status).toBe(404);
 	expect((await call("tokens/missing", "PATCH", { account_id: id, label: "missing" })).status).toBe(

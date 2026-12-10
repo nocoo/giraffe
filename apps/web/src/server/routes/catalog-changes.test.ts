@@ -1,49 +1,23 @@
 import { expect, it } from "vitest";
-
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createApiToken } from "../lib/api-tokens";
-
-import { createDb } from "../lib/db/d1";
-import { replaceSnapshotStmts } from "../lib/db/snapshots";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 
 async function fixture(scopes: ("observations:read" | "app:read")[] = ["observations:read"]) {
-	const raw = sqliteFixture();
-	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('a','nocoo','fake','fake',1,'2026-10-21','2026-10-21')",
-		)
-		.run();
-	await db.batch(
-		await replaceSnapshotStmts(db, "a", "repos", { repos: [] }, "2026-10-21T00:00:00.000Z"),
-	);
-	const token = await createApiToken(db, {
-		accountId: "a",
-		label: "catalog-fixture",
-		scopes,
-		expiresInDays: 1,
-		creator: "fixture@local.test",
+	const s = await createServerFixture({
+		login: "nocoo",
+		at: "2026-10-21T00:00:00.000Z",
+		repos: [],
 	});
-	const env = { DB: raw, ENVIRONMENT: "development" } as Env;
-	const app = createApp();
+	const token = await s.mint(scopes);
 	const request = (
 		query = "since=2026-10-21T00%3A00%3A00.000Z",
 		options: { account?: string; token?: string; method?: string; tag?: string } = {},
 	) =>
-		app.request(
-			`http://localhost/api/v1/accounts/${options.account ?? "a"}/catalog/changes?${query}`,
-			{
-				method: options.method ?? "GET",
-				headers: {
-					Authorization: `Bearer ${options.token ?? token.token}`,
-					...(options.tag ? { "If-None-Match": options.tag } : {}),
-				},
-			},
-			env,
-		);
-	return { raw, request };
+		s.call(`/api/v1/accounts/${options.account ?? "a"}/catalog/changes?${query}`, {
+			method: options.method ?? "GET",
+			bearer: options.token ?? token.token,
+			headers: options.tag ? { "If-None-Match": options.tag } : {},
+		});
+	return { raw: s.raw, request };
 }
 
 it("R7 catalog changes is explicitly uninitialized instead of fabricating an empty complete history", async () => {

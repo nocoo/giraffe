@@ -1,47 +1,16 @@
 import { expect, it, vi } from "vitest";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import type { ApiScope } from "../../lib/api-access";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createApiToken } from "../lib/api-tokens";
 import { createDb } from "../lib/db/d1";
 import { readSources } from "../lib/machine-sources";
 
 async function fixture(active = true) {
-	const raw = sqliteFixture();
-	const at = "2026-10-22T00:00:00.000Z";
-	await raw
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('a','owner','encrypted','fake',?,? ,?)",
-		)
-		.bind(Number(active), at, at)
-		.run();
-	const db = createDb(raw);
-	await db.batch(
-		await replaceSnapshotStmts(
-			db,
-			"a",
-			"repos",
-			{ repos: [{ id: "R_app", name_with_owner: "owner/app" }] },
-			at,
-		),
-	);
-	const mint = (scopes: ApiScope[]) =>
-		createApiToken(createDb(raw), {
-			accountId: "a",
-			label: "state-test",
-			scopes,
-			expiresInDays: 1,
-			creator: "fixture@local",
-		});
-	const token = await mint(["app:read", "app:write", "observations:read"]);
-	const env = {
-		DB: raw,
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://fixture",
-	} as unknown as Env;
-	const app = createApp();
+	const s = await createServerFixture({
+		isActive: active,
+		repos: [{ id: "R_app", name_with_owner: "owner/app" }],
+	});
+	const token = await s.mint(["app:read", "app:write", "observations:read"]);
 	const call = (
 		method = "GET",
 		body?: unknown,
@@ -51,22 +20,23 @@ async function fixture(active = true) {
 		name = "owner/app",
 		query = "",
 	) =>
-		app.request(
-			`http://localhost${browser ? `/api/repos/${name}/agent-state` : `/api/v1/accounts/${selected}/repos/${name}/agent-state`}${query}`,
+		s.call(
+			`${browser ? `/api/repos/${name}/agent-state` : `/api/v1/accounts/${selected}/repos/${name}/agent-state`}${query}`,
 			{
 				method,
-				headers: {
-					...(browser
-						? { origin: "http://localhost" }
-						: { authorization: `Bearer ${token.token}` }),
-					"content-type": "application/json",
-					...headers,
-				},
-				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				body,
+				bearer: browser ? undefined : token.token,
+				headers: { ...(browser ? { origin: "http://localhost" } : {}), ...headers },
 			},
-			env,
 		);
-	return { raw, env, app, call, mint, token };
+	return {
+		raw: s.raw,
+		env: s.env,
+		app: s.app,
+		call,
+		mint: (scopes: ApiScope[]) => s.mint(scopes),
+		token,
+	};
 }
 
 it("accepts the missing-state ETag for create-only PUT and rejects subsequent creates", async () => {

@@ -1,72 +1,43 @@
-import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-
-import type { Env } from "../env";
-import { createApp } from "../index";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
+import { seedAccount } from "../../../../../tests/fixtures/sqlite";
 import { createApiToken } from "../lib/api-tokens";
-import { createDb } from "../lib/db/d1";
 
 const account = "a".repeat(21),
 	other = "b".repeat(21);
 async function setup() {
-	const raw = sqliteFixture();
-	for (const file of ["0011_api_access.sql", "0012_agent_resources.sql"])
-		for (const sql of readFileSync(`migrations/${file}`, "utf8")
-			.split(";")
-			.filter((s) => s.trim()))
-			await raw.prepare(sql).run();
-	for (const id of [account, other])
-		await raw
-			.prepare(
-				"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,?, 'fake','fake',?, 't','t')",
-			)
-			.bind(id, id === account ? "nocoo" : "other", Number(id === other))
-			.run();
-	const db = createDb(raw);
-	await db.batch(
-		await replaceSnapshotStmts(
-			db,
-			account,
-			"repos",
-			{ repos: [{ name_with_owner: "nocoo/app", is_archived: true }] },
-			"2026-10-02T00:00:00Z",
-		),
-	);
-	const env = {
-		DB: raw,
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://fixture",
-	} as unknown as Env;
-	const token = await createApiToken(db, {
+	const s = await createServerFixture({
 		accountId: account,
-		label: "test",
-		scopes: ["observations:read", "agent:read", "agent:write", "app:read", "app:write"],
-		expiresInDays: 1,
-		creator: "test@local",
+		login: "nocoo",
+		isActive: false,
+		at: "2026-10-02T00:00:00Z",
+		repos: [{ name_with_owner: "nocoo/app", is_archived: true }],
 	});
-	const app = createApp();
+	await seedAccount(s.raw, { id: other, login: "other", isActive: true, at: "t" });
+	const token = await s.mint([
+		"observations:read",
+		"agent:read",
+		"agent:write",
+		"app:read",
+		"app:write",
+	]);
 	const call = (
 		path: string,
 		method = "GET",
 		body?: unknown,
 		bearer: string | null = token.token,
-	) =>
-		app.request(
-			`http://localhost/api/v1${path}`,
-			{
-				method,
-				headers: {
-					...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-					"content-type": "application/json",
-				},
-				...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-			},
-			env,
-		);
-	return { db, raw, env, app, token, call, prefix: `/accounts/${account}` };
+	) => s.call(`/api/v1${path}`, { method, body, bearer: bearer ?? undefined });
+	return {
+		db: s.db,
+		raw: s.raw,
+		env: s.env,
+		app: s.app,
+		token,
+		call,
+		prefix: `/accounts/${account}`,
+	};
 }
 
 it("applies private headers to every machine response, including authentication and handler errors", async () => {

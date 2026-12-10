@@ -1,12 +1,7 @@
 import { expect, it } from "vitest";
-
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createApiToken } from "../lib/api-tokens";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { savedContentMeta, storedContent } from "../lib/content-version";
-import { createDb } from "../lib/db/d1";
-import { readRepositorySnapshot, replaceSnapshotStmts } from "../lib/db/snapshots";
+import { readRepositorySnapshot } from "../lib/db/snapshots";
 
 const at = "2026-10-21T00:00:00.000Z";
 const kind = "repo:owner/app:security";
@@ -14,44 +9,19 @@ const available = { status: "available", reason_code: null, reason: null };
 const partial = { ...available, status: "partial" };
 
 async function setup() {
-	const raw = sqliteFixture();
-	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('a','owner','fake','fake',1,?,?)",
-		)
-		.bind(at, at)
-		.run();
-	await db.batch(
-		await replaceSnapshotStmts(db, "a", "repos", { repos: [{ name_with_owner: "owner/app" }] }, at),
-	);
-	const token = await createApiToken(db, {
-		accountId: "a",
-		label: "local security test",
-		scopes: ["observations:read"],
-		expiresInDays: 1,
-		creator: "fixture@local.test",
-	});
-	const app = createApp();
+	const s = await createServerFixture({ at, repos: [{ name_with_owner: "owner/app" }] });
+	const token = await s.mint(["observations:read"]);
 	const request = async (lane: "browser" | "machine") => {
 		const path =
 			lane === "browser"
 				? "/api/repos/owner/app/security"
 				: "/api/v1/accounts/a/repos/owner/app/security";
-		const response = await app.request(
-			`http://localhost${path}`,
-			lane === "machine" ? { headers: { Authorization: `Bearer ${token.token}` } } : {},
-			{
-				DB: raw,
-				ENVIRONMENT: "development",
-				GITHUB_API_BASE: "http://127.0.0.1:17046",
-			} as Env,
-		);
+		const response = await s.call(path, { bearer: lane === "machine" ? token.token : undefined });
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as Record<string, unknown>;
 		return { body, data: lane === "browser" ? body : (body.data as Record<string, unknown>) };
 	};
-	return { db, request };
+	return { db: s.db, request };
 }
 
 it.each(["browser", "machine"] as const)(

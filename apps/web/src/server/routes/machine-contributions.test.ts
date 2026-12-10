@@ -1,25 +1,18 @@
 import { expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
-import { savedObservationStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import type { ApiScope } from "../../lib/api-access";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createApiToken } from "../lib/api-tokens";
-import { createDb } from "../lib/db/d1";
 
 async function setup() {
-	const raw = sqliteFixture();
-	const db = createDb(raw);
 	const snapshot = factoryFixture();
 	const account = snapshot.account_id;
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,created_at,updated_at) VALUES(?,'nocoo','fake','fake','old','old')",
-		)
-		.bind(account)
-		.run();
+	const s = await createServerFixture({
+		accountId: account,
+		login: "nocoo",
+		isActive: false,
+		at: "old",
+	});
 	snapshot.runId = "new-publication";
 	snapshot.window = { since: "2026-06-18T00:00:00.000Z", until: "2026-09-16T12:00:00.000Z" };
 	snapshot.contribution = {
@@ -37,38 +30,19 @@ async function setup() {
 		window: { since: "2026-06-18T00:00:00.000Z", until: "2026-09-15T12:00:00.000Z" },
 		fetchedAt: snapshot.contribution.fetchedAt,
 	};
-	const save = async () =>
-		db.batch(await savedObservationStmts(db, account, "factory", snapshot, snapshot.fetched_at));
+	const save = () => s.save("factory", snapshot, snapshot.fetched_at);
 	await save();
 	const mint = (scopes: ApiScope[] = ["observations:read"], now?: string) =>
-		createApiToken(
-			db,
-			{
-				accountId: account,
-				label: "local contribution tests",
-				scopes,
-				expiresInDays: 1,
-				creator: "fixture@local.test",
-			},
-			now,
-		);
+		s.mint(scopes, account, now);
 	const token = await mint();
-	const app = createApp();
-	const env = { DB: raw, ENVIRONMENT: "development" } as unknown as Env;
 	const path = `/api/v1/accounts/${account}/contributions`;
 	const call = (query = "", bearer: string | null = token.token, match?: string, method = "GET") =>
-		app.request(
-			`http://localhost${path}${query}`,
-			{
-				method,
-				headers: {
-					...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-					...(match ? { "If-None-Match": match } : {}),
-				},
-			},
-			env,
-		);
-	return { raw, db, snapshot, save, mint, token, app, env, path, call };
+		s.call(`${path}${query}`, {
+			method,
+			bearer: bearer ?? undefined,
+			headers: match ? { "If-None-Match": match } : {},
+		});
+	return { raw: s.raw, db: s.db, snapshot, save, mint, token, app: s.app, env: s.env, path, call };
 }
 
 it("serves inclusive saved dates in an observation envelope and preserves retained source provenance", async () => {

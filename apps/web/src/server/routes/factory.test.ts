@@ -1,65 +1,25 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { NOW, ready } from "../../../../../tests/fixtures/factory";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { insertAccountStmt } from "../lib/db/accounts";
-import { createDb } from "../lib/db/d1";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { readSnapshot } from "../lib/db/snapshots";
 import { readObservation } from "../lib/machine-observations";
-import { encryptToken, parseKeyBytes } from "../lib/token-crypto";
 
-const KEY = "0".repeat(64);
 const ID = "a".repeat(21);
-const headers = { origin: "https://giraffe.dev.hexly.ai", "content-type": "application/json" };
 async function setup(withAccount = true) {
-	const env = {
-		DB: sqliteFixture(),
-		ASSETS: { fetch: async () => new Response("app") },
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://127.0.0.1:17046",
-		TOKEN_ENCRYPTION_KEY_CURRENT: "1",
-		TOKEN_ENCRYPTION_KEY_V1: KEY,
-	} as unknown as Env;
-	const db = createDb(env.DB);
-	if (withAccount)
-		await db.batch([
-			insertAccountStmt(db, {
-				id: ID,
-				login: "nocoo",
-				avatar_url: "",
-				token_ciphertext: await encryptToken("test-pat", parseKeyBytes(KEY)),
-				token_last4: "-pat",
-				key_version: 1,
-				scopes: "repo",
-				capabilities: "{}",
-				is_active: 1,
-				created_at: NOW,
-				updated_at: NOW,
-				last_used_at: null,
-			}),
-		]);
-	if (withAccount)
-		await db.batch(
-			await replaceSnapshotStmts(
-				db,
-				ID,
-				"repos",
-				{ repos: [{ name_with_owner: "nocoo/app" }] },
-				NOW,
-			),
-		);
-	const app = createApp();
+	const s = await createServerFixture({
+		accountId: ID,
+		login: "nocoo",
+		withAccount,
+		encryptPat: withAccount ? "test-pat" : undefined,
+		at: NOW,
+		repos: withAccount ? [{ name_with_owner: "nocoo/app" }] : undefined,
+	});
 	return {
-		env,
-		db,
+		env: s.env,
+		db: s.db,
 		call: (path = "/api/factory", body?: unknown, method = body === undefined ? "GET" : "POST") =>
-			app.request(
-				`http://localhost${path}`,
-				{ method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
-				env,
-			),
+			s.call(path, { method, body }),
 	};
 }
 afterEach(() => vi.unstubAllGlobals());

@@ -1,36 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
-import { createDb } from "../lib/db/d1";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
+import { seedStars } from "../../../../../tests/fixtures/sqlite";
 import { readSnapshot } from "../lib/db/snapshots";
-
-function env(): Env {
-	return {
-		DB: sqliteFixture(),
-		ASSETS: { fetch: async () => new Response("x") } as unknown as Fetcher,
-		TOKEN_ENCRYPTION_KEY_CURRENT: "1",
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://127.0.0.1:17046",
-	};
-}
 
 const baselineAt = "2026-09-01T00:00:00.000Z";
 const checkedAt = "2026-09-30T12:00:00.000Z";
 const recentAt = "2026-10-01T01:00:00.000Z";
 async function scopedSetup() {
-	const bindings = { ...env(), DB: sqliteFixture() };
-	const db = createDb(bindings.DB);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES('active','owner','encrypted','fake',1,?,?)",
-		)
-		.bind(baselineAt, baselineAt)
-		.run();
-	const save = async (kind: string, payload: Record<string, unknown>, at = baselineAt) =>
-		db.batch(await replaceSnapshotStmts(db, "active", kind, payload, at));
-	await save(
+	const s = await createServerFixture({ accountId: "active", at: baselineAt });
+	await s.save(
 		"repos",
 		{
 			repos: [
@@ -43,11 +21,14 @@ async function scopedSetup() {
 		},
 		recentAt,
 	);
-	for (const repo of ["OWNER/APP", "owner/empty", "owner/new", "owner/fork"])
-		await db.prepare("INSERT INTO repo_stars(account_id,repo) VALUES('active',?)").bind(repo).run();
-	const request = (path: string) =>
-		createApp().request(`http://localhost/api/${path}`, {}, bindings);
-	return { bindings, db, save, request };
+	await seedStars(s.raw, "active", ["OWNER/APP", "owner/empty", "owner/new", "owner/fork"]);
+	return {
+		bindings: s.env,
+		db: s.db,
+		save: (kind: string, payload: Record<string, unknown>, at = baselineAt) =>
+			s.save(kind, payload, at),
+		request: (path: string) => s.call(path),
+	};
 }
 
 afterEach(() => vi.unstubAllGlobals());

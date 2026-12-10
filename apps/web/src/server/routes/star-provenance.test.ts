@@ -1,10 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
-import { createApp } from "../index";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { createApiToken } from "../lib/api-tokens";
-import { createDb } from "../lib/db/d1";
-import { replaceSnapshotStmts } from "../lib/db/snapshots";
 import { readSources } from "../lib/machine-sources";
 import { readStars } from "../lib/repo-stars";
 import { snapshotSelection } from "../lib/snapshot-scope";
@@ -12,43 +8,21 @@ import { snapshotSelection } from "../lib/snapshot-scope";
 const account = "s".repeat(21);
 const at = "2026-10-22T00:00:00.000Z";
 async function fixture() {
-	const raw = sqliteFixture();
-	const db = createDb(raw);
-	await db
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,'owner','fake','fake',1,?,?)",
-		)
-		.bind(account, at, at)
-		.run();
-	await db.batch(
-		await replaceSnapshotStmts(
-			db,
-			account,
-			"repos",
-			{
-				repos: ["owner/app", "owner/unseen", "external/repo"].map((name_with_owner) => ({
-					name_with_owner,
-				})),
-			},
-			at,
-		),
-	);
-	const token = await createApiToken(db, {
+	const s = await createServerFixture({
 		accountId: account,
-		label: "local stars",
-		scopes: ["app:read", "app:write", "observations:read"],
-		expiresInDays: 1,
-		creator: "fixture@local.test",
+		at,
+		repos: ["owner/app", "owner/unseen", "external/repo"].map((name_with_owner) => ({
+			name_with_owner,
+		})),
 	});
-	const app = createApp();
-	const env = { DB: raw, ENVIRONMENT: "development", GITHUB_API_BASE: "http://fixture" } as Env;
+	const token = await s.mint(["app:read", "app:write", "observations:read"]);
 	const machine = (
 		method: string,
 		repo = "owner/app",
 		body?: string,
 		headers: Record<string, string> = {},
 	) =>
-		app.request(
+		s.app.request(
 			`http://localhost/api/v1/accounts/${account}/stars${repo ? `/${repo}` : ""}`,
 			{
 				method,
@@ -59,19 +33,14 @@ async function fixture() {
 				},
 				...(body === undefined ? {} : { body }),
 			},
-			env,
+			s.env,
 		);
 	const owner = (enabled: boolean, extra: Record<string, unknown> = {}, repo = "owner/app") =>
-		app.request(
-			`http://localhost/api/repos/${repo}/star`,
-			{
-				method: "POST",
-				headers: { origin: "https://giraffe.dev.hexly.ai", "content-type": "application/json" },
-				body: JSON.stringify({ account_id: account, enabled, ...extra }),
-			},
-			env,
-		);
-	return { raw, db, app, env, machine, owner, token };
+		s.call(`repos/${repo}/star`, {
+			method: "POST",
+			body: { account_id: account, enabled, ...extra },
+		});
+	return { raw: s.raw, db: s.db, app: s.app, env: s.env, machine, owner, token };
 }
 
 it("mints agent provenance, lists tombstones, and keeps settings and every selector true-star only", async () => {

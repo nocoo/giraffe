@@ -16,13 +16,7 @@ async function setup() {
 	const mint = (scopes: ApiScope[], now?: string) =>
 		createApiToken(
 			createDb(raw),
-			{
-				accountId: account,
-				label: "local conditional tests",
-				scopes,
-				expiresInDays: 1,
-				creator: "fixture@local.test",
-			},
+			{ accountId: account, label: "etag", scopes, expiresInDays: 1, creator: "fixture@local" },
 			now,
 		);
 	const token = await mint(["observations:read"]);

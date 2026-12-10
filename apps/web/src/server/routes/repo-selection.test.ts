@@ -1,32 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
-import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
-import type { Env } from "../env";
+import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { createApp } from "../index";
-import { createDb } from "../lib/db/d1";
-import { replaceSnapshotStmts } from "../lib/db/snapshots";
 
 const id = "account_statistics_01";
 const at = "2026-09-18T00:00:00.000Z";
 async function setup() {
-	const raw = sqliteFixture();
-	await raw
-		.prepare(
-			"INSERT INTO accounts(id,login,token_ciphertext,token_last4,is_active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)",
-		)
-		.bind(id, "nocoo", "encrypted", "fake", at, at)
-		.run();
-	const env = {
-		TOKEN_ENCRYPTION_KEY_CURRENT: "1",
-		DB: raw,
-		ENVIRONMENT: "development",
-		GITHUB_API_BASE: "http://127.0.0.1:17046",
-		ASSETS: { fetch: async () => new Response() } as unknown as Fetcher,
-	} satisfies Env;
-	const save = async (kind: string, payload: Record<string, unknown>) => {
-		const db = createDb(raw);
-		await db.batch(await replaceSnapshotStmts(db, id, kind, payload, at));
-	};
+	const s = await createServerFixture({ accountId: id, login: "nocoo", at });
+	const { raw, env, save } = s;
 	const repos = [
 		{
 			name_with_owner: "nocoo/app",
