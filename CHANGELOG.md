@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.30.0 - 2026-12-10
+
+### Changed
+
+- Completed a 6-wave lossless codebase reduction (`-14,357` net LOC across server, client, scripts,
+  and tests) while preserving all features and quality gates:
+  - **Server & D1**: removed dead modules and warm-cache indirection in favor of direct ETag reads,
+    unified saved reads, catalog helpers, activity modules, and single-pass `/sources` indexing,
+    tightened `RefreshRunner` and collection modules, and dropped unused tables
+    (`api_authorization_codes`, `dashboard_warm_responses`, `refresh_publications`) in D1 migration
+    `0033`.
+  - **Client UI & Viewmodels**: consolidated time-series charts, cards, list-page shells
+    (`SnapshotPage`), activity panels, refresh/refresh-center stores, and data-driven formatting
+    helpers; removed `refresh.css` and dead micro-files.
+  - **Scripts & Tests**: replaced custom AST fetch gates with Biome rules and removed `oxc-parser`,
+    rewrote `scripts/seed-local-data.ts` and merged dev/E2E runners into shared harnesses, and
+    unified API/server test fixtures.
+
+### Fixed
+
+- Fixed horizontal overflow in Settings connected accounts (`权限范围` column now wraps cleanly
+  without overlapping the `当前` status badge) and tightened the Repos table primary column minimum
+  width so the `健康` column fits unclipped at `1280px`.
+- Aligned local demo seed data with 21-character account IDs, complete 9-tab repository snapshots,
+  valid `FactoryStreamData` activity streams, and inclusive Shanghai day windows so `/insights`
+  backlog stock charts and `/refresh` run timelines render accurately out of the box.
+
 ## v0.29.5 - 2026-12-08
 
 ### Changed
