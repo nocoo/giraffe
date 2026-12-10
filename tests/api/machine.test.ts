@@ -1,19 +1,6 @@
 import { expect, it } from "vitest";
+import { E2E_BASE as base, browserApi as browser, machineApi } from "./harness";
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const jwt = process.env.GIRAFFE_JWT ?? "";
-const origin = "https://giraffe.dev.hexly.ai";
-async function browser(path: string, method = "GET", body?: unknown) {
-	return fetch(`${base}/api/${path}`, {
-		method,
-		headers: {
-			origin,
-			"content-type": "application/json",
-			...(jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {}),
-		},
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
-}
 it("retains machine bearer CRUD and retires PKCE over real local HTTP", async () => {
 	const existing = (await (await browser("accounts")).json()) as {
 		accounts: { id: string }[];
@@ -32,11 +19,7 @@ it("retains machine bearer CRUD and retires PKCE over real local HTTP", async ()
 	const tokenIds = [token.id];
 	const prefix = `v1/accounts/${account.id}`;
 	const machine = (path: string, method = "GET", body?: unknown, bearer = token.token) =>
-		fetch(`${base}/api/${path}`, {
-			method,
-			headers: { Authorization: `Bearer ${bearer}`, "content-type": "application/json" },
-			...(body === undefined ? {} : { body: JSON.stringify(body) }),
-		});
+		machineApi(path, bearer, method, body);
 	try {
 		expect((await machine("v1/me", "GET", undefined, "invalid")).status).toBe(401);
 		expect((await fetch(`${base}/api/v1/me`)).status).toBe(401);

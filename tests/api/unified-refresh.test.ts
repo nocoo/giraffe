@@ -5,26 +5,13 @@ import {
 	contributionCalendarChunkWindows,
 	contributionWindow,
 } from "../../apps/web/src/server/lib/refresh-calendar";
-import { localD1Rows, quote } from "./local-d1";
+import { browserApi as browser, localD1Rows, machineApi, quote } from "./harness";
 
 const accountGraphqlRequests = () =>
 	1 +
 	contributionCalendarChunkWindows(contributionWindow(new Date().toISOString()), "Asia/Shanghai")
 		.length;
 
-const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
-const jwt = process.env.GIRAFFE_JWT ?? "";
-function browser(path: string, method = "GET", body?: unknown) {
-	return fetch(`${base}/api/${path}`, {
-		method,
-		headers: {
-			origin: "https://giraffe.dev.hexly.ai",
-			"content-type": "application/json",
-			...(jwt ? { "Cf-Access-Jwt-Assertion": jwt } : {}),
-		},
-		...(body === undefined ? {} : { body: JSON.stringify(body) }),
-	});
-}
 it("runs real durable A then serial B, serves latest observations and reuses day caches", async () => {
 	const existing = (await (await browser("accounts")).json()) as {
 		accounts: { id: string; is_active: boolean }[];
@@ -41,11 +28,7 @@ it("runs real durable A then serial B, serves latest observations and reuses day
 	expect(tokenResponse.status).toBe(201);
 	const token = (await tokenResponse.json()) as { token: string };
 	const machine = (path: string, method = "GET", body?: unknown) =>
-		fetch(`${base}/api/v1/accounts/${account.id}/${path}`, {
-			method,
-			headers: { Authorization: `Bearer ${token.token}`, "content-type": "application/json" },
-			...(body === undefined ? {} : { body: JSON.stringify(body) }),
-		});
+		machineApi(`v1/accounts/${account.id}/${path}`, token.token, method, body);
 	async function run(params: unknown): Promise<RefreshRun> {
 		const requestedAt = performance.now();
 		const started = await machine("refresh-runs", "POST", params);
