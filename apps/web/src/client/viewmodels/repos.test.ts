@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	cachedRepoRows,
-	filterRepos,
 	healthMap,
 	loadInsightsOptional,
 	loadRepos,
 	type RepoRow,
 	repoMetrics,
 	saveRepoStar,
-	sortRepos,
 	visibleRepos,
 } from "./repos";
 import { setActiveAccountId } from "./session";
@@ -144,10 +142,9 @@ describe("repos viewmodel", () => {
 	});
 
 	it("filters, sorts, and maps health", () => {
-		expect(filterRepos(sample, "hello").map((row) => row.name)).toEqual(["hello-world"]);
-		expect(sortRepos(sample, "stars")[0]?.name).toBe("alpha");
-		expect(sortRepos(sample, "name")[0]?.name).toBe("alpha");
-		expect(sortRepos(sample, "pushed")[0]?.name).toBe("alpha");
+		expect(visibleRepos(sample, "hello", "name").map((row) => row.name)).toEqual(["hello-world"]);
+		expect(visibleRepos(sample, "", "stars")[0]?.name).toBe("alpha");
+		expect(visibleRepos(sample, "", "pushed")[0]?.name).toBe("alpha");
 		expect(visibleRepos(sample, "", "name").map((row) => row.name)).toEqual([
 			"alpha",
 			"hello-world",

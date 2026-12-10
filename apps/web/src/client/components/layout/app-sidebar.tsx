@@ -46,7 +46,7 @@ import { APP_VERSION } from "../../../lib/version";
 import { reportError } from "../../lib/error-ui";
 import { initials } from "../../lib/format";
 import { NAV_GROUPS, NAV_ITEMS, paletteItems } from "../../lib/navigation";
-import { displayName, loadMe, type MeIdentity } from "../../viewmodels/me";
+import { displayName, loadMe, type MeIdentity } from "../../viewmodels/accounts";
 import { cachedRepoRows } from "../../viewmodels/repos";
 import { ProjectLabel, ProjectMark, useProjectIdentity } from "./project-identity";
 

@@ -50,8 +50,8 @@ import { FLOW_COLORS } from "../lib/chart-theme";
 import { DATE_CELL, formatCount, NUM_HEAD } from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
 import { type WorkFilters, workBoard } from "../viewmodels/boards";
-import { type IssueSort, loadIssues, visibleIssues } from "../viewmodels/issues";
 import { AGE_BUCKETS, shortRepo } from "../viewmodels/overview";
+import { type IssueSort, loadIssues, visibleIssues } from "../viewmodels/work-items";
 import { FlowStockChart } from "./factory-story";
 
 const NO_FILTERS: WorkFilters = { repo: "", label: "", author: "", age: "" };

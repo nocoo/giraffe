@@ -1,12 +1,16 @@
 import type { SnapshotFreshness } from "../../lib/snapshot-freshness";
 import { formatDate } from "../lib/format";
 import { loadFocusSources } from "./focus";
-import type { IssueRow, IssuesSnapshot } from "./issues";
-import { loadIssues } from "./issues";
-import type { PullRow, PullsSnapshot } from "./pulls";
-import { loadPulls } from "./pulls";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { loadKind } from "./snapshot";
+import {
+	type IssueRow,
+	type IssuesSnapshot,
+	loadIssues,
+	loadPulls,
+	type PullRow,
+	type PullsSnapshot,
+} from "./work-items";
 
 export type Health = "strong" | "watch" | "risky";
 

@@ -6,8 +6,6 @@ import { factoryFreshness, loadFactory, loadFactoryDetail } from "./factory";
 import { loadFocusSources } from "./focus";
 import { loadInbox, markRead, markReadAll } from "./inbox";
 import { loadInsightsBoard } from "./insights";
-import { loadIssues } from "./issues";
-import { loadPulls } from "./pulls";
 import { loadRepoTab } from "./repo-detail";
 import { loadInsightsOptional, loadRepos } from "./repos";
 import {
@@ -17,6 +15,7 @@ import {
 	subscribeRepositoryScope,
 } from "./scope";
 import { setActiveAccountId } from "./session";
+import { loadIssues, loadPulls } from "./work-items";
 
 afterEach(() => {
 	setRepositoryScope("starred");

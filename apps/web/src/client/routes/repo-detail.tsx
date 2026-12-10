@@ -86,10 +86,9 @@ import {
 	NUM_CELL,
 	NUM_HEAD,
 } from "../lib/format";
+import { securityKpi } from "../viewmodels/alerts";
 import { repoActivityBoard, repoFactorySeries } from "../viewmodels/boards";
 import { factoryFreshness, loadFactory } from "../viewmodels/factory";
-import type { IssuesSnapshot } from "../viewmodels/issues";
-import type { PullsSnapshot } from "../viewmodels/pulls";
 import {
 	isValidRepoPart,
 	loadRepoTab,
@@ -106,7 +105,7 @@ import {
 	trafficForbidden,
 	trafficPoints,
 } from "../viewmodels/repo-detail";
-import { securityKpi } from "../viewmodels/security";
+import type { IssuesSnapshot, PullsSnapshot } from "../viewmodels/work-items";
 import { RepoFactoryTab } from "./repo-factory";
 import { RepoCurrentActivity } from "./today";
 

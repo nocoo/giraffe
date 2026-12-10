@@ -26,10 +26,9 @@ import { SnapshotPage, useFilterPicks, useSnapshotState } from "../components/la
 import { RecordTitleCell } from "../components/layout/table-chrome";
 import { severityBadgeVariant, sourceBadgeVariant } from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
-import { loadAlerts } from "../viewmodels/alerts";
+import { loadAlerts, securityKpi } from "../viewmodels/alerts";
 import { alertsBoard, SEVERITIES } from "../viewmodels/boards";
 import { shortRepo } from "../viewmodels/overview";
-import { securityKpi } from "../viewmodels/security";
 
 const NO_FILTERS = { severity: "", repo: "", source: "" };
 const SEVERITY_LABELS: Record<string, string> = {

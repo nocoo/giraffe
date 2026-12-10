@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CiRepo, CiStream } from "./ci";
 import { type FocusSources, focusFindings, focusRanking, loadFocusSources } from "./focus";
 import type { InsightRow } from "./insights";
-import type { IssueRow } from "./issues";
-import type { PullRow } from "./pulls";
+import type { IssueRow, PullRow } from "./work-items";
 
 const now = "2026-09-24T00:00:00.000Z";
 const ago = (days: number) => new Date(Date.parse(now) - days * 86_400_000).toISOString();

@@ -5,7 +5,7 @@ import { apiPost } from "../lib/api";
 import { ApiError } from "../lib/error-ui";
 import { getRepositoryScope, scopedResource } from "./scope";
 import { getActiveAccountId } from "./session";
-import { loadKind } from "./snapshot";
+import { filterAndSort, loadKind } from "./snapshot";
 
 export type RepoRow = {
 	agent_state?: RepoAgentStateSummary | null;
@@ -53,41 +53,21 @@ export type InsightsSnapshot = {
 export type SortKey = "stars" | "pushed" | "name";
 export type ViewMode = "list" | "grid";
 
-export function filterRepos(repos: RepoRow[], query: string): RepoRow[] {
-	const q = query.trim().toLowerCase();
-	if (q === "") {
-		return repos;
-	}
-	return repos.filter((row) => {
-		const hay = `${row.name_with_owner} ${row.description ?? ""}`.toLowerCase();
-		return hay.includes(q);
-	});
-}
-
-export function sortRepos(repos: RepoRow[], key: SortKey): RepoRow[] {
-	const copy = [...repos];
-	copy.sort((a, b) => {
-		if (key === "stars") {
-			return b.stargazer_count - a.stargazer_count;
-		}
-		if (key === "pushed") {
-			return (b.pushed_at ?? "").localeCompare(a.pushed_at ?? "");
-		}
-		return a.name_with_owner.localeCompare(b.name_with_owner);
-	});
-	return copy;
-}
-
 export function visibleRepos(repos: RepoRow[], query: string, key: SortKey): RepoRow[] {
-	return sortRepos(filterRepos(repos, query), key);
+	return filterAndSort(
+		repos,
+		query,
+		(row) => `${row.name_with_owner} ${row.description ?? ""}`,
+		(a, b) =>
+			key === "stars"
+				? b.stargazer_count - a.stargazer_count
+				: key === "pushed"
+					? (b.pushed_at ?? "").localeCompare(a.pushed_at ?? "")
+					: a.name_with_owner.localeCompare(b.name_with_owner),
+	);
 }
 
-export function repoMetrics(repos: RepoRow[]): {
-	count: number;
-	stars: number;
-	forks: number;
-	issues: number;
-} {
+export function repoMetrics(repos: RepoRow[]) {
 	let stars = 0;
 	let forks = 0;
 	let issues = 0;
@@ -100,14 +80,7 @@ export function repoMetrics(repos: RepoRow[]): {
 }
 
 export function healthMap(insights: InsightsSnapshot | null): Map<string, InsightRow["health"]> {
-	const map = new Map<string, InsightRow["health"]>();
-	if (!insights) {
-		return map;
-	}
-	for (const row of insights.insights) {
-		map.set(row.name_with_owner, row.health);
-	}
-	return map;
+	return new Map((insights?.insights ?? []).map((row) => [row.name_with_owner, row.health]));
 }
 
 let remembered: ReposSnapshot | null = null;
@@ -145,21 +118,14 @@ export async function saveRepoStar(
 }
 
 export function cachedRepoRows(): RepoRow[] {
-	if (remembered && remembered.account_id !== getActiveAccountId()) {
-		return [];
-	}
-	return remembered?.repos ?? [];
+	return remembered && remembered.account_id === getActiveAccountId() ? remembered.repos : [];
 }
 
 export async function loadRepos(
 	scope = getRepositoryScope(),
 ): Promise<ReposSnapshot | { missing: true }> {
 	const next = await loadKind<ReposSnapshot>(scopedResource("repos", scope));
-	if ("missing" in next) {
-		remembered = null;
-		return next;
-	}
-	remembered = next;
+	remembered = "missing" in next ? null : next;
 	return next;
 }
 

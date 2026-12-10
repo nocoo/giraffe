@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { agentStatePresentation, loadRepoAgentState } from "./repo-agent-state";
+import {
+	agentStatePresentation,
+	categoryLabel,
+	loadRepoAgentState,
+	loadRepoMeta,
+} from "./repo-agent-state";
 import { setActiveAccountId } from "./session";
 
 afterEach(() => {
@@ -7,7 +12,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it("R5 reads agent state through the account-fenced browser API without writes", async () => {
+it("reads repo agent-state and metadata through account-fenced routes", async () => {
 	setActiveAccountId("a");
 	const state = {
 		account_id: "a",
@@ -18,34 +23,46 @@ it("R5 reads agent state through the account-fenced browser API without writes",
 		updated_at: "2026-10-22T00:00:00Z",
 		updated_by: "agent",
 	};
+	const meta = { account_id: "a", created_at: "2026-01-01T00:00:00Z", category: "docs-vault" };
 	const accounts = () =>
 		Response.json({ accounts: [{ id: "a", login: "owner", is_active: true }] });
-	const fetcher = vi.fn(async (input: RequestInfo | URL) =>
-		String(input) === "/api/accounts" ? accounts() : Response.json(state),
-	);
+	const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+		const url = String(input);
+		if (url === "/api/accounts") return accounts();
+		return Response.json(url.endsWith("/meta") ? meta : state);
+	});
 	vi.stubGlobal("fetch", fetcher);
 	expect(await loadRepoAgentState("owner", "app")).toEqual(state);
-	expect(fetcher.mock.calls[1]?.[0]).toBe("/api/repos/owner/app/agent-state");
+	expect(await loadRepoMeta("owner", "app")).toEqual(meta);
+	expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
+		"/api/accounts",
+		"/api/repos/owner/app/agent-state",
+		"/api/accounts",
+		"/api/repos/owner/app/meta",
+	]);
 	expect(await loadRepoAgentState("..", "app")).toEqual({ missing: true });
-	expect(fetcher).toHaveBeenCalledTimes(2);
-	vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
-		String(input) === "/api/accounts"
-			? accounts()
-			: Response.json(
-					{ error: { code: "not_found", message: "Unknown repository" } },
-					{ status: 404 },
-				),
-	);
-	expect(await loadRepoAgentState("owner", "missing")).toEqual({ missing: true });
-	vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
-		String(input) === "/api/accounts"
-			? accounts()
-			: Response.json({ error: { code: "db_error", message: "Unavailable" } }, { status: 500 }),
-	);
-	await expect(loadRepoAgentState("owner", "app")).rejects.toMatchObject({ status: 500 });
+	expect(await loadRepoMeta("owner", "..")).toEqual({ missing: true });
+
+	for (const [code, status] of [
+		["not_found", 404],
+		["db_error", 500],
+	] as const) {
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+			String(input) === "/api/accounts"
+				? accounts()
+				: Response.json({ error: { code, message: "Unavailable" } }, { status }),
+		);
+		if (status === 404) {
+			expect(await loadRepoAgentState("owner", "missing")).toEqual({ missing: true });
+			expect(await loadRepoMeta("owner", "missing")).toEqual({ missing: true });
+		} else {
+			await expect(loadRepoAgentState("owner", "app")).rejects.toMatchObject({ status: 500 });
+			await expect(loadRepoMeta("owner", "app")).rejects.toMatchObject({ status: 500 });
+		}
+	}
 });
 
-it("R5 presents only bounded summary, known status and valid review dates", () => {
+it("presents agent-state statuses and repository categories", () => {
 	expect(
 		agentStatePresentation({
 			summary: "Review needed",
@@ -76,4 +93,7 @@ it("R5 presents only bounded summary, known status and valid review dates", () =
 		status: null,
 		lastReviewedAt: null,
 	});
+	expect(
+		["app", "docs-vault", "profile", "repro", "derivative", null, "unknown"].map(categoryLabel),
+	).toEqual(["应用", "文档库", "个人主页", "问题复现", "衍生项目", "未分类", "未分类"]);
 });

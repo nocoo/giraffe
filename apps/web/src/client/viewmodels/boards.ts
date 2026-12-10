@@ -2,7 +2,6 @@ import type { FactoryDay, FactoryRepo, FactoryWindow } from "../../lib/factory-t
 import { calendarBounds, factoryCalendarWindows } from "../lib/calendar";
 import type { AlertItem } from "./alerts";
 import type { NotificationRow } from "./inbox";
-import type { IssueRow } from "./issues";
 import {
 	type AgeBucket,
 	ageBucket,
@@ -13,9 +12,9 @@ import {
 	matchesFilters,
 	weeklySeries,
 } from "./overview";
-import type { PullRow } from "./pulls";
 import type { ActionRun, RepoRelease } from "./repo-detail";
 import type { RepoRow } from "./repos";
+import type { IssueRow, PullRow } from "./work-items";
 
 function median(values: number[]): number | null {
 	if (!values.length) return null;

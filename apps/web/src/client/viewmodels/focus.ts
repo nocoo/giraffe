@@ -1,9 +1,8 @@
 import type { CiRepo, CiStream } from "./ci";
 import { loadCi } from "./ci";
 import type { InsightRow } from "./insights";
-import type { IssueRow } from "./issues";
-import type { PullRow } from "./pulls";
 import { getRepositoryScope } from "./scope";
+import type { IssueRow, PullRow } from "./work-items";
 
 export type FocusCategory = "security" | "delivery" | "review" | "issues" | "activity";
 export type FocusReason = { category: FocusCategory; weight: number; text: string };

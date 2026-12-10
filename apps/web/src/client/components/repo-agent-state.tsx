@@ -6,8 +6,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { AgentStateStatus, RepoAgentState } from "../../lib/repo-agent-state";
 import type { RepoMeta } from "../../lib/repo-meta";
 import { formatDate } from "../lib/format";
-import { agentStatePresentation, loadRepoAgentState } from "../viewmodels/repo-agent-state";
-import { categoryLabel, loadRepoMeta } from "../viewmodels/repo-meta";
+import {
+	agentStatePresentation,
+	categoryLabel,
+	loadRepoAgentState,
+	loadRepoMeta,
+} from "../viewmodels/repo-agent-state";
 import { CandyBadge } from "./layout/candy-badge";
 
 export function AgentStateBadge({ status }: { status: AgentStateStatus | null | undefined }) {

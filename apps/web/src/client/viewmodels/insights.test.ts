@@ -7,9 +7,8 @@ import {
 	loadInsightsBoard,
 	pushAge,
 } from "./insights";
-import type { IssueRow } from "./issues";
-import type { PullRow } from "./pulls";
 import { setActiveAccountId } from "./session";
+import type { IssueRow, PullRow } from "./work-items";
 
 const sample: InsightRow[] = [
 	{

@@ -23,45 +23,26 @@ export type NotificationsSnapshot = {
 	notifications: NotificationRow[];
 };
 
-export async function loadInbox(
+export const loadInbox = (
 	scope = getRepositoryScope(),
-): Promise<NotificationsSnapshot | { missing: true }> {
-	return loadKind<NotificationsSnapshot>(scopedResource("notifications", scope));
-}
+): Promise<NotificationsSnapshot | { missing: true }> =>
+	loadKind<NotificationsSnapshot>(scopedResource("notifications", scope));
 
-export async function markRead(
-	id: string,
-	account_id: string,
-	scope = getRepositoryScope(),
+async function postRead(
+	path: string,
+	body: Record<string, string>,
+	scope: ReturnType<typeof getRepositoryScope>,
 ): Promise<NotificationsSnapshot> {
 	try {
-		const body = await apiPost<NotificationsSnapshot>(scopedResource("notifications/read", scope), {
-			id,
-			account_id,
-		});
-		return body;
+		return await apiPost<NotificationsSnapshot>(scopedResource(path, scope), body);
 	} catch (err) {
-		if (err instanceof ApiError && err.code === "account_conflict") {
-			await ensureSession();
-		}
+		if (err instanceof ApiError && err.code === "account_conflict") await ensureSession();
 		throw err;
 	}
 }
 
-export async function markReadAll(
-	account_id: string,
-	scope = getRepositoryScope(),
-): Promise<NotificationsSnapshot> {
-	try {
-		const body = await apiPost<NotificationsSnapshot>(
-			scopedResource("notifications/read-all", scope),
-			{ account_id },
-		);
-		return body;
-	} catch (err) {
-		if (err instanceof ApiError && err.code === "account_conflict") {
-			await ensureSession();
-		}
-		throw err;
-	}
-}
+export const markRead = (id: string, account_id: string, scope = getRepositoryScope()) =>
+	postRead("notifications/read", { id, account_id }, scope);
+
+export const markReadAll = (account_id: string, scope = getRepositoryScope()) =>
+	postRead("notifications/read-all", { account_id }, scope);

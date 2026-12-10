@@ -58,7 +58,7 @@ import {
 	type WorkFilters,
 } from "../viewmodels/boards";
 import { AGE_BUCKETS, shortRepo } from "../viewmodels/overview";
-import { loadPulls, type PullSort, visiblePulls } from "../viewmodels/pulls";
+import { loadPulls, type PullSort, visiblePulls } from "../viewmodels/work-items";
 import { FlowStockChart } from "./factory-story";
 
 type PullFilters = WorkFilters & { review: string };

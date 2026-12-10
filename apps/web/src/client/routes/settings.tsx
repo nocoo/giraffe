@@ -34,30 +34,25 @@ import { catchLoad, reportError, reportOk } from "../lib/error-ui";
 import { initials } from "../lib/format";
 import { PAGE_DESCRIPTIONS } from "../lib/navigation";
 import {
-	type AccountAddPhase,
-	accountAddBusy,
-	accountAddHint,
-	accountAddLabel,
 	accountFieldError,
 	activateAccount,
-	canSubmitAccount,
 	createAccount,
 	deleteAccount,
-	emptyToken,
+	displayName,
 	loadAccounts,
+	loadMe,
+	type MeIdentity,
 	type PublicAccount,
 } from "../viewmodels/accounts";
-import { displayName, loadMe, type MeIdentity } from "../viewmodels/me";
 
 export function SettingsPage() {
 	const [token, setToken] = useState("");
 	const [accounts, setAccounts] = useState<PublicAccount[]>([]);
 	const [me, setMe] = useState<MeIdentity | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [phase, setPhase] = useState<AccountAddPhase>("idle");
+	const [busy, setBusy] = useState(false);
 	const [pendingId, setPendingId] = useState<string | null>(null);
 	const [actingId, setActingId] = useState<string | null>(null);
-	const busy = accountAddBusy(phase);
 
 	function onLoadError(err: unknown): void {
 		catchLoad(err, (message) => {
@@ -79,24 +74,20 @@ export function SettingsPage() {
 
 	async function onSubmit(event: FormEvent) {
 		event.preventDefault();
-		if (!canSubmitAccount(token, phase)) {
-			return;
-		}
+		if (token.length === 0 || busy) return;
 		const value = token;
-		setToken(emptyToken());
+		setToken("");
 		setError(null);
-		setPhase("saving");
+		setBusy(true);
 		try {
-			await createAccount(value, (next) => {
-				setPhase(next);
-			});
+			await createAccount(value);
 			await reloadAccounts();
 			toast.success("已添加账号");
 		} catch (err) {
 			reportError(err);
 			setError(accountFieldError(err) ?? "添加失败");
 		} finally {
-			setPhase("idle");
+			setBusy(false);
 		}
 	}
 
@@ -130,7 +121,11 @@ export function SettingsPage() {
 								<Field
 									label="GitHub classic PAT"
 									htmlFor="pat"
-									hint={accountAddHint(phase) ?? "需要 repo、read:org、read:user、notifications"}
+									hint={
+										busy
+											? "正在校验令牌并保存账号"
+											: "需要 repo、read:org、read:user、notifications"
+									}
 									{...(error ? { error } : {})}
 								>
 									<SensitiveInput
@@ -152,9 +147,9 @@ export function SettingsPage() {
 										type="submit"
 										data-testid="pat-submit"
 										loading={busy}
-										disabled={!canSubmitAccount(token, phase)}
+										disabled={token.length === 0 || busy}
 									>
-										{accountAddLabel(phase)}
+										{busy ? "正在添加…" : "添加账号"}
 									</Button>
 								</div>
 							</form>

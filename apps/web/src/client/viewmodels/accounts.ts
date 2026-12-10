@@ -1,6 +1,16 @@
 import { apiDelete, apiGet, apiPost } from "../lib/api";
-import { ApiError } from "../lib/error-ui";
+import { ApiError, type ErrorCode } from "../lib/error-ui";
 import { getActiveAccountId, setActiveAccountId } from "./session";
+
+export type MeIdentity = {
+	email: string;
+	name: string;
+	avatar: string | null;
+};
+
+export const displayName = (me: MeIdentity): string => (me.name.trim() === "" ? me.email : me.name);
+
+export const loadMe = (): Promise<MeIdentity> => apiGet<MeIdentity>("me");
 
 export type PublicAccount = {
 	id: string;
@@ -12,67 +22,25 @@ export type PublicAccount = {
 	is_active: boolean;
 };
 
-export type AccountAddPhase = "idle" | "saving";
-
-export function emptyToken(): string {
-	return "";
-}
-
-export function accountAddBusy(phase: AccountAddPhase): boolean {
-	return phase !== "idle";
-}
-
-export function canSubmitAccount(token: string, phase: AccountAddPhase): boolean {
-	return token.length > 0 && !accountAddBusy(phase);
-}
-
-export function accountAddLabel(phase: AccountAddPhase): string {
-	if (phase === "saving") {
-		return "正在添加…";
-	}
-	return "添加账号";
-}
-
-export function accountAddHint(phase: AccountAddPhase): string | null {
-	if (phase === "saving") {
-		return "正在校验令牌并保存账号";
-	}
-	return null;
-}
+const FIELD_ERRORS: Partial<Record<ErrorCode, string>> = {
+	github_unauthorized: "令牌无效",
+	db_error: "保存失败",
+	encryption_misconfigured: "加密未配置",
+};
 
 export function accountFieldError(err: unknown): string | null {
-	if (!(err instanceof ApiError)) {
-		return null;
-	}
-	if (err.code === "scopes_missing" || err.code === "validation_failed") {
-		return err.message;
-	}
-	if (err.code === "github_unauthorized") {
-		return "令牌无效";
-	}
-	if (err.code === "db_error") {
-		return "保存失败";
-	}
-	if (err.code === "encryption_misconfigured") {
-		return "加密未配置";
-	}
-	return null;
+	if (!(err instanceof ApiError)) return null;
+	if (err.code === "scopes_missing" || err.code === "validation_failed") return err.message;
+	return FIELD_ERRORS[err.code] ?? null;
 }
 
 export async function loadAccounts(): Promise<PublicAccount[]> {
-	const body = await apiGet<{ accounts: PublicAccount[] }>("accounts");
-	return body.accounts;
+	return (await apiGet<{ accounts: PublicAccount[] }>("accounts")).accounts;
 }
 
-export async function createAccount(
-	token: string,
-	onPhase?: (phase: AccountAddPhase) => void,
-): Promise<PublicAccount> {
-	onPhase?.("saving");
+export async function createAccount(token: string): Promise<PublicAccount> {
 	const account = await apiPost<PublicAccount>("accounts", { token });
-	if (account.is_active) {
-		setActiveAccountId(account.id);
-	}
+	if (account.is_active) setActiveAccountId(account.id);
 	return account;
 }
 
@@ -83,7 +51,5 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function deleteAccount(id: string): Promise<void> {
 	await apiDelete(`accounts/${id}`);
-	if (getActiveAccountId() === id) {
-		setActiveAccountId(null);
-	}
+	if (getActiveAccountId() === id) setActiveAccountId(null);
 }

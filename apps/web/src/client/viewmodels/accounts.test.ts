@@ -1,22 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../lib/error-ui";
 import {
-	accountAddBusy,
-	accountAddHint,
-	accountAddLabel,
 	accountFieldError,
 	activateAccount,
-	canSubmitAccount,
 	createAccount,
 	deleteAccount,
-	emptyToken,
+	displayName,
 	loadAccounts,
+	loadMe,
 } from "./accounts";
 import { getActiveAccountId, setActiveAccountId } from "./session";
 
 const PAT = `ghp_${"A".repeat(36)}`;
 
-describe("accounts viewmodel", () => {
+describe("accounts and identity viewmodel", () => {
 	afterEach(() => {
 		setActiveAccountId(null);
 		vi.stubGlobal("fetch", () => {
@@ -24,20 +21,17 @@ describe("accounts viewmodel", () => {
 		});
 	});
 
-	it("locks submit while adding and names the wait", () => {
-		expect(accountAddBusy("idle")).toBe(false);
-		expect(accountAddBusy("saving")).toBe(true);
-		expect(canSubmitAccount(PAT, "idle")).toBe(true);
-		expect(canSubmitAccount("", "idle")).toBe(false);
-		expect(canSubmitAccount(PAT, "saving")).toBe(false);
-		expect(accountAddLabel("idle")).toBe("添加账号");
-		expect(accountAddLabel("saving")).toBe("正在添加…");
-		expect(accountAddHint("idle")).toBeNull();
-		expect(accountAddHint("saving")).toBe("正在校验令牌并保存账号");
+	it("resolves display name and loads /api/me", async () => {
+		expect(displayName({ email: "a@b.c", name: "Alice", avatar: null })).toBe("Alice");
+		expect(displayName({ email: "a@b.c", name: "  ", avatar: null })).toBe("a@b.c");
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+			expect(String(input)).toBe("/api/me");
+			return Response.json({ email: "a@b.c", name: "Alice", avatar: null });
+		});
+		expect(await loadMe()).toEqual({ email: "a@b.c", name: "Alice", avatar: null });
 	});
 
-	it("clears the token without starting collection outside the factory", async () => {
-		expect(emptyToken()).toBe("");
+	it("maps account field errors and creates active/inactive accounts", async () => {
 		expect(
 			accountFieldError(new ApiError(400, "scopes_missing", "缺少权限：read:org、notifications")),
 		).toBe("缺少权限：read:org、notifications");
@@ -50,67 +44,35 @@ describe("accounts viewmodel", () => {
 		);
 		expect(accountFieldError(new ApiError(500, "internal_error", "boom"))).toBeNull();
 
+		let active = true;
 		const urls: string[] = [];
 		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			urls.push(`${init?.method ?? "GET"} ${url}`);
-			if (url === "/api/accounts" && (init?.method ?? "GET") === "GET") {
-				return Response.json({ accounts: [{ id: "acc1", login: "octocat", is_active: true }] });
-			}
 			if (url === "/api/accounts" && init?.method === "POST") {
 				expect(String(init.body)).toContain(PAT);
 				return Response.json(
 					{
-						id: "acc1",
+						id: active ? "acc1" : "acc2",
 						login: "octocat",
 						avatar_url: "",
 						token_last4: "AAAA",
 						scopes: "repo",
 						capabilities: { repo: true },
-						is_active: true,
+						is_active: active,
 					},
 					{ status: 201 },
 				);
 			}
 			throw new Error(url);
 		});
-		const phases: string[] = [];
-		const created = await createAccount(PAT, (phase) => {
-			phases.push(phase);
-		});
-		expect(created.id).toBe("acc1");
+		expect((await createAccount(PAT)).id).toBe("acc1");
 		expect(getActiveAccountId()).toBe("acc1");
-		expect(phases).toEqual(["saving"]);
-		expect(urls).toEqual(["POST /api/accounts"]);
-	});
-
-	it("does not refresh after creating a non-active account", async () => {
-		const urls: string[] = [];
-		vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-			urls.push(String(input));
-			if (String(input) === "/api/accounts") {
-				return Response.json(
-					{
-						id: "acc2",
-						login: "other",
-						avatar_url: "",
-						token_last4: "BBBB",
-						scopes: "repo",
-						capabilities: { repo: true },
-						is_active: false,
-					},
-					{ status: 201 },
-				);
-			}
-			throw new Error(String(input));
-		});
-		const phases: string[] = [];
-		await createAccount(PAT, (phase) => {
-			phases.push(phase);
-		});
-		expect(urls).toEqual(["/api/accounts"]);
-		expect(phases).toEqual(["saving"]);
+		setActiveAccountId(null);
+		active = false;
+		await createAccount(PAT);
 		expect(getActiveAccountId()).toBeNull();
+		expect(urls).toEqual(["POST /api/accounts", "POST /api/accounts"]);
 	});
 
 	it("loads, activates, and deletes accounts", async () => {
@@ -141,8 +103,7 @@ describe("accounts viewmodel", () => {
 			}
 			throw new Error(`${init?.method} ${url}`);
 		});
-		const rows = await loadAccounts();
-		expect(rows).toHaveLength(1);
+		expect(await loadAccounts()).toHaveLength(1);
 		await activateAccount("acc2");
 		expect(getActiveAccountId()).toBe("acc2");
 		await deleteAccount("acc2");
