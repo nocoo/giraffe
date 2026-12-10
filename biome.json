@@ -49,6 +49,32 @@
 		{
 			"includes": ["docs/04-server.md"],
 			"formatter": { "enabled": false }
+		},
+		{
+			"includes": [
+				"apps/web/src/**/*.{ts,tsx}",
+				"!apps/web/src/**/*.test.{ts,tsx}",
+				"!apps/web/src/**/__tests__/**",
+				"!apps/web/src/client/lib/api.ts",
+				"!apps/web/src/server/lib/github-client.ts",
+				"!apps/web/src/server/middleware/access.ts",
+				"!apps/web/src/server/lib/author-profile.ts",
+				"!apps/web/src/server/lib/project-identity.ts"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedGlobals": {
+							"level": "error",
+							"options": {
+								"deniedGlobals": {
+									"fetch": "Use apps/web/src/client/lib/api.ts (client) or createGithubClient(env) (server) instead of raw fetch."
+								}
+							}
+						}
+					}
+				}
+			}
 		}
 	],
 	"files": {
