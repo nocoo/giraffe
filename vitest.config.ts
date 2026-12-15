@@ -6,6 +6,8 @@ const root = dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
 	test: {
+		allowOnly: false,
+		passWithNoTests: false,
 		environment: "node",
 		setupFiles: ["./vitest.setup.ts"],
 		include: ["apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx", "scripts/**/*.test.ts"],
