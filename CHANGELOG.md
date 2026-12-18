@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.30.1 - 2026-12-19
+
+### Security
+
+- Bump `base-ci` pin to `v2026.27` (picks up Node.js `26.15.1` default, CVE-2026-143945).
+
 ## v0.30.0 - 2026-12-10
 
 ### Changed
