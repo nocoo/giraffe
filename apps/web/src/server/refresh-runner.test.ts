@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { annualContributionCalendar } from "../../../../tests/fixtures/contribution-calendar";
 import { sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import type { Env } from "./env";
@@ -129,8 +129,7 @@ async function cancelInD1(fixture: Fixture, runId: string, at = new Date().toISO
 }
 async function deliverNextAlarm(fixture: Fixture) {
 	const retry = (await fixture.storage.get("retry")) as
-		| { notBefore: number; exhausted?: unknown }
-		| undefined;
+		{ notBefore: number; exhausted?: unknown } | undefined;
 	const active = await refreshStore.activeRefreshRun(fixture.db(), "account");
 	const retryAt = active?.cancelRequested || retry?.exhausted ? 0 : (retry?.notBefore ?? 0);
 	vi.useFakeTimers({
@@ -597,7 +596,7 @@ it("schedules via cron, handles invalid credentials/cursor, and continues other 
 		.fn()
 		.mockResolvedValueOnce(Response.json({ error: { code: fixture.token } }, { status: 503 }))
 		.mockResolvedValueOnce(Response.json({ id: "second-run" }, { status: 202 }));
-	const getByName = vi.fn(() => ({ fetch }));
+	const getByName = vi.fn((_name: string) => ({ fetch }));
 	const originalRunner = fixture.env.REFRESH_RUNNER;
 	fixture.env.REFRESH_RUNNER = { getByName } as unknown as DurableObjectNamespace;
 	await expect(scheduleRefresh(fixture.env, Date.now())).rejects.toMatchObject({
@@ -1043,7 +1042,7 @@ describe("same-Shanghai-day account reuse", () => {
 		expect(collectors.collectAccount).not.toHaveBeenCalled();
 		const saved = await getRefreshRun(fixture.db(), "account", run.id);
 		expect(saved).toMatchObject({ status: "completed", requests: 0, aReused: true });
-		expect(saved?.timings?.repos[0]?.startedAt).toBe(saved?.timings?.a?.finishedAt);
+		expect(saved?.timings?.repos[0]?.startedAt).toBe(saved?.timings?.a?.finishedAt ?? undefined);
 
 		const f2 = await setup();
 		await withSavedA(f2, "2026-10-29T02:00:00.000Z");
@@ -1108,19 +1107,23 @@ describe("same-Shanghai-day account reuse", () => {
 		});
 	});
 
-	it.each<[string, Record<string, unknown>, string, string?]>([
+	for (const [label, params, savedAt, status] of [
 		["forced adhoc", { repo: "octo/one", force: true }, "2026-10-29T02:00:00.000Z"],
 		["default scope", {}, "2026-10-29T02:00:00.000Z"],
 		["previous Shanghai day", { repo: "octo/one" }, "2026-10-28T02:00:00.000Z"],
 		["partial A", { repo: "octo/one" }, "2026-10-29T02:00:00.000Z", "partial"],
-	])("refreshes A instead of reusing it for %s", async (_label, params, savedAt, status) => {
-		const fixture = await setup();
-		await withSavedA(fixture, savedAt, status);
-		const run = await startRefresh(fixture.env, "account", params);
-		await fixture.runner.alarm();
-		expect(collectors.collectAccount).toHaveBeenCalledOnce();
-		expect(await getRefreshRun(fixture.db(), "account", run.id)).toMatchObject({ aReused: false });
-	});
+	] as [string, Record<string, unknown>, string, string?][]) {
+		it(`refreshes A instead of reusing it for ${label}`, async () => {
+			const fixture = await setup();
+			await withSavedA(fixture, savedAt, status);
+			const run = await startRefresh(fixture.env, "account", params);
+			await fixture.runner.alarm();
+			expect(collectors.collectAccount).toHaveBeenCalledOnce();
+			expect(await getRefreshRun(fixture.db(), "account", run.id)).toMatchObject({
+				aReused: false,
+			});
+		});
+	}
 
 	it.each<[string, string, string, boolean]>([
 		[

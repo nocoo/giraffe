@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { prLifecycleState, prSnapshot, prState } from "./pull-request";
 
 it("preserves unknown lifecycle values and accepts saved REST and GraphQL merge timestamps", () => {
@@ -6,8 +6,8 @@ it("preserves unknown lifecycle values and accepts saved REST and GraphQL merge 
 		expect(prLifecycleState(value)).toBeNull();
 	expect(prLifecycleState({ mergedAt: "", merged_at: "saved", state: "closed" })).toBe("merged");
 	expect(prLifecycleState({ mergedAt: "saved" })).toBe("merged");
-	for (const state of ["OPEN", "CLOSED", "MERGED"])
-		expect(prLifecycleState({ state })).toBe(state.toLowerCase());
+	for (const state of ["OPEN", "CLOSED", "MERGED"] as const)
+		expect(prLifecycleState({ state })).toBe(state.toLowerCase() as "open" | "closed" | "merged");
 });
 
 it.each(["SUCCESS", "FAILURE", "PENDING", "ERROR", "EXPECTED"])(

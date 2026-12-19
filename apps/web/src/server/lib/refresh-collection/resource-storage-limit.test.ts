@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { FactoryStreamData } from "../../../lib/factory-types";
 import type { DayObservation } from "./model";
 import { applyResourceStorageLimit } from "./store";

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { emptyDay } from "../../lib/factory";
 import { FACTORY_STREAMS } from "../../lib/factory-types";
@@ -96,7 +96,7 @@ it("filters expected membership before joining publications, retaining unknown t
 		[{ topic: "cli" }, ["nocoo/app", "nocoo/missing"]],
 	] as const) {
 		const selected = filterFactoryRepos(snapshot.selectedRepos, { ...filter, ...query });
-		expect(selected.map((repo) => repo.name)).toEqual(names);
+		expect(selected.map((repo) => repo.name)).toEqual([...names]);
 		const observed = snapshot.repos.filter((repo) =>
 			selected.some((member) => member.name === repo.name),
 		);

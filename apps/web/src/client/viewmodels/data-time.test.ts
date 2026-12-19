@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { dataTimeSummary } from "./data-time";
 
 const start = "2026-10-02T08:00:00Z";

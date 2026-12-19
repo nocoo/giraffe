@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { createServerFixture, TEST_ORIGIN } from "../../../../../tests/fixtures/server-app";
 
 const id = "a".repeat(21);

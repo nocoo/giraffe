@@ -29,9 +29,10 @@ Docs: [README](README.md) · [Docs Index](docs/README.md) · [Unified Refresh](d
 
 ## Quality Exceptions
 
-Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml); `quality / Z1: Gate` required on `main`; hooks in `.husky/`).
+Follows `system1-quality` ([quality-slots.yml](.github/workflows/quality-slots.yml); `quality / Z1: Gate` required on `main`; hooks in `.githooks/` via `core.hooksPath`).
 
-- `L1 Unit`: >=90% stmts/funcs/lines, >=85% branches on `apps/web/src/**/*.{ts,tsx}` (excludes shells in `vitest.config.ts`); `L2 Runtime`: `N/A` (in `L3`).
+- `L1 Unit`: `bun test` + `lcov_gate.ts` (`>=90%` lines/funcs, `0` unimported files on `apps/web/src/**/*.{ts,tsx}`, excluding shells in `bunfig.toml` & `quality-slots.yml`). Bun LCOV emits no `BRF`/`BRH` branch records and ignores `/* v8 ignore */`. `L2 Runtime`: `N/A` (in `L3`).
+- `S2 Lint/Fmt` gaps: `bun lint`/`bun fmt` lack `css/*`, `html/*`, and `performance/noDelete` rules; `security/noSecrets` is covered by G1 `gitleaks`; raw `fetch` prohibition is enforced by `scripts/gate-invariants.ts` (run locally in `bun run lint` and in CI `S1: Types` so `S2: Lint` skips `node_modules`).
 - `P1 Package`: `bun run deploy:check` (`cf deploy --prebuilt --dry-run`) reusing `B1` (`apps/web/.cloudflare/output`); `manual`: backup D1 migration check; `planned`: per-run temp dirs, full factory L3 inventory.
 
 ## Skills

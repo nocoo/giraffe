@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { ensureDevVars } from "./ensure-dev-vars";
 
 async function withDir(run: (root: string) => Promise<void>): Promise<void> {

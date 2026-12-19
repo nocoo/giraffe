@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "bun:test";
 import { interceptDb, sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import type { FactorySnapshot, FactoryStreamData } from "../../../lib/factory-types";
 import type { RefreshParams } from "../../../lib/refresh-types";
@@ -347,7 +347,7 @@ it("compacts lookback windows so all 61 repositories survive D1 publication", as
 	const first = context.days[0];
 	const last = context.days.at(-1);
 	const span = {
-		since: first?.since,
+		since: first?.since ?? "",
 		until: new Date(Date.parse(String(last?.until)) - 1).toISOString(),
 		timezone: "Asia/Shanghai",
 	};

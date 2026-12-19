@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 
 it("loads the web manifest with credentials for Cloudflare Access", () => {
 	const html = readFileSync("apps/web/index.html", "utf8");

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import { sourcesFixture } from "../../../../../tests/fixtures/sources";
 import type { Env } from "../env";

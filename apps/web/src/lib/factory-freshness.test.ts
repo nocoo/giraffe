@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../tests/fixtures/factory-snapshot";
 import { FACTORY_STREAMS } from "./factory-types";
 import { factoryEvidenceFreshness } from "./snapshot-freshness";
@@ -53,8 +53,8 @@ it("counts missing or invalid observations once per repository, never borrowing 
 	const missing = fixture();
 	delete missing.observation;
 	expect(factoryEvidenceFreshness([repo, invalid, missing, undefined])).toEqual({
-		oldestAt: repo.observation?.refreshedAt,
-		latestAt: repo.observation?.refreshedAt,
+		oldestAt: repo.observation?.refreshedAt ?? null,
+		latestAt: repo.observation?.refreshedAt ?? null,
 		total: 4,
 		missing: 4,
 	});
@@ -63,8 +63,8 @@ it("counts missing or invalid observations once per repository, never borrowing 
 it("preserves legacy repository observations and empty selections", () => {
 	const repo = fixture();
 	expect(factoryEvidenceFreshness([repo])).toEqual({
-		oldestAt: repo.observation?.refreshedAt,
-		latestAt: repo.observation?.refreshedAt,
+		oldestAt: repo.observation?.refreshedAt ?? null,
+		latestAt: repo.observation?.refreshedAt ?? null,
 		total: 1,
 		missing: 0,
 	});

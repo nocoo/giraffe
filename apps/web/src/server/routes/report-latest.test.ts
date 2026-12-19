@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { seedAccount } from "../../../../../tests/fixtures/sqlite";
 import { dailyAt, dailyPayload } from "../../lib/__tests__/github-daily-fixture";

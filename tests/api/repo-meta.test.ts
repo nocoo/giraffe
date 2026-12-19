@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "bun:test";
 import type { RepoMeta } from "../../apps/web/src/lib/repo-meta";
 import {
 	browserApi,

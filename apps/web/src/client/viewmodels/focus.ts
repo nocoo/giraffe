@@ -46,8 +46,8 @@ const isHighAlert = (a: { severity: string }) => a.severity === "critical" || a.
 const isExternalPr = (p: PullRow) =>
 	Boolean(
 		p.author_login &&
-			!BOT.test(p.author_login) &&
-			p.author_login.toLowerCase() !== ownerOf(p.name_with_owner),
+		!BOT.test(p.author_login) &&
+		p.author_login.toLowerCase() !== ownerOf(p.name_with_owner),
 	);
 
 function group<T>(rows: T[] | null, repo: (row: T) => string): Map<string, T[]> {

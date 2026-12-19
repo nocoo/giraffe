@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { savedContentMeta } from "./content-version";
@@ -172,7 +172,7 @@ it.each([{}, { since: "2099-01-01T00:00:00.000Z" }, { repository }])(
 		else expect(read.result.sources).toEqual([]);
 		expect(read.profile.queries).toHaveLength(7);
 		expect(read.profile.trips).toHaveLength(1);
-		expect(read.bytes).toBe(originalBytes);
+		expect(read.bytes).toBe(originalBytes as number);
 		expect(read.profile.queries.map((statement) => statement.sql).join("\n")).not.toMatch(
 			/\bjson_(?:set|remove|group_array)\s*\(/i,
 		);
@@ -237,7 +237,7 @@ it.each([
 	const before = await source.saved();
 	const read = await source.read();
 	expect(JSON.stringify(read.result)).toBe(JSON.stringify(await source.expected()));
-	expect(read.bytes).toBe(await source.payloadBytes());
+	expect(read.bytes).toBe((await source.payloadBytes()) as number);
 	expect(await source.saved()).toEqual(before);
 });
 

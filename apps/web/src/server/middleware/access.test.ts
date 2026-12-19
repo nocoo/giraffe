@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { Env } from "../env";
 import { ApiError } from "../lib/errors";
 import { ACCESS_TEAM_DOMAIN, accessBypass, resolveIdentity } from "./access";

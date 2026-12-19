@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { sqliteFixture } from "../../../../../../tests/fixtures/sqlite";
 import { ApiError } from "../errors";
 import { createDb } from "./d1";

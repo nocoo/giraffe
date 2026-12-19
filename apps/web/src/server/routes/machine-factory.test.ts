@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import {
@@ -123,7 +123,7 @@ it.each([
 		const freshness = { oldestAt: observedAt, latestAt: observedAt, total: 1, missing };
 		expect(source?.freshness).toEqual(freshness);
 		expect(stream.freshness).toEqual(freshness);
-		expect(stream.coverage).toEqual(source?.coverage);
+		expect(stream.coverage).toEqual(source?.coverage ?? null);
 		expect(stream.truncated).toBe(status === "limited");
 		expect(stream.unavailable).toBe(false);
 		expect(stream.sourceVersion).toBe(retained ? "original" : "current");

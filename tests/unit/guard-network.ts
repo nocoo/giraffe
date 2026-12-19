@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "bun:test";
 
 function denyNetwork(): Promise<Response> {
 	throw new Error("network denied in L1");

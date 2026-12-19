@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../tests/fixtures/factory-snapshot";
 import { dependencyEvidence, normalizeRepoDependencies } from "./factory-dependencies";
 import type { FactoryEvent } from "./factory-types";

@@ -153,8 +153,8 @@ async function suite(name: "A" | "B"): Promise<void> {
 			const targets =
 				process.argv.length > 2 ? process.argv.slice(2) : name === "B" ? suiteB : ["tests/api"];
 			await runner.run(
-				join(ROOT, "node_modules/.bin/vitest"),
-				["run", ...targets, "--config", "vitest.e2e.config.ts"],
+				"bun",
+				["test", "--timeout", "120000", "--max-concurrency", "1", ...targets],
 				{
 					GIRAFFE_SUITE: name,
 					GIRAFFE_E2E: "http://127.0.0.1:17045",

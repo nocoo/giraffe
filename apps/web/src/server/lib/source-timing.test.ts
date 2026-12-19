@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { createDb } from "./db/d1";
 import { SourceTiming } from "./source-timing";
 

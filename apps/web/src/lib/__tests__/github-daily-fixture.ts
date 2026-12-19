@@ -39,9 +39,9 @@ export function dailyResource(date = "2026-10-22", generatedAt = dailyAt) {
 	return {
 		id: `github-daily-${date}`,
 		account_id: "a",
-		type: "github-daily",
+		type: "github-daily" as const,
 		repository: null,
-		status: "completed",
+		status: "completed" as const,
 		source_version: null,
 		payload: dailyPayload(date, generatedAt),
 		revision: 1,

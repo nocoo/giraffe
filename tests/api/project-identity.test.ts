@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 
 const base = process.env.GIRAFFE_E2E ?? "http://127.0.0.1:17045";
 const suite = process.env.GIRAFFE_SUITE ?? "A";

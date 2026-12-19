@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import type { CiRepo, CiStream } from "./ci";
 import { type FocusSources, focusFindings, focusRanking, loadFocusSources } from "./focus";
 import type { InsightRow } from "./insights";

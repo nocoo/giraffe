@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import type { CiReportResponse } from "../../lib/ci-health";
 import { formatDate } from "../lib/format";
 import { ciBuckets, ciFilterStreams, loadCi, releaseRows, runSummary, runTimeline } from "./ci";
@@ -120,7 +120,7 @@ describe("ci viewmodel", () => {
 					: Response.json(body),
 			),
 		);
-		expect(await loadCi()).toEqual(body);
+		expect(await loadCi()).toEqual(body as unknown as Awaited<ReturnType<typeof loadCi>>);
 	});
 });
 

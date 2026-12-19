@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { prSnapshot } from "../../lib/pull-request";
 import {

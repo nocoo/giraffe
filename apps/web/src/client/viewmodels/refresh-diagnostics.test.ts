@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import type { RefreshPartialReason, RefreshRun } from "../../lib/refresh-types";
 import { apiGet } from "../lib/api";
 import { ApiError } from "../lib/error-ui";
@@ -372,10 +372,10 @@ describe("unified RefreshViewModel history and refreshAll", () => {
 		let resolveFirst: ((value: unknown) => void) | undefined;
 		vi.mocked(apiGet)
 			.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
+				(() =>
+					new Promise<unknown>((resolve) => {
 						resolveFirst = resolve;
-					}),
+					})) as typeof apiGet,
 			)
 			.mockResolvedValueOnce({ items: [finished, prev], collectionAvailable: true });
 		const first = model.loadHistory();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import type { RefreshRun } from "../../lib/refresh-types";
 import { apiGet, apiPost } from "../lib/api";
 import { ApiError } from "../lib/error-ui";
@@ -16,7 +16,7 @@ import { setActiveAccountId } from "./session";
 
 vi.mock("../lib/api", () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
 
-export function refreshRun(overrides: Partial<RefreshRun> = {}): RefreshRun {
+function refreshRun(overrides: Partial<RefreshRun> = {}): RefreshRun {
 	return {
 		id: "run-1",
 		accountId: "account-1",
@@ -198,10 +198,10 @@ describe("refresh viewmodel", () => {
 		vi.mocked(apiGet)
 			.mockRejectedValueOnce(new ApiError(409, "account_conflict", "changed"))
 			.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
+				(() =>
+					new Promise<unknown>((resolve) => {
 						finish = resolve;
-					}),
+					})) as typeof apiGet,
 			)
 			.mockResolvedValueOnce({
 				items: [refreshRun({ id: "run-3", accountId: "account-3" })],
@@ -249,10 +249,10 @@ describe("refresh viewmodel", () => {
 		let finish: ((value: unknown) => void) | undefined;
 		vi.mocked(apiGet)
 			.mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
+				(() =>
+					new Promise<unknown>((resolve) => {
 						finish = resolve;
-					}),
+					})) as typeof apiGet,
 			)
 			.mockResolvedValueOnce(refreshRun({ status: "completed" }));
 		const read = model.read();
@@ -305,11 +305,11 @@ describe("refresh viewmodel", () => {
 			let finish: ((value: RefreshRun) => void) | undefined;
 			let fail: ((error: Error) => void) | undefined;
 			vi.mocked(apiPost).mockImplementationOnce(
-				() =>
-					new Promise((resolve, rejection) => {
+				(() =>
+					new Promise<RefreshRun>((resolve, rejection) => {
 						finish = resolve;
 						fail = rejection;
-					}),
+					})) as typeof apiPost,
 			);
 			const started = model.start(defaultRefreshParams());
 			setActiveAccountId("other");
@@ -335,11 +335,11 @@ describe("refresh viewmodel", () => {
 			let finish: ((value: RefreshRun) => void) | undefined;
 			let fail: ((error: Error) => void) | undefined;
 			vi.mocked(apiGet).mockImplementationOnce(
-				() =>
-					new Promise((resolve, rejection) => {
+				(() =>
+					new Promise<RefreshRun>((resolve, rejection) => {
 						finish = resolve;
 						fail = rejection;
-					}),
+					})) as typeof apiGet,
 			);
 			const read = model.read();
 			setActiveAccountId("other");
@@ -381,10 +381,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finish: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiPost).mockImplementation(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finish = resolve;
-				}),
+				})) as typeof apiPost,
 		);
 		const params = { ...defaultRefreshParams(), repo: "nocoo/giraffe", force: true };
 		const started = model.start(params);
@@ -478,10 +478,10 @@ describe("refresh viewmodel", () => {
 	it("ignores late responses after account switching, including switching away and back", async () => {
 		let finish: ((body: unknown) => void) | undefined;
 		vi.mocked(apiGet).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<unknown>((resolve) => {
 					finish = resolve;
-				}),
+				})) as typeof apiGet,
 		);
 		const model = new RefreshViewModel();
 		const read = model.read();
@@ -552,10 +552,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finish: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiPost).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finish = resolve;
-				}),
+				})) as typeof apiPost,
 		);
 		const starting = model.start(defaultRefreshParams());
 		await model.cancel();
@@ -617,10 +617,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finishPoll: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiGet).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finishPoll = resolve;
-				}),
+				})) as typeof apiGet,
 		);
 		const polling = model.read();
 		vi.mocked(apiPost).mockResolvedValueOnce(refreshRun({ cancelRequested: true }));
@@ -638,10 +638,10 @@ describe("refresh viewmodel", () => {
 			await model.read();
 			let finishCancel: ((run: RefreshRun) => void) | undefined;
 			vi.mocked(apiPost).mockImplementationOnce(
-				() =>
-					new Promise((resolve) => {
+				(() =>
+					new Promise<RefreshRun>((resolve) => {
 						finishCancel = resolve;
-					}),
+					})) as typeof apiPost,
 			);
 			const cancelling = model.cancel();
 			vi.mocked(apiGet).mockResolvedValueOnce(
@@ -666,10 +666,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finishCancel: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiPost).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finishCancel = resolve;
-				}),
+				})) as typeof apiPost,
 		);
 		const cancelling = model.cancel();
 		vi.mocked(apiGet).mockResolvedValueOnce(
@@ -703,10 +703,10 @@ describe("refresh viewmodel", () => {
 		await model.cancel();
 		let finishPoll: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiGet).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finishPoll = resolve;
-				}),
+				})) as typeof apiGet,
 		);
 		const polling = model.read();
 		setActiveAccountId("account-2");
@@ -728,10 +728,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finishCancel: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiPost).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finishCancel = resolve;
-				}),
+				})) as typeof apiPost,
 		);
 		const cancelling = model.cancel();
 		vi.mocked(apiGet)
@@ -752,10 +752,10 @@ describe("refresh viewmodel", () => {
 		await model.read();
 		let finishCancel: ((run: RefreshRun) => void) | undefined;
 		vi.mocked(apiPost).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<RefreshRun>((resolve) => {
 					finishCancel = resolve;
-				}),
+				})) as typeof apiPost,
 		);
 		const cancelling = model.cancel();
 		vi.mocked(apiGet).mockResolvedValueOnce(

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "bun:test";
 import { refreshGraphqlStub } from "../../../../scripts/refresh-stub";
 import { interceptDb, seedAccount, sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import type { RefreshRun } from "../lib/refresh-types";
@@ -164,7 +164,7 @@ it("finishes a real force A/serial B despite slow D1 and reuses unavailable aler
 		requests: number;
 		collectorGapMs: number | null;
 	}[] = [];
-	let securityEvidence: unknown;
+	let securityEvidence: { payload: string; fetched_at: string } | null = null;
 	for (const force of [true, false]) {
 		const started = Date.now();
 		calls.length = 0;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { installRefreshUpstream } from "../../../../../../tests/fixtures/refresh-upstream";
 import { interceptDb } from "../../../../../../tests/fixtures/sqlite";
 import type { FactoryRepo, FactorySnapshot } from "../../../lib/factory-types";

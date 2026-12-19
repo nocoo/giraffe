@@ -39,7 +39,10 @@ export async function readAccessToken(): Promise<string> {
 }
 
 export function createLocalGateway(
-	options: { fetch?: typeof fetch; token?: () => Promise<string> } = {},
+	options: {
+		fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+		token?: () => Promise<string>;
+	} = {},
 ) {
 	const fetchUpstream = options.fetch ?? fetch;
 	const readToken = options.token ?? readAccessToken;

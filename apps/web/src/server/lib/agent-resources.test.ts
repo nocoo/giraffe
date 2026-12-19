@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import {
 	createResource,

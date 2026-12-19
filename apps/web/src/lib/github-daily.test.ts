@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { analysisTimeCases } from "../../../../tests/fixtures/analysis-times";
 import { dailyPayload, dailyResource } from "./__tests__/github-daily-fixture";
 import {
@@ -195,5 +195,5 @@ it.each(analysisTimeCases)("R8 exact comparator preserves $name", ({ entries, ex
 		([leftId, leftTime], [rightId, rightTime]) =>
 			compareGeneratedAt(rightTime, leftTime) || (leftId < rightId ? 1 : leftId > rightId ? -1 : 0),
 	);
-	expect(sorted.slice(0, 3).map(([id]) => id)).toEqual(expected);
+	expect(sorted.slice(0, 3).map(([id]) => id)).toEqual([...expected]);
 });

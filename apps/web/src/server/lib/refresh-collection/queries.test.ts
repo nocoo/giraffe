@@ -1,5 +1,5 @@
 import { type FieldNode, Kind, type OperationDefinitionNode, parse } from "graphql";
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import type { RefreshDay } from "../../../lib/refresh-types";
 import {
 	accountCatalogQuery,

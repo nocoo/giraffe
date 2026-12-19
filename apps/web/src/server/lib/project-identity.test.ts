@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { fetchProjectIdentity, parseProjectIdentity } from "./project-identity";
 
 const icon = "https://cdn.example/mark.png";
@@ -87,10 +87,11 @@ describe("Hexly identity projection", () => {
 		const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(metadata)));
 		vi.stubGlobal("fetch", fetch);
 		await fetchProjectIdentity("TEAM/App.Web-Kit");
-		expect(fetch).toHaveBeenCalledWith("https://hexly.ai/api/projects/team/app.web-kit", {
-			signal: expect.any(AbortSignal),
-			redirect: "manual",
-		});
+		expect(fetch).toHaveBeenCalledTimes(1);
+		const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("https://hexly.ai/api/projects/team/app.web-kit");
+		expect(init.redirect).toBe("manual");
+		expect(init.signal).toBeInstanceOf(AbortSignal);
 		await expect(fetchProjectIdentity("a/b/c")).rejects.toMatchObject({ status: 400 });
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});

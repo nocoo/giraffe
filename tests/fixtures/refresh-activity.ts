@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "bun:test";
 import type { Env } from "../../apps/web/src/server/env";
 import { getAccount } from "../../apps/web/src/server/lib/db/accounts";
 import { createDb } from "../../apps/web/src/server/lib/db/d1";
@@ -118,48 +118,56 @@ export async function refreshActivityFixture() {
 			]),
 		},
 	};
-	const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-		const url = String(input);
-		if (url.endsWith("/graphql")) {
-			const request = JSON.parse(String(init?.body)) as { query: string };
-			return Response.json({
-				data: request.query.includes("query RefreshAccount")
-					? {
-							viewer: {
-								login: "owner",
-								repositories: { ...connection([repository]), totalCount: 1 },
-								contributionsCollection: {
-									restrictedContributionsCount: 0,
-									contributionCalendar: {
-										totalContributions: 1,
-										weeks: [{ contributionDays: [{ date: "2026-10-28", contributionCount: 1 }] }],
+	const origFetch = globalThis.fetch;
+	const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+		Object.assign(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url.endsWith("/graphql")) {
+					const request = JSON.parse(String(init?.body)) as { query: string };
+					return Response.json({
+						data: request.query.includes("query RefreshAccount")
+							? {
+									viewer: {
+										login: "owner",
+										repositories: { ...connection([repository]), totalCount: 1 },
+										contributionsCollection: {
+											restrictedContributionsCount: 0,
+											contributionCalendar: {
+												totalContributions: 1,
+												weeks: [
+													{ contributionDays: [{ date: "2026-10-28", contributionCount: 1 }] },
+												],
+											},
+										},
 									},
-								},
+									rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
+								}
+							: { node: repository },
+					});
+				}
+				if (url.includes("/actions/runs"))
+					return Response.json({
+						total_count: 1,
+						workflow_runs: [
+							{
+								id: 7,
+								name: "CI",
+								status: "completed",
+								conclusion: "failure",
+								head_branch: "main",
+								event: "push",
+								created_at: "2026-10-28T05:00:00.000Z",
+								updated_at: "2026-10-28T05:01:00.000Z",
+								html_url: "https://github.com/owner/app/actions/runs/7",
 							},
-							rateLimit: { remaining: 4999, resetAt: "2026-10-29T05:00:00Z" },
-						}
-					: { node: repository },
-			});
-		}
-		if (url.includes("/actions/runs"))
-			return Response.json({
-				total_count: 1,
-				workflow_runs: [
-					{
-						id: 7,
-						name: "CI",
-						status: "completed",
-						conclusion: "failure",
-						head_branch: "main",
-						event: "push",
-						created_at: "2026-10-28T05:00:00.000Z",
-						updated_at: "2026-10-28T05:01:00.000Z",
-						html_url: "https://github.com/owner/app/actions/runs/7",
-					},
-				],
-			});
-		return Response.json([]);
-	});
+						],
+					});
+				return Response.json([]);
+			},
+			{ preconnect: origFetch.preconnect },
+		),
+	);
 	try {
 		await collectAccount(context);
 		await collectRepository(context, "owner/app");

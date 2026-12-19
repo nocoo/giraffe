@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { savedObservationStmts as replaceSnapshotStmts } from "../../../../../tests/fixtures/refresh";
 import { seedAccount, sqliteFixture } from "../../../../../tests/fixtures/sqlite";
@@ -179,7 +179,7 @@ it("reads the same immutable page version advertised by a case-insensitive sourc
 	let page = await readObservation(db, "a", "repo:owner/app:prs", "all");
 	expect(page.source.resource).toBe("repo:OWNER/APP:prs");
 	expect(page.sourceVersion).toBe(
-		sources.sources.find((source) => source.resource === page.source.resource)?.version,
+		sources.sources.find((source) => source.resource === page.source.resource)?.version ?? "",
 	);
 	await save("repo:owner/app:prs", { pull_requests: [{ number: 2 }] }, "2026-10-21T00:00:00Z");
 	sources = await readSources(db, "a", {});

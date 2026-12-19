@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { aggregateFactory, emptyDay, emptyMetrics, filterFactoryEvents } from "./factory";
 import type { FactoryEvent, FactoryMetrics, FactoryRepo } from "./factory-types";
 
@@ -50,8 +50,8 @@ it("treats saved author keys matching Object prototype names as ordinary authors
 		authors: JSON.parse('{"constructor":1,"toString":1}') as Record<string, number>,
 	};
 	const merged = aggregateFactory([{ metrics }] as FactoryRepo[]);
-	expect(merged.authors.constructor).toBe(1);
-	expect(merged.authors.toString).toBe(1);
+	expect(merged.authors["constructor"] as unknown).toBe(1);
+	expect(merged.authors["toString"] as unknown).toBe(1);
 });
 
 it("reports reproducible nearest-rank percentiles for the merged cohort", () => {

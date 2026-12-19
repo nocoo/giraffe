@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "bun:test";
 
 afterEach(() => {
 	vi.resetModules();
@@ -19,7 +19,9 @@ it("freezes the bootstrapped target and blocks Prod writes before fetch", async 
 	vi.stubGlobal("window", win);
 	const environment = await import("./local-environment");
 	const { apiGet, apiPost, apiDelete, apiWrite } = await import("./api");
-	const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
+	const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+		async () => Response.json({ ok: true }),
+	);
 	vi.stubGlobal("fetch", fetcher);
 	win.__GIRAFFE_LOCAL__ = { mode: "local", instanceId: "other", csrfToken: "other" };
 	expect(environment.isRemoteReadOnly()).toBe(true);
@@ -49,7 +51,9 @@ it("keeps Local writes working with the instance and content type intact", async
 		__GIRAFFE_LOCAL__: { mode: "local", instanceId: "local-one", csrfToken: "csrf" },
 	});
 	const { apiPost } = await import("./api");
-	const fetcher = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
+	const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(
+		async () => Response.json({ ok: true }),
+	);
 	vi.stubGlobal("fetch", fetcher);
 	await apiPost("accounts", { token: "fake" });
 	const headers = new Headers(fetcher.mock.lastCall?.[1]?.headers);

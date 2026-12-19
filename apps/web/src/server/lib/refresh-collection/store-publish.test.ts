@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import golden from "../../../../../../tests/fixtures/refresh-publication-golden.json";
 import { interceptDb, sqliteFixture } from "../../../../../../tests/fixtures/sqlite";

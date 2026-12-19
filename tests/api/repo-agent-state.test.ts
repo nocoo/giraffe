@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "bun:test";
 import type { RepoAgentState } from "../../apps/web/src/lib/repo-agent-state";
 import {
 	browserApi,

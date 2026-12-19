@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { createApp } from "../index";

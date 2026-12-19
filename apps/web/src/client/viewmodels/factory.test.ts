@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import {
 	factoryFixture as ready,
 	savedFactoryWindow,
@@ -373,7 +373,7 @@ describe("software factory view model", () => {
 				factoryBoard(snapshot, [repo], [repo])
 					.days.slice(-2)
 					.map((d) => d.complete.alerts),
-			).toEqual(expected);
+			).toEqual([...expected]);
 		},
 	);
 

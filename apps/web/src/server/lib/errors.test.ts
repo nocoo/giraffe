@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { ApiError, errorResponse, jsonError, jsonOk, toErrorResponse } from "./errors";
 
 describe("errors", () => {

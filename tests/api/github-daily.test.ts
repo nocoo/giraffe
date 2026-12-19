@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "bun:test";
 import { dailyReport } from "../fixtures/daily-report";
 import {
 	githubHitCount,

@@ -70,7 +70,7 @@ async function verifyJwt(
 	if (!jwk) {
 		throw new ApiError(401, "access_unauthorized", "no jwk");
 	}
-	let ok = false;
+	let ok: boolean;
 	try {
 		const key = await crypto.subtle.importKey(
 			"jwk",

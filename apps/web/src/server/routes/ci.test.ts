@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import type { CiReportResponse } from "../../lib/ci-health";
 

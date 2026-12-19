@@ -131,11 +131,12 @@ export function splitPages(
 	const items = payload[key] as unknown[];
 	let truncated = payload.truncated === true;
 	const sizes = items.map((item) => utf8Len(JSON.stringify([item])) - 2);
-	let { pageItems, capacityExceeded } = packItems(
+	const { pageItems: initialPages, capacityExceeded } = packItems(
 		items,
 		sizes,
 		utf8Len(pageJson(payload, key, [], truncated)),
 	);
+	let pageItems = initialPages;
 	if (capacityExceeded && !truncated) {
 		truncated = true;
 		pageItems = packItems(items, sizes, utf8Len(pageJson(payload, key, [], true))).pageItems;

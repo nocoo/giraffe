@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { agentStateSummary, repoAgentStateWriteSchema } from "./repo-agent-state";
 
 it.each([
@@ -42,7 +42,7 @@ it("R5 write schema preserves arbitrary JSON fields without interpreting them", 
 	expect(repoAgentStateWriteSchema.parse({ payload: {} })).toEqual({ payload: {} });
 });
 
-it.each([
+for (const input of [
 	null,
 	[],
 	{},
@@ -53,9 +53,10 @@ it.each([
 	{ payload: {}, revision: 1.2 },
 	{ payload: {}, revision: "1" },
 	{ payload: {}, unknown: true },
-])("R5 write schema rejects malformed envelopes %j", (input) =>
-	expect(repoAgentStateWriteSchema.safeParse(input).success).toBe(false),
-);
+]) {
+	it(`R5 write schema rejects malformed envelopes ${JSON.stringify(input)}`, () =>
+		expect(repoAgentStateWriteSchema.safeParse(input).success).toBe(false));
+}
 
 it("R5 validation preserves own opaque __proto__ keys at every JSON level", () => {
 	const input = JSON.parse(

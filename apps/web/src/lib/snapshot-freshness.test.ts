@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { factoryStreamFreshness, snapshotFreshness } from "./snapshot-freshness";
 
 it("reports empty and wholly missing sources without inventing a collection time", () => {

@@ -1,6 +1,6 @@
 import { createServer, request as httpRequest, type Server } from "node:http";
 import type { MinimalPluginContextWithoutEnvironment } from "vite";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "bun:test";
 import { localEnvironmentPlugin, localMiddleware } from "./local-environment-plugin";
 import { createLocalGateway } from "./local-gateway";
 
@@ -13,8 +13,9 @@ afterEach(async () => {
 });
 
 async function fixture() {
-	const upstream = vi.fn<typeof fetch>((async () =>
-		Response.json({ repos: [] })) as unknown as typeof fetch);
+	const upstream = vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>(
+		async () => Response.json({ repos: [] }),
+	);
 	const token = vi.fn(async () => "fake-token");
 	const gateway = createLocalGateway({ fetch: upstream, token });
 	const middleware = localMiddleware(gateway);

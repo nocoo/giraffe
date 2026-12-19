@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import type { ActivitySnapshot } from "../../apps/web/src/lib/activity-types";
 import type { RefreshRun } from "../../apps/web/src/lib/refresh-types";
 import {

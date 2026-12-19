@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "bun:test";
 import type { FactorySnapshot } from "../../apps/web/src/lib/factory-types";
 import { factoryFixture } from "../fixtures/factory-snapshot";
 import {

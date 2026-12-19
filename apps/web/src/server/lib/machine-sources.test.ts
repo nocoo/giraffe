@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import {
@@ -493,7 +493,7 @@ it.each([
 		expect(original?.contentVersion).toMatch(/^sha256:[0-9a-f]{64}$/);
 		expect(await read()).toEqual(original);
 		expect((await readObservation(createDb(raw), account, resource, "all")).contentVersion).toBe(
-			original?.contentVersion,
+			original?.contentVersion ?? null,
 		);
 		expect(await raw.prepare("SELECT * FROM refresh_snapshots ORDER BY kind").all()).toEqual(
 			before,
@@ -651,7 +651,7 @@ it("keeps content versions across identical refreshes, including time-derived CI
 	for (const source of refreshed.sources) {
 		const previous = before.sources.find((row) => row.resource === source.resource);
 		expect(source.contentVersion).toMatch(/^sha256:[0-9a-f]{64}$/);
-		expect(source.contentVersion).toBe(previous?.contentVersion);
+		expect(source.contentVersion).toBe(previous?.contentVersion ?? null);
 		expect(source.version).not.toBe(previous?.version);
 		const envelope = await readObservation(
 			createDb(raw),

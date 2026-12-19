@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import type { ActivityPr, ActivityRepo, ActivityRun } from "../../lib/activity-types";
 import { readActivityTotals } from "./activity-projection";
 

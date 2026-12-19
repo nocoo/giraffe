@@ -128,9 +128,11 @@ export function dayStatements(
 	if (current.length) batches.push(`[${current.join(",")}]`);
 	return batches.map((batch) =>
 		db
-			.prepare(`INSERT INTO refresh_day_observations(account_id,repo_id,timezone,day,dimension,status,payload,fetched_at)
+			.prepare(
+				`INSERT INTO refresh_day_observations(account_id,repo_id,timezone,day,dimension,status,payload,fetched_at)
  SELECT ?,?,?,json_extract(value,'$.day'),json_extract(value,'$.dimension'),json_extract(value,'$.status'),json_extract(value,'$.payload'),json_extract(value,'$.fetched_at') FROM json_each(?) WHERE 1
- ON CONFLICT(account_id,repo_id,timezone,day,dimension) DO UPDATE SET status=excluded.status,payload=excluded.payload,fetched_at=excluded.fetched_at`)
+ ON CONFLICT(account_id,repo_id,timezone,day,dimension) DO UPDATE SET status=excluded.status,payload=excluded.payload,fetched_at=excluded.fetched_at`,
+			)
 			.bind(context.account.id, id, context.run.params.timezone, batch),
 	);
 }

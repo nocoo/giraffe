@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import type { ApiScope } from "../../lib/api-access";
 import { createDb } from "../lib/db/d1";

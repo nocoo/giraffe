@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { parseRefreshParams, refreshDays } from "./refresh-params";
 
 const now = new Date("2026-10-28T19:00:00.000Z");
@@ -66,7 +66,7 @@ describe("unified refresh calendar parameters", () => {
 			force: true,
 		});
 	});
-	it.each([
+	for (const value of [
 		null,
 		[],
 		{ mode: "deep" },
@@ -92,9 +92,11 @@ describe("unified refresh calendar parameters", () => {
 		{ lookbackDays: 90, until: "2026-10-28" },
 		{ lookbackDays: 90, repo: "octo/hello" },
 		{ lookbackDays: 90, timezone: "UTC" },
-	])("rejects unsupported or unsafe parameters %j", (value) => {
-		expect(() => parseRefreshParams(value, now)).toThrow();
-	});
+	]) {
+		it(`rejects unsupported or unsafe parameters ${JSON.stringify(value)}`, () => {
+			expect(() => parseRefreshParams(value, now)).toThrow();
+		});
+	}
 	it("accepts a 31-day closed window and UTC", () => {
 		const params = parseRefreshParams(
 			{ since: "2026-08-01", until: "2026-08-31", timezone: "UTC" },

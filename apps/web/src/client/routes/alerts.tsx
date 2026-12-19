@@ -55,7 +55,10 @@ export function AlertsPage() {
 		!snap.features &&
 		(snap.unavailable || snap.truncated) &&
 		!snap.items.length;
-	const state = unavailable ? { missing: true as const } : snap;
+	const state = useMemo(
+		() => (unavailable ? { missing: true as const } : snap),
+		[unavailable, snap],
+	);
 	const board = useMemo(
 		() => (state && !("missing" in state) ? alertsBoard(state.items, picked) : null),
 		[state, picked],

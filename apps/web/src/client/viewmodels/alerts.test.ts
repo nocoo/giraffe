@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { loadAlerts, securityKpi } from "./alerts";
 import { setActiveAccountId } from "./session";
 

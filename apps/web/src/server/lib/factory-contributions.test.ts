@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { contributionDates, contributionTypes } from "./refresh-calendar";
 
 it("projects saved contribution counters without inventing counts for invalid evidence", () => {

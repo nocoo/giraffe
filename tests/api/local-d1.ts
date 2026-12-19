@@ -8,7 +8,9 @@ type FixtureContext = { persist: string; config: string; root?: string };
 
 function findSqliteFile(persist: string): string {
 	const dir = join(persist, "v3/d1/miniflare-D1DatabaseObject");
-	const file = readdirSync(dir).find((name) => name.endsWith(".sqlite"));
+	const file = readdirSync(dir).find(
+		(name) => name.endsWith(".sqlite") && name !== "metadata.sqlite",
+	);
 	if (!file) throw new Error(`no local D1 sqlite file found in ${dir}`);
 	return join(dir, file);
 }

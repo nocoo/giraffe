@@ -154,12 +154,10 @@ export async function collectContributionCalendar(
 				};
 			}
 		} catch (error) {
-			if (
-				!(
-					error instanceof TruncatedError ||
-					(error instanceof ApiError && error.code === "github_error")
-				)
-			)
+			if (!(
+				error instanceof TruncatedError ||
+				(error instanceof ApiError && error.code === "github_error")
+			))
 				throw error;
 		}
 		return empty(Boolean(priorDays?.length));
@@ -427,13 +425,17 @@ export async function collectAccount(context: CollectionContext): Promise<Accoun
 		);
 	statements.push(
 		db
-			.prepare(`UPDATE refresh_catalog SET active=0 WHERE account_id=? AND active=1 AND EXISTS(
- SELECT 1 FROM json_each(?) observed WHERE refresh_catalog.repo=json_extract(observed.value,'$.nameWithOwner') COLLATE NOCASE AND refresh_catalog.repo_id<>json_extract(observed.value,'$.id'))`)
+			.prepare(
+				`UPDATE refresh_catalog SET active=0 WHERE account_id=? AND active=1 AND EXISTS(
+ SELECT 1 FROM json_each(?) observed WHERE refresh_catalog.repo=json_extract(observed.value,'$.nameWithOwner') COLLATE NOCASE AND refresh_catalog.repo_id<>json_extract(observed.value,'$.id'))`,
+			)
 			.bind(context.account.id, JSON.stringify(repositories)),
 		db
-			.prepare(`INSERT INTO refresh_catalog(account_id,repo_id,repo,discovered_day,timezone,payload,fetched_at,active)
+			.prepare(
+				`INSERT INTO refresh_catalog(account_id,repo_id,repo,discovered_day,timezone,payload,fetched_at,active)
  SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.nameWithOwner'),?,?,value,?,1 FROM json_each(?) WHERE 1
- ON CONFLICT(account_id,repo_id) DO UPDATE SET repo=excluded.repo,payload=excluded.payload,fetched_at=excluded.fetched_at,active=1`)
+ ON CONFLICT(account_id,repo_id) DO UPDATE SET repo=excluded.repo,payload=excluded.payload,fetched_at=excluded.fetched_at,active=1`,
+			)
 			.bind(
 				context.account.id,
 				date,
@@ -494,10 +496,12 @@ export async function collectAccount(context: CollectionContext): Promise<Accoun
 	const day = shanghaiDay(context.now);
 	const lookbackDays = context.run.params.lookbackDays;
 	const candidates = await db
-		.prepare(`SELECT c.repo,c.payload,
+		.prepare(
+			`SELECT c.repo,c.payload,
  EXISTS(SELECT 1 FROM repo_stars s WHERE s.account_id=c.account_id AND s.repo=c.repo COLLATE NOCASE AND s.starred=1) AS starred,
  EXISTS(SELECT 1 FROM refresh_repository_publications p WHERE p.account_id=c.account_id AND p.repo_id=c.repo_id) AS observed
- FROM refresh_catalog c WHERE c.account_id=? AND c.active=1 ORDER BY c.repo COLLATE NOCASE`)
+ FROM refresh_catalog c WHERE c.account_id=? AND c.active=1 ORDER BY c.repo COLLATE NOCASE`,
+		)
 		.bind(context.account.id)
 		.all<{ repo: string; payload: string; starred: number; observed: number }>();
 	return {

@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { dailyAt, dailyPayload } from "../../lib/__tests__/github-daily-fixture";
 import {
@@ -158,7 +158,7 @@ it("R8 noncanonical legacy daily stays generically readable but PATCH rejects an
 		.bind(JSON.stringify(dailyPayload()), dailyAt, dailyAt)
 		.run();
 	expect((await getResource(state.db(), "a", "reports", "legacy"))?.payload).toEqual(
-		dailyPayload(),
+		dailyPayload() as unknown as Record<string, never>,
 	);
 	await expect(
 		updateResource(state.db(), "a", "reports", "legacy", { revision: 1 }),

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { TEST_KEY, TEST_ORIGIN } from "../../../../../tests/fixtures/server-app";
 import { seedAccount, sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { Env } from "../env";

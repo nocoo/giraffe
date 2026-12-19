@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { sqliteFixture } from "../../../../tests/fixtures/sqlite";
 import { createDb } from "./lib/db/d1";
 import { parseRefreshParams } from "./lib/refresh-params";

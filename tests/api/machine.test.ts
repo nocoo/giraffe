@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { E2E_BASE as base, browserApi as browser, machineApi } from "./harness";
 
 it("retains machine bearer CRUD and retires PKCE over real local HTTP", async () => {

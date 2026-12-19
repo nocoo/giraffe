@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "bun:test";
 import { apiGet, apiPost, apiWrite } from "../lib/api";
 import {
 	createToken,
@@ -26,7 +26,7 @@ it("sends account-bound token management only through the browser API adapter", 
 	const created = { id: "token/id", token: "giraffe_fixture" };
 	vi.mocked(apiPost).mockResolvedValueOnce(created);
 	await listTokens("a/b");
-	expect(await createToken("a/b", "External bot", ["agent:read"], 90)).toBe(created);
+	expect(await createToken("a/b", "External bot", ["agent:read"], 90)).toBe(created as never);
 	await updateToken("a/b", "token/id", "new", ["agent:read"]);
 	await revokeToken("a/b", "token/id");
 	expect(apiGet).toHaveBeenCalledExactlyOnceWith("tokens?account_id=a%2Fb");

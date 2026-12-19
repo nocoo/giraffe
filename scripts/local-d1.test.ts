@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { ensureLocalSchema, GIRAFFE_D1_ID } from "./local-d1";
 
 const LEGACY_BASE = `

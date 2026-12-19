@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { FactoryDay } from "../../../lib/factory-types";
 import {
 	FACTORY_DAY_METRICS_ZERO_GUARD_ENV,

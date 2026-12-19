@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { assemblePages, latestSnapshotGroups, physicalKinds, splitPages } from "./snapshot-pages";
 
 describe("snapshot-pages", () => {

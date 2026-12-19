@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { Hono } from "hono";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { profileDb } from "../../../../../tests/fixtures/profile-db";
 import { sourcesFixture } from "../../../../../tests/fixtures/sources";
 import type { ApiScope } from "../../lib/api-access";

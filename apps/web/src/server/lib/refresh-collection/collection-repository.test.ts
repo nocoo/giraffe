@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { accountCalendarGraphqlRequests as calcAccountCalendarRequests } from "../../../../../../tests/fixtures/refresh-upstream";
 import { ApiError } from "../errors";
 import {

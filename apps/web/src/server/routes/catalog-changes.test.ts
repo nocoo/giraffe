@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 
 async function fixture(scopes: ("observations:read" | "app:read")[] = ["observations:read"]) {

@@ -1,3 +1,4 @@
+#!/bin/sh
 ZERO=0000000000000000000000000000000000000000
 RANGES=""
 while read -r _local_ref local_sha _remote_ref remote_sha; do

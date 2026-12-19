@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import type { ProjectIdentity } from "../../lib/project-identity";
 import { projectKey } from "../../lib/project-identity";
 import { apiGet } from "../lib/api";
@@ -48,10 +48,10 @@ describe("project identities", () => {
 	it("deduplicates pending requests and caches successes for one hour only", async () => {
 		let finish!: (value: ProjectIdentity) => void;
 		vi.mocked(apiGet).mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
+			(() =>
+				new Promise<ProjectIdentity>((resolve) => {
 					finish = resolve;
-				}),
+				})) as typeof apiGet,
 		);
 		expect(cachedProjectIdentity("TEAM/App.Web-Kit")).toBeNull();
 		const first = loadProjectIdentity("TEAM/App.Web-Kit");

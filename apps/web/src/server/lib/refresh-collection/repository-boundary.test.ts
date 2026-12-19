@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { RefreshDay } from "../../../lib/refresh-types";
 import type { CollectionContext } from "./model";
 import { observationBoundaryDay } from "./repository";

@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { refreshActivityFixture } from "../../../../../tests/fixtures/refresh-activity";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { FactorySnapshot, FactoryStreamData } from "../../lib/factory-types";
@@ -223,11 +223,13 @@ it("keeps one canonical publication coherent across a concurrent publish", async
 			)
 			.run();
 	};
-	const interleave = vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+	const interleave = vi.spyOn(db, "batch").mockImplementationOnce((async (
+		statements: D1PreparedStatement[],
+	) => {
 		const result = await batch(statements);
 		await publish("new-refresh");
 		return result;
-	});
+	}) as D1Database["batch"]);
 	try {
 		const coherent = await readActivity(db, "a", {});
 		expect(coherent).toMatchObject({

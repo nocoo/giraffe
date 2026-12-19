@@ -23,14 +23,7 @@ export const REFRESH_LABELS: Record<RefreshDimension, string> = {
 };
 
 export type RefreshStepStatus =
-	| "complete"
-	| "partial"
-	| "running"
-	| "pending"
-	| "skipped"
-	| "interrupted"
-	| "failed"
-	| "unknown";
+	"complete" | "partial" | "running" | "pending" | "skipped" | "interrupted" | "failed" | "unknown";
 
 export type RefreshStepTiming = RefreshPhaseTiming & {
 	durationSeconds: number | null;

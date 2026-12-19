@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "bun:test";
 import {
 	agentStatePresentation,
 	categoryLabel,
@@ -33,7 +33,9 @@ it("reads repo agent-state and metadata through account-fenced routes", async ()
 	});
 	vi.stubGlobal("fetch", fetcher);
 	expect(await loadRepoAgentState("owner", "app")).toEqual(state);
-	expect(await loadRepoMeta("owner", "app")).toEqual(meta);
+	expect(await loadRepoMeta("owner", "app")).toEqual(
+		meta as Awaited<ReturnType<typeof loadRepoMeta>>,
+	);
 	expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
 		"/api/accounts",
 		"/api/repos/owner/app/agent-state",

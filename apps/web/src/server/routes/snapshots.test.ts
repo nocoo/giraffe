@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { seedStars } from "../../../../../tests/fixtures/sqlite";
 import { readSnapshot } from "../lib/db/snapshots";

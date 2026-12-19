@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { createServerFixture } from "../../../../../tests/fixtures/server-app";
 import { savedContentMeta, storedContent } from "../lib/content-version";
 import { readRepositorySnapshot } from "../lib/db/snapshots";

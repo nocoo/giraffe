@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { factoryFixture } from "../../../../../tests/fixtures/factory-snapshot";
 import type { ActivityWindow } from "../../lib/activity-types";
 import type { FactoryEvent, FactoryStreamData } from "../../lib/factory-types";

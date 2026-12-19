@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi } from "bun:test";
 import { analysisTimeCases } from "../../../../../tests/fixtures/analysis-times";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import { dailyAt, dailyResource } from "../../lib/__tests__/github-daily-fixture";
@@ -67,10 +67,10 @@ it.each(analysisTimeCases)(
 			await state.seed(dailyResource(dates.get(id), generatedAt));
 		const history = await readGithubDailyHistory(state.db(), "a");
 		expect(history.items.slice(0, 3).map((row) => row.payload.date)).toEqual(
-			expected.map((id) => dates.get(id)),
+			expected.map((id) => dates.get(id) ?? ""),
 		);
 		expect((await readLatestReport(state.db(), "a", { type: ["github-daily"] })).item).toEqual(
-			history.items[0],
+			history.items[0] ?? null,
 		);
 	},
 );
@@ -190,7 +190,7 @@ it("R8 canonical daily history/latest share seven valid winners and count every 
 		expect(history.invalidCount).toBe(109);
 		expect(await readLatestReport(state.db(), "a", { type: ["github-daily"] })).toEqual({
 			account_id: "a",
-			item: history.items[0],
+			item: history.items[0] ?? null,
 			invalidCount: history.invalidCount,
 		});
 		expect(await readGithubDailyHistory(state.db(), "empty")).toEqual({

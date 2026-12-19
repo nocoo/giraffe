@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "bun:test";
 import { activityFixture, activityPr, activityRun } from "../e2e/activity-fixtures";
 import {
 	browserApi,

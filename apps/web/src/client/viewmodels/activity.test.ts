@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import {
 	activityFixture,
 	activityPr,
@@ -22,11 +22,10 @@ vi.mock("../lib/api", () => ({ apiGet: vi.fn() }));
 
 beforeEach(() => {
 	setActiveAccountId("ui-account");
-	vi.mocked(apiGet).mockImplementation(async (resource) =>
+	vi.mocked(apiGet).mockImplementation((async (resource: string) =>
 		resource === "accounts"
 			? { accounts: [{ id: "ui-account", is_active: true }] }
-			: activityFixture(),
-	);
+			: activityFixture()) as typeof apiGet);
 });
 
 afterEach(() => {
@@ -61,19 +60,19 @@ describe("current-run activity presentation", () => {
 	});
 
 	it("keeps missing publications distinct from an observed empty window", async () => {
-		vi.mocked(apiGet).mockImplementation(async (resource) => {
+		vi.mocked(apiGet).mockImplementation((async (resource: string) => {
 			if (resource === "accounts") return { accounts: [{ id: "ui-account", is_active: true }] };
 			throw new ApiError(409, "activity_unpublished", "No published quick run");
-		});
+		}) as typeof apiGet);
 		await expect(loadActivity()).rejects.toMatchObject({ code: "activity_unpublished" });
 	});
 
 	it("discards late activity from another account", async () => {
-		vi.mocked(apiGet).mockImplementation(async (resource) => {
+		vi.mocked(apiGet).mockImplementation((async (resource: string) => {
 			if (resource === "accounts") return { accounts: [{ id: "ui-account", is_active: true }] };
 			setActiveAccountId("other");
 			return activityFixture();
-		});
+		}) as typeof apiGet);
 		expect(await loadActivity()).toEqual({ missing: true });
 	});
 

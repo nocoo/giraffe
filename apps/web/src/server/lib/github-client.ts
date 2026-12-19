@@ -100,7 +100,9 @@ function mapStatus(res: Response, body: string): never {
 		try {
 			diagnostics = JSON.parse(body);
 			message = (diagnostics as { message?: unknown } | null)?.message;
-		} catch {}
+		} catch {
+			// non-JSON upstream error body
+		}
 		throw new GithubUnavailableError(
 			res.status,
 			message,

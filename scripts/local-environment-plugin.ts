@@ -29,6 +29,9 @@ export function localMiddleware(gateway: ReturnType<typeof createLocalGateway>) 
 			const host = req.headers.host ?? "invalid";
 			const scheme = host === "giraffe.dev.hexly.ai" ? "https" : "http";
 			const method = req.method ?? "GET";
+			if (["CONNECT", "TRACE", "TRACK"].includes(method.toUpperCase())) {
+				throw new TypeError("Forbidden HTTP method");
+			}
 			const response = await gateway.handle(
 				new Request(`${scheme}://${host}${req.url}`, {
 					method,
@@ -39,7 +42,7 @@ export function localMiddleware(gateway: ReturnType<typeof createLocalGateway>) 
 			res.writeHead(response.status, Object.fromEntries(response.headers));
 			if (response.body)
 				await pipeline(
-					Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+					Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0]),
 					res,
 				);
 			else res.end();

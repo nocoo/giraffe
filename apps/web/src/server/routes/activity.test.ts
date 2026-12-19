@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { refreshActivityFixture } from "../../../../../tests/fixtures/refresh-activity";
 import { sqliteFixture } from "../../../../../tests/fixtures/sqlite";
 import type { AppVars, Env } from "../env";

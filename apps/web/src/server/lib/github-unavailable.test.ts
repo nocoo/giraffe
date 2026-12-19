@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { github } from "../../../../../tests/fixtures/factory";
 import { githubUnavailableFixtures } from "../../../../../tests/fixtures/github-unavailable";
 import { ApiError } from "./errors";

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import { sourcesFixture } from "../../../../../tests/fixtures/sources";
 import type { Env } from "../env";
 import { createApp } from "../index";

@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 import { createLocalGateway } from "./local-gateway";
 
 const origin = "https://giraffe.dev.hexly.ai";
 function setup() {
 	const upstream = vi
-		.fn<typeof fetch>()
+		.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>()
 		.mockImplementation(async () => Response.json({ ok: true }));
 	const token = vi.fn(async () => "fake-access-token");
 	const gateway = createLocalGateway({ fetch: upstream, token });
@@ -138,7 +138,7 @@ describe("local environment gateway", () => {
 		let finish!: (response: Response) => void;
 		upstream.mockImplementationOnce(
 			() =>
-				new Promise((resolve) => {
+				new Promise<Response>((resolve) => {
 					finish = resolve;
 				}),
 		);
@@ -165,7 +165,7 @@ describe("local environment gateway", () => {
 		let finish!: (response: Response) => void;
 		upstream.mockImplementationOnce(
 			() =>
-				new Promise((resolve) => {
+				new Promise<Response>((resolve) => {
 					finish = resolve;
 				}),
 		);

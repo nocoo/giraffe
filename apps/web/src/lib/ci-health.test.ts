@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { type CiRun, ciReport, classifyStream, releaseHealth, workflowName } from "./ci-health";
 
 const NOW = "2026-09-18T12:00:00Z";

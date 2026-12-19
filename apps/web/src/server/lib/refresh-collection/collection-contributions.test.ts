@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "bun:test";
 import { annualContributionCalendar } from "../../../../../../tests/fixtures/contribution-calendar";
 import { calendarGraphqlFailures } from "../../../../../../tests/fixtures/refresh-upstream";
 import { createDb } from "../db/d1";

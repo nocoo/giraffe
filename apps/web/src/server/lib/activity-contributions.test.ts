@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "bun:test";
 import type { FactorySnapshot } from "../../lib/factory-types";
 import { activityContributionsCoverage, projectActivityContributions } from "./activity-store";
 
