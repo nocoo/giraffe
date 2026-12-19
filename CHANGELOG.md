@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.30.2 - 2026-12-19
+
+### Changed
+
+- Migrate formatting, linting, typechecking, and unit/API tests from Biome, TypeScript, and Vitest to Bun 1.5 (`bun fmt`, `bun lint`, `bun check`, `bun test`) configured via `bunfig.toml`.
+- Replace Husky with `.githooks/` (`core.hooksPath`) and pin `packageManager` to `bun@1.5.0` and `@types/bun` to `1.5.0`.
+- Bump `base-ci` pin to `v2026.28` and CI `BUN_VERSION` / `runtime-version` to `1.5.0`, adopting `bun-check`, `bun-lint-fmt`, and `bun-test` actions in `quality-slots.yml`.
+
 ## v0.30.1 - 2026-12-19
 
 ### Security
