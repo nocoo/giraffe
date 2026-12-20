@@ -10,9 +10,10 @@ export async function liveResponse(env: Env, db: Db): Promise<Response> {
 	} catch {
 		// A failed core probe must not expose private diagnostics or report success.
 	}
+	const environment = envMode(env.ENVIRONMENT);
 	let marker: string | null = null;
-	try {
-		if (connected) {
+	if (connected && environment !== "production") {
+		try {
 			const row = await db
 				.prepare("SELECT value FROM _test_marker WHERE key = ?")
 				.bind("env")
@@ -20,16 +21,16 @@ export async function liveResponse(env: Env, db: Db): Promise<Response> {
 			if (row?.value === "test") {
 				marker = "test";
 			}
+		} catch {
+			marker = null;
 		}
-	} catch {
-		marker = null;
 	}
 	return jsonOk(
 		{
 			status: connected ? "ok" : "error",
 			name: "giraffe",
 			version: APP_VERSION,
-			environment: envMode(env.ENVIRONMENT),
+			environment,
 			d1_marker: marker,
 			database: { connected },
 		},

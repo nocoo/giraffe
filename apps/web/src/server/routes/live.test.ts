@@ -63,6 +63,32 @@ describe("liveResponse", () => {
 		});
 	});
 
+	it("skips _test_marker queries in production mode", async () => {
+		const env = {
+			DB: sqliteFixture(true),
+			ASSETS: { fetch: () => Promise.reject(new Error("no")) } as unknown as Fetcher,
+			TOKEN_ENCRYPTION_KEY_CURRENT: "1",
+		} satisfies Env;
+		const queries: string[] = [];
+		const db = createDb(env.DB);
+		const prepare = db.prepare;
+		db.prepare = (sql) => {
+			queries.push(sql);
+			return prepare(sql);
+		};
+		const res = await liveResponse(env, db);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({
+			status: "ok",
+			name: "giraffe",
+			version: APP_VERSION,
+			environment: "production",
+			database: { connected: true },
+			d1_marker: null,
+		});
+		expect(queries).toEqual(["SELECT 1 AS n"]);
+	});
+
 	it.each([null, { n: 0 }])("rejects an invalid D1 probe result: %s", async (row) => {
 		const env = {
 			DB: sqliteFixture(false),
