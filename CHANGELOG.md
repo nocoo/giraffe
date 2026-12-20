@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.30.3 - 2026-12-20
+
+### Fixed
+
+- Skip the `_test_marker` query in production `/api/live`.
+
+### Changed
+
+- Upgrade `@nocoo/basalt` to `^3.7.0`, remove the `[data-slot="sheet-close"]` CSS hide hack, replace `PersistedSidebarProvider` with `<SidebarProvider storageKey="giraffe:sidebar-collapsed">`, switch to `<SidebarSearch registerShortcut shortcut="⌘K">`, and adopt structured `SidebarItem` rows.
+
 ## v0.30.2 - 2026-12-19
 
 ### Changed
