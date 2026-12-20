@@ -14,17 +14,13 @@ import {
 	SidebarFooter,
 	SidebarGroup,
 	SidebarHeader,
-	SidebarIconItem,
 	SidebarItem,
 	SidebarNav,
-	SidebarProvider,
 	SidebarSearch,
 	SidebarToggle,
 	SidebarUser,
 	toast,
 } from "@nocoo/basalt";
-import { useSidebar } from "@nocoo/basalt/components/sidebar";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@nocoo/basalt/components/tooltip";
 import {
 	Activity,
 	Box,
@@ -40,12 +36,12 @@ import {
 	Workflow,
 	Wrench,
 } from "@nocoo/basalt/icons";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { APP_VERSION } from "../../../lib/version";
 import { reportError } from "../../lib/error-ui";
 import { initials } from "../../lib/format";
-import { NAV_GROUPS, NAV_ITEMS, paletteItems } from "../../lib/navigation";
+import { NAV_GROUPS, paletteItems } from "../../lib/navigation";
 import { displayName, loadMe, type MeIdentity } from "../../viewmodels/accounts";
 import { cachedRepoRows } from "../../viewmodels/repos";
 import { ProjectLabel, ProjectMark, useProjectIdentity } from "./project-identity";
@@ -65,9 +61,6 @@ const ICONS: Record<string, LucideIcon> = {
 	Wrench,
 };
 
-const SIDEBAR_COLLAPSED_KEY = "giraffe:sidebar-collapsed";
-type SidebarCollapsedPreference = "false" | "true";
-
 function NavIcon({ name, className }: { name: string; className?: string }) {
 	const Icon = ICONS[name] ?? Box;
 	return <Icon className={className ?? "h-4 w-4 shrink-0"} strokeWidth={1.5} aria-hidden="true" />;
@@ -84,44 +77,6 @@ function commandSearchMatches(value: string, query: string) {
 	const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
 	const normalizedValue = value.toLocaleLowerCase();
 	return tokens.every((token) => normalizedValue.includes(token));
-}
-
-function usePersistedSidebarCollapsed(
-	key: string,
-	defaultValue: SidebarCollapsedPreference,
-): [SidebarCollapsedPreference, (value: SidebarCollapsedPreference) => void] {
-	const [stored, setStored] = useState<SidebarCollapsedPreference>(() => {
-		if (typeof window === "undefined") return defaultValue;
-		const value = localStorage.getItem(key);
-		return value === "true" || value === "false" ? value : defaultValue;
-	});
-
-	const setValue = useCallback(
-		(next: SidebarCollapsedPreference) => {
-			setStored(next);
-			localStorage.setItem(key, next);
-		},
-		[key],
-	);
-
-	return [stored, setValue];
-}
-
-export function PersistedSidebarProvider({ children }: { children: ReactNode }) {
-	const [stored, setStored] = usePersistedSidebarCollapsed(SIDEBAR_COLLAPSED_KEY, "false");
-	const collapsed = stored === "true";
-	const onCollapsedChange = useCallback(
-		(next: boolean) => {
-			setStored(next ? "true" : "false");
-		},
-		[setStored],
-	);
-
-	return (
-		<SidebarProvider collapsed={collapsed} onCollapsedChange={onCollapsedChange}>
-			{children}
-		</SidebarProvider>
-	);
 }
 
 interface SidebarProps {
@@ -144,8 +99,6 @@ function GiraffeSidebarBody({
 	const project = useProjectIdentity("nocoo/giraffe");
 	const { pathname } = useLocation();
 	const navigate = useNavigate();
-	const { collapsed, peek, peeking } = useSidebar();
-	const railCollapsed = collapsed && !(peek && peeking);
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [me, setMe] = useState<MeIdentity | null>(null);
@@ -161,26 +114,6 @@ function GiraffeSidebarBody({
 		setSearchQuery("");
 		setSearchOpen(true);
 	}, []);
-
-	useEffect(() => {
-		function isShortcut(event: KeyboardEvent) {
-			return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k";
-		}
-		function onKeyDown(event: KeyboardEvent) {
-			if (!isShortcut(event)) return;
-			event.preventDefault();
-			window.setTimeout(() => {
-				const trigger = document.querySelector<HTMLElement>('[data-sidebar-search-trigger="true"]');
-				if (trigger) {
-					trigger.click();
-					return;
-				}
-				openSearch();
-			}, 0);
-		}
-		document.addEventListener("keydown", onKeyDown, true);
-		return () => document.removeEventListener("keydown", onKeyDown, true);
-	}, [openSearch]);
 
 	useEffect(() => {
 		void loadMe()
@@ -249,45 +182,23 @@ function GiraffeSidebarBody({
 				/>
 			</SidebarHeader>
 			<SidebarNav aria-label="主导航">
-				<SidebarSearch shortcut="⌘K" data-sidebar-search-trigger="true" onClick={openSearch}>
+				<SidebarSearch registerShortcut shortcut="⌘K" onClick={openSearch}>
 					搜索
 				</SidebarSearch>
-				{railCollapsed
-					? NAV_ITEMS.map((item) => {
-							const active = navActive(pathname, item.href);
-							return (
-								<Tooltip key={item.href} delayDuration={0}>
-									<TooltipTrigger asChild>
-										<SidebarIconItem
-											href={item.href}
-											active={active}
-											aria-label={item.label}
-											onClick={onNavigate}
-										>
-											<NavIcon name={item.icon} />
-										</SidebarIconItem>
-									</TooltipTrigger>
-									<TooltipContent side="right" sideOffset={8}>
-										{item.label}
-									</TooltipContent>
-								</Tooltip>
-							);
-						})
-					: NAV_GROUPS.map((group) => (
-							<SidebarGroup key={group.label} label={group.label}>
-								{group.items.map((item) => (
-									<SidebarItem
-										key={item.href}
-										href={item.href}
-										active={navActive(pathname, item.href)}
-										onClick={onNavigate}
-									>
-										<NavIcon name={item.icon} />
-										<span className="flex-1 truncate text-left">{item.label}</span>
-									</SidebarItem>
-								))}
-							</SidebarGroup>
+				{NAV_GROUPS.map((group) => (
+					<SidebarGroup key={group.label} label={group.label}>
+						{group.items.map((item) => (
+							<SidebarItem
+								key={item.href}
+								href={item.href}
+								active={navActive(pathname, item.href)}
+								icon={<NavIcon name={item.icon} />}
+								label={item.label}
+								onClick={onNavigate}
+							/>
 						))}
+					</SidebarGroup>
+				))}
 			</SidebarNav>
 			<SidebarFooter>
 				<SidebarUser

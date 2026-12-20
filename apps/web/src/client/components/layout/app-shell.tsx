@@ -4,14 +4,14 @@ import { AppMain, AppSkipLink, AppShell as Shell } from "@nocoo/basalt/component
 import { Banner } from "@nocoo/basalt/components/banner";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { PageHeader } from "@nocoo/basalt/components/page-header";
-import { SidebarDrawer } from "@nocoo/basalt/components/sidebar";
+import { SidebarDrawer, SidebarProvider } from "@nocoo/basalt/components/sidebar";
 import { ThemeToggle } from "@nocoo/basalt/components/theme-toggle";
 import { ShieldAlert } from "@nocoo/basalt/icons";
 import { useEffect, useId, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { subscribeErrorUi } from "../../lib/error-ui";
 import { breadcrumbsFor, documentTitle, headerTitle } from "../../lib/navigation";
-import { AppSidebar, PersistedSidebarProvider } from "./app-sidebar";
+import { AppSidebar } from "./app-sidebar";
 import { DataTimeControl, DataTimeProvider } from "./data-time";
 import { EmptyState } from "./empty-state";
 import { EnvironmentSwitch } from "./environment-switch";
@@ -110,9 +110,9 @@ export function AppShell() {
 		<Shell>
 			<AppSkipLink>跳到主内容</AppSkipLink>
 			{!isMobile ? (
-				<PersistedSidebarProvider>
+				<SidebarProvider storageKey="giraffe:sidebar-collapsed">
 					<AppSidebar ariaLabel="主导航" />
-				</PersistedSidebarProvider>
+				</SidebarProvider>
 			) : (
 				<SidebarDrawer
 					id={drawerId}
