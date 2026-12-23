@@ -416,7 +416,7 @@
 
     "error-stack-parser-es": ["error-stack-parser-es@1.0.5", "", {}, "sha1-5qFlXdEvObs6hb9McIgYfXh0Ayc="],
 
-    "es-toolkit": ["es-toolkit@1.51.0", "", {}, "sha1-8fD+GUTmQF715NGakrkcG2Xotlc="],
+    "es-toolkit": ["es-toolkit@1.54.0", "", {}, "sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ=="],
 
     "eventemitter3": ["eventemitter3@5.0.4", "", {}, "sha1-qG1mFwQzcS3egUcHrFK1JxzrH+s="],
 
@@ -432,7 +432,7 @@
 
     "graphql-tag": ["graphql-tag@2.12.7", "", { "dependencies": { "tslib": "^2.1.0" }, "peerDependencies": { "graphql": "^0.9.0 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^14.0.0 || ^15.0.0 || ^16.0.0 || ^17.0.0" } }, "sha512-xnE/NFzy+0eIesvAsREJZ284zTl/wYuBAvpsFSDhRGRdRHdnE90M21Q3xAWyYInb0J756c6x0pIQ62+vtvOs1Q=="],
 
-    "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
+    "hono": ["hono@4.13.26", "", {}, "sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ=="],
 
     "immer": ["immer@11.1.18", "", {}, "sha1-h9m87R4lFX3CO87WaBHeiUYOyPM="],
 
