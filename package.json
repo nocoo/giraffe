@@ -40,7 +40,7 @@
 		"graphql": "17.1.0",
 		"sharp": "0.35.6",
 		"tailwindcss": "^4.3.5",
-		"vite": "8.4.1"
+		"vite": "8.4.5"
 	},
 	"workspaces": [
 		"apps/*"
