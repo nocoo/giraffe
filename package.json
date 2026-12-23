@@ -27,7 +27,7 @@
 		"gate:security": "bun run scripts/gate-security.ts"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "2.0.0",
+		"@cloudflare/vite-plugin": "2.2.3",
 		"@cloudflare/workers-types": "5.20261217.1",
 		"@octokit/graphql-schema": "^16.0.0",
 		"@playwright/test": "^1.66.1",
