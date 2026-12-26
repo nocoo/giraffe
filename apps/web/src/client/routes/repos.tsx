@@ -22,12 +22,7 @@ import { Box, Clock3, Star } from "@nocoo/basalt/icons";
 import { type CSSProperties, useMemo, useState } from "react";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
-import {
-	INLINE_SEGMENT,
-	ResultCount,
-	SearchField,
-	TableScroll,
-} from "../components/layout/collection-chrome";
+import { ResultCount, SearchField, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
@@ -228,8 +223,7 @@ export function ReposPage() {
 						placeholder="搜索仓库名称或描述"
 					/>
 					<SegmentControl
-						legend="排序"
-						className={INLINE_SEGMENT}
+						aria-label="排序"
 						value={sort}
 						onValueChange={(value) => setSort(value as SortKey)}
 						options={[
@@ -354,8 +348,7 @@ export function ReposPage() {
 								<>
 									<ResultCount count={rows.length} total={data.repos.length} />
 									<SegmentControl
-										legend="视图"
-										className={INLINE_SEGMENT}
+										aria-label="视图"
 										value={view}
 										onValueChange={(value) => setView(value as ViewMode)}
 										options={[

@@ -46,20 +46,20 @@ export function FocusSection({ ranked, findings }: { ranked: FocusRepo[]; findin
 		>
 			<div className="giraffe-focus" data-testid="insight-focus">
 				{ranked.length ? (
-					<ol className="giraffe-focus-list" aria-label="Top 10 关注仓库">
-						{ranked.map((item, i) => (
-							<FocusItem key={item.repo} item={item} rank={i + 1} />
-						))}
-					</ol>
+					<LayerCard padding="none">
+						<ol className="giraffe-focus-list" aria-label="Top 10 关注仓库">
+							{ranked.map((item, i) => (
+								<FocusItem key={item.repo} item={item} rank={i + 1} />
+							))}
+						</ol>
+					</LayerCard>
 				) : (
 					<LayerCard>
-						<LayerCard.Body>
-							<EmptyState
-								icon={<Target />}
-								title="暂无需要特别关注的仓库"
-								description="当前范围内的仓库没有触发任何关注规则。"
-							/>
-						</LayerCard.Body>
+						<EmptyState
+							icon={<Target />}
+							title="暂无需要特别关注的仓库"
+							description="当前范围内的仓库没有触发任何关注规则。"
+						/>
 					</LayerCard>
 				)}
 				<LayerCard className="giraffe-findings" padding="md">

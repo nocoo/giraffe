@@ -34,7 +34,6 @@ import {
 	type FactoryStreamName,
 	type FactoryViewSnapshot,
 } from "../../lib/factory-types";
-import { INLINE_SEGMENT } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { IconLabel } from "../components/layout/icon-label";
 import { Kpi, KpiRow } from "../components/layout/kpi";
@@ -259,7 +258,8 @@ export function FactoryPage() {
 			>
 				<div className="mb-3 flex items-center justify-between gap-2">
 					<SegmentControl
-						legend="日历来源"
+						aria-label="日历来源"
+						appearance="surface"
 						value={calendar}
 						options={[
 							{ value: "commits", label: "仓库提交" },
@@ -452,8 +452,7 @@ export function FactoryPage() {
 											}
 											actions={
 												<SegmentControl
-													className={INLINE_SEGMENT}
-													legend="图表窗口"
+													aria-label="图表窗口"
 													value={String(range)}
 													options={FACTORY_RANGES.map((days) => ({
 														value: String(days),

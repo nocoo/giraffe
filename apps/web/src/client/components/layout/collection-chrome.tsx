@@ -4,9 +4,6 @@ import { Search, X } from "@nocoo/basalt/icons";
 import { type ReactNode, useRef } from "react";
 import { formatCount } from "../../lib/format";
 
-export const INLINE_SEGMENT =
-	"[&>legend]:sr-only [&_[data-slot=segment-control-viewport]]:px-basalt-space-sm [&_[data-slot=segment-control-viewport]]:py-0";
-
 // Product compositions: Basalt owns input behavior, focus styling and scrolling.
 export function SearchField({
 	value,
@@ -21,7 +18,7 @@ export function SearchField({
 }) {
 	const input = useRef<HTMLInputElement>(null);
 	return (
-		<InputGroup className="h-7 w-full sm:w-60 [&_input]:h-full [&_input]:min-h-0">
+		<InputGroup className="w-full sm:w-60">
 			<InputGroup.Addon>
 				<Search aria-hidden="true" />
 			</InputGroup.Addon>
@@ -38,7 +35,6 @@ export function SearchField({
 				<InputGroup.Button
 					type="button"
 					aria-label="清空搜索框"
-					className="mr-0.5"
 					onClick={() => {
 						onValueChange("");
 						input.current?.focus();
@@ -69,6 +65,8 @@ export function TableScroll({ label, children }: { label: string; children: Reac
 		<ScrollArea
 			orientation="horizontal"
 			aria-label={label}
+			data-basalt-table-container=""
+			data-edge="attached"
 			className="w-full"
 			viewportClassName="pb-1"
 		>

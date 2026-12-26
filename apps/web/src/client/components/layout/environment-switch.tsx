@@ -2,7 +2,6 @@ import { ConfirmDialog, SegmentControl, useConfirm } from "@nocoo/basalt";
 import { useState } from "react";
 import { apiPost } from "../../lib/api";
 import { getLocalEnvironment } from "../../lib/local-environment";
-import { INLINE_SEGMENT } from "./collection-chrome";
 
 export function EnvironmentSwitch() {
 	const environment = getLocalEnvironment();
@@ -13,8 +12,8 @@ export function EnvironmentSwitch() {
 	return (
 		<>
 			<SegmentControl
-				legend="数据源"
-				className={`shrink-0 ${INLINE_SEGMENT} [&_[data-slot=segment-control-viewport]]:overflow-visible`}
+				aria-label="数据源"
+				className="shrink-0"
 				value={environment.mode}
 				disabled={busy}
 				options={[

@@ -2,6 +2,7 @@ import { SegmentControl } from "@nocoo/basalt";
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
+	ChartTooltip,
 	ChartTooltipRow,
 	cartesianAxisProps,
 	chartTooltipProps,
@@ -180,7 +181,7 @@ export function PeriodStrip({
 		<section className="factory-period" aria-label="区间变化">
 			<header>
 				<SegmentControl
-					legend="统计区间"
+					aria-label="统计区间"
 					value={String(period)}
 					options={PERIOD_OPTIONS}
 					onValueChange={(value) => onPeriod(Number(value) as Period)}
@@ -744,15 +745,15 @@ export function ActivityQuadrant({
 							const p = payload?.[0]?.payload as (typeof q.points)[number] | undefined;
 							if (!active || !p) return null;
 							return (
-								<div className="factory-chart-tip">
-									<strong>{p.name}</strong>
+								<ChartTooltip className="flex min-w-44 flex-col gap-1 text-basalt-sm">
+									<strong className="mb-1 font-semibold">{p.name}</strong>
 									<ChartTooltipRow
 										label="30 天提交"
 										value={n(p.commits)}
 										color={categoryColor(p.language)}
 									/>
 									<ChartTooltipRow label="Open 积压" value={n(p.backlog)} hideIndicator />
-								</div>
+								</ChartTooltip>
 							);
 						}}
 					/>

@@ -7,7 +7,6 @@ import {
 	setRepositoryScope,
 	subscribeRepositoryScope,
 } from "../../viewmodels/scope";
-import { INLINE_SEGMENT } from "./collection-chrome";
 import { EmptyState } from "./empty-state";
 
 export function useRepositoryScope() {
@@ -23,8 +22,8 @@ export function RepositoryScopeFilter() {
 	const scope = useRepositoryScope();
 	return (
 		<SegmentControl
-			legend="仓库范围"
-			className={`shrink-0 ${INLINE_SEGMENT}`}
+			aria-label="仓库范围"
+			className="shrink-0"
 			value={scope}
 			onValueChange={(value) => setRepositoryScope(value === "all" ? "all" : "starred")}
 			options={[

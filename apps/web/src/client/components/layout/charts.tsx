@@ -8,6 +8,7 @@ import {
 	ChartLegend,
 	type ChartLegendShape,
 	type ChartSeriesDescriptor,
+	ChartTooltip,
 	ChartTooltipRow,
 	cartesianAxisProps,
 	chartTooltipProps,
@@ -51,6 +52,7 @@ export type ChartShellProps = ChartFrameProps & { legend?: ReactNode };
 export function ChartFrame({
 	ariaLabel,
 	children,
+	className,
 	accessibilityLayer = true,
 	...props
 }: ChartFrameProps) {
@@ -59,7 +61,11 @@ export function ChartFrame({
 		"aria-label": children.props["aria-label"] ?? ariaLabel,
 	});
 	return (
-		<BasaltChartFrame ariaLabel={ariaLabel} {...props}>
+		<BasaltChartFrame
+			ariaLabel={ariaLabel}
+			className={className ? `giraffe-chart ${className}` : "giraffe-chart"}
+			{...props}
+		>
 			<ResponsiveContainer {...RESPONSIVE_CONTAINER_PROPS}>{child}</ResponsiveContainer>
 		</BasaltChartFrame>
 	);
@@ -386,8 +392,8 @@ export function TimeSeriesChart<T extends Record<string, unknown>>({
 							const row = payload?.[0]?.payload as T | undefined;
 							if (!active || !row) return null;
 							return (
-								<div className="factory-chart-tip">
-									<strong>{tooltipTitle(row)}</strong>
+								<ChartTooltip className="flex min-w-44 flex-col gap-1 text-basalt-sm">
+									<strong className="mb-1 font-semibold">{tooltipTitle(row)}</strong>
 									{tooltipRows.map((entry) => (
 										<ChartTooltipRow
 											key={entry.label}
@@ -397,7 +403,7 @@ export function TimeSeriesChart<T extends Record<string, unknown>>({
 											value={entry.value(row)}
 										/>
 									))}
-								</div>
+								</ChartTooltip>
 							);
 						}}
 					/>

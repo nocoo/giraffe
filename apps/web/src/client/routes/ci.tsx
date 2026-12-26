@@ -26,7 +26,7 @@ import { CI_IDLE_DAYS, CI_RECENT } from "../../lib/ci-health";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
 import { TimeSeriesChart } from "../components/layout/charts";
-import { INLINE_SEGMENT, SearchField, TableScroll } from "../components/layout/collection-chrome";
+import { SearchField, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { HelpTooltip } from "../components/layout/help-tooltip";
@@ -324,8 +324,7 @@ export function CiPage() {
 										placeholder="仓库、工作流或分支"
 									/>
 									<SegmentControl
-										legend="判定"
-										className={INLINE_SEGMENT}
+										aria-label="判定"
 										value={filters.verdict || "all"}
 										onValueChange={(v) =>
 											setFilters((f) => ({ ...f, verdict: v === "all" ? "" : v }))

@@ -14,12 +14,7 @@ import { GitPullRequest } from "@nocoo/basalt/icons";
 import { type CSSProperties, useMemo, useState } from "react";
 import { CandyBadge } from "../components/layout/candy-badge";
 import { ChartBrick } from "../components/layout/chart-brick";
-import {
-	INLINE_SEGMENT,
-	ResultCount,
-	SearchField,
-	TableScroll,
-} from "../components/layout/collection-chrome";
+import { ResultCount, SearchField, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
@@ -115,8 +110,7 @@ export function PullsPage() {
 						placeholder="搜索仓库或标题"
 					/>
 					<SegmentControl
-						legend="排序"
-						className={INLINE_SEGMENT}
+						aria-label="排序"
 						value={sort}
 						onValueChange={(value) => setSort(value as PullSort)}
 						options={[
@@ -253,10 +247,11 @@ export function PullsPage() {
 										</OverviewCard>
 									) : null}
 									<OverviewCard title="按仓库与作者">
-										<div className="mb-3 flex justify-end">
+										<div className="mb-3">
 											<SegmentControl
-												legend="分组维度"
-												className={INLINE_SEGMENT}
+												aria-label="分组维度"
+												appearance="surface"
+												fullWidth
 												value={groupBy}
 												onValueChange={(value) =>
 													setGroupBy(value === "author" ? "author" : "repo")

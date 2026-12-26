@@ -13,7 +13,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { FactoryCoverage, FactoryEvent, FactoryStreamName } from "../../lib/factory-types";
 import { UserChip } from "../components/github-user";
 import { CandyBadge } from "../components/layout/candy-badge";
-import { INLINE_SEGMENT, TableScroll } from "../components/layout/collection-chrome";
+import { TableScroll } from "../components/layout/collection-chrome";
 import { EmptyState } from "../components/layout/empty-state";
 import { TableSkeleton } from "../components/layout/page-skeleton";
 import { useRefreshModel } from "../components/layout/refresh-provider";
@@ -332,8 +332,7 @@ export function RepoFactoryTab({
 		<div className="flex flex-col gap-3">
 			<div className="factory-toolbar">
 				<SegmentControl
-					legend="记录类型"
-					className={INLINE_SEGMENT}
+					aria-label="记录类型"
 					value={stream}
 					onValueChange={(value) => onStream(value as FactoryStreamName)}
 					options={(Object.keys(STREAM_LABELS) as FactoryStreamName[]).map((value) => ({

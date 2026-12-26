@@ -13,7 +13,7 @@ import { TablePager } from "@nocoo/basalt/components/table-pager";
 import { Bell, CheckCheck, Inbox, MailCheck, MailOpen } from "@nocoo/basalt/icons";
 import { useMemo, useState } from "react";
 import { CandyBadge } from "../components/layout/candy-badge";
-import { INLINE_SEGMENT, ResultCount, TableScroll } from "../components/layout/collection-chrome";
+import { ResultCount, TableScroll } from "../components/layout/collection-chrome";
 import { DataTimeSource } from "../components/layout/data-time";
 import { EmptyState } from "../components/layout/empty-state";
 import { IconLabel } from "../components/layout/icon-label";
@@ -180,8 +180,7 @@ export function InboxPage() {
 								<>
 									<ResultCount count={board.rows.length} total={data.notifications.length} />
 									<SegmentControl
-										legend="阅读状态"
-										className={INLINE_SEGMENT}
+										aria-label="阅读状态"
 										value={picked.unread || "all"}
 										onValueChange={(value) => pick("unread")(value === "all" ? "" : value)}
 										options={[
