@@ -29,7 +29,8 @@ export function FactoryPanel({
 			title={title}
 			{...(hint ? { description: hint } : {})}
 			className={className}
-			bodyClassName={`factory-panel-body ${flush ? "p-0" : ""}`.trim()}
+			bodyClassName="factory-panel-body"
+			flush={flush}
 		>
 			{children}
 		</ChartBrick>
@@ -201,7 +202,7 @@ export function FactoryTreemap({
 									onClick={() => onSelect(tile.name)}
 								>
 									{tile.width > 80 && tile.height > 40 ? (
-										<span className="max-w-full truncate rounded bg-basalt-card/95 px-2 py-1 text-xs font-medium text-basalt-foreground">
+										<span className="max-w-full truncate rounded-basalt-xs bg-basalt-card/95 px-2 py-1 text-xs font-medium text-basalt-foreground">
 											{tile.name.split("/")[1]}
 										</span>
 									) : null}

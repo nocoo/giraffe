@@ -2,7 +2,7 @@ import { Button, Link } from "@nocoo/basalt";
 import { DescriptionList } from "@nocoo/basalt/components/description-list";
 import { LayerCard } from "@nocoo/basalt/components/layer-card";
 import { SectionRule } from "@nocoo/basalt/components/section-rule";
-import { StatCard, StatGrid } from "@nocoo/basalt/components/stat-card";
+import { StatCard } from "@nocoo/basalt/components/stat-card";
 import {
 	Bot,
 	Box,
@@ -114,17 +114,17 @@ function ActivitySectionBody({
 						return (
 							<li key={row.id} className="flex min-w-0 items-start gap-2">
 								<RowIcon
-									className="mt-0.5 size-4 shrink-0 text-basalt-muted-foreground"
+									className="mt-1 size-4 shrink-0 text-basalt-muted-foreground"
 									aria-hidden="true"
 								/>
-								<div className="min-w-0 flex-1 space-y-basalt-space-xs">
+								<div className="min-w-0 flex-1 space-y-1">
 									<Link
 										href={`/repos/${row.repo}`}
 										className="block break-words text-sm font-medium [overflow-wrap:anywhere]"
 									>
 										{row.title}
 									</Link>
-									<div className="flex flex-wrap items-center gap-x-basalt-space-lg gap-y-basalt-space-xs text-xs text-basalt-muted-foreground">
+									<div className="flex flex-wrap items-center gap-x-basalt-space-lg gap-y-1 text-xs text-basalt-muted-foreground">
 										<ProjectLink
 											repo={row.repo}
 											className="text-xs font-normal text-basalt-muted-foreground"
@@ -217,7 +217,7 @@ function RepoSnapshotFields({
 				{repo.commits.deferred?.map((group) => (
 					<p
 						key={group.runId}
-						className="mt-basalt-space-xs text-basalt-xs font-normal text-basalt-muted-foreground"
+						className="mt-1 text-basalt-xs font-normal text-basalt-muted-foreground"
 					>
 						{`补录 ${group.items.length} 个默认分支提交 · 归属窗口 `}
 						<ActivityTime at={group.window.since} /> → <ActivityTime at={group.window.until} />
@@ -332,7 +332,7 @@ export function ActivityContent({
 								<p>北京时间，起点不含、终点包含；覆盖至上次成功刷新。</p>
 							</HelpTooltip>
 						</h2>
-						<span className="flex items-center gap-1.5 tabular-nums">
+						<span className="flex items-center gap-2 tabular-nums">
 							<Clock3
 								className="size-3.5 shrink-0 text-basalt-muted-foreground"
 								aria-hidden="true"
@@ -343,7 +343,7 @@ export function ActivityContent({
 						{snapshot.window.gap ? <span>窗口有间隔</span> : null}
 						{snapshot.window.first ? <span>首次窗口</span> : null}
 						{snapshot.truncated ? <span>数据已截断</span> : null}
-						<span className="flex items-center gap-1.5 text-basalt-muted-foreground">
+						<span className="flex items-center gap-2 text-basalt-muted-foreground">
 							<Database className="size-3.5 shrink-0" aria-hidden="true" />
 							数据时间：
 							<ActivityTime at={snapshot.fetchedAt} /> · 运行{" "}
@@ -363,19 +363,19 @@ export function ActivityContent({
 									<p>北京时间，起点不含、终点包含；覆盖至上次成功刷新。</p>
 								</HelpTooltip>
 							</h2>
-							<div className="flex flex-wrap gap-basalt-space-md">
+							<div className="flex flex-wrap gap-2">
 								{snapshot.window.gap ? <CandyBadge tone="amber">窗口有间隔</CandyBadge> : null}
 								{snapshot.window.first ? <CandyBadge tone="gray">首次窗口</CandyBadge> : null}
 								{snapshot.truncated ? <CandyBadge tone="amber">数据已截断</CandyBadge> : null}
 							</div>
 						</div>
-						<p className="mt-basalt-space-lg flex flex-wrap items-center gap-x-basalt-space-md text-sm tabular-nums">
+						<p className="mt-basalt-space-lg flex flex-wrap items-center gap-x-2 text-sm tabular-nums">
 							<Clock3 className="size-4 shrink-0 text-basalt-muted-foreground" aria-hidden="true" />
 							<ActivityTime at={snapshot.window.since} />
 							<span aria-hidden="true">→</span>
 							<ActivityTime at={snapshot.window.until} />
 						</p>
-						<p className="mt-basalt-space-md flex flex-wrap items-center gap-x-basalt-space-xs break-words text-xs text-basalt-muted-foreground [overflow-wrap:anywhere]">
+						<p className="mt-2 flex flex-wrap items-center gap-x-1 break-words text-xs text-basalt-muted-foreground [overflow-wrap:anywhere]">
 							<Database className="size-3.5 shrink-0" aria-hidden="true" />
 							数据时间：
 							<ActivityTime at={snapshot.fetchedAt} /> · 运行 {snapshot.runId}
@@ -384,14 +384,14 @@ export function ActivityContent({
 				)}
 			</LayerCard>
 			{compact ? (
-				<StatGrid className="[&>div]:p-3 md:!grid-cols-3 xl:!grid-cols-6">
+				<div className="grid grid-cols-2 gap-basalt-layout md:grid-cols-3 xl:grid-cols-6">
 					<StatCard label="合并 PR" value={totals.merged} />
 					<StatCard label="依赖 PR" value={totals.dependency} />
 					<StatCard label="其他 PR" value={totals.other} />
 					<StatCard label="新开 Issue" value={totals.opened} />
 					<StatCard label="关闭 Issue" value={totals.closed} />
 					<StatCard label="发布版本" value={totals.releases} />
-				</StatGrid>
+				</div>
 			) : (
 				<KpiRow>
 					<Kpi
@@ -418,7 +418,7 @@ export function ActivityContent({
 							className="flex min-w-0 flex-col"
 							data-testid={`activity-${section.key}`}
 						>
-							<div className="flex items-center justify-between gap-basalt-space-md">
+							<div className="flex items-center justify-between gap-2">
 								<h3 className="text-sm font-medium">
 									<IconLabel icon={sectionIcon(section.key)}>{section.title}</IconLabel>
 								</h3>
@@ -477,27 +477,21 @@ export function ActivityContent({
 											{day.partial ? "当天未结束" : "完整北京日"}
 										</CandyBadge>
 									</div>
-									<p className="mt-basalt-layout-sm flex items-center gap-1.5 text-xs text-basalt-muted-foreground">
+									<p className="mt-basalt-layout-sm flex items-center gap-2 text-xs text-basalt-muted-foreground">
 										<GitCommit className="size-3.5 shrink-0" aria-hidden="true" />
 										GitHub 贡献统计
 									</p>
-									<p className="mt-basalt-space-md text-2xl font-semibold tabular-nums">
+									<p className="mt-2 text-2xl font-semibold tabular-nums">
 										{activityCount(day.count)}
 									</p>
 									{day.coverage.status !== "complete" || day.coverage.truncated ? (
-										<p
-											className="mt-basalt-space-md text-xs text-basalt-muted-foreground"
-											role="note"
-										>
+										<p className="mt-2 text-xs text-basalt-muted-foreground" role="note">
 											贡献来源不完整或未知。
 										</p>
 									) : null}
 									<dl className="mt-basalt-layout-sm grid grid-cols-2 gap-basalt-space-lg text-xs">
 										{CONTRIBUTION_TYPES.map(({ key, label, icon }) => (
-											<div
-												key={key}
-												className="flex items-center justify-between gap-basalt-space-md"
-											>
+											<div key={key} className="flex items-center justify-between gap-2">
 												<dt className="text-basalt-muted-foreground">
 													<IconLabel icon={icon} iconClassName="size-3.5">
 														{label}
@@ -507,14 +501,14 @@ export function ActivityContent({
 											</div>
 										))}
 									</dl>
-									<p className="mt-basalt-layout-sm flex flex-wrap items-center gap-1.5 break-words text-xs text-basalt-muted-foreground">
+									<p className="mt-basalt-layout-sm flex flex-wrap items-center gap-2 break-words text-xs text-basalt-muted-foreground">
 										<Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
 										<ActivityTime at={day.since} /> → <ActivityTime at={day.until} />
 									</p>
 									{day.nativeCalendar ? (
 										<div className="mt-basalt-layout-sm text-xs text-basalt-muted-foreground">
 											<p>GitHub 原生日历（未转换时区）</p>
-											<p className="mt-basalt-space-xs tabular-nums">
+											<p className="mt-1 tabular-nums">
 												{day.nativeCalendar.days
 													.map((native) => `${native.date}：${activityCount(native.count)}`)
 													.join(" · ") || "日期记录未知"}
@@ -541,7 +535,7 @@ export function ActivityContent({
 
 export function ActivityReadError({ retry }: { retry: () => void }) {
 	return (
-		<LayerCard>
+		<LayerCard padding="none">
 			<EmptyState
 				icon={<ScanSearch />}
 				title="暂时无法读取当次活动"

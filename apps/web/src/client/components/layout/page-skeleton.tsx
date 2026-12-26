@@ -17,7 +17,7 @@ export function TableSkeleton({
 	const narrow = keys(Math.max(0, Math.min(columns, 6) - 1), "col");
 	return (
 		<div role="status" aria-label={label}>
-			<LayerCard>
+			<LayerCard padding="none">
 				<div className="giraffe-skeleton-row border-b border-basalt-border">
 					<Skeleton height={10} width={96} />
 					{narrow.map((id) => (
@@ -26,8 +26,8 @@ export function TableSkeleton({
 				</div>
 				{keys(rows, "row").map((id, i) => (
 					<div key={id} className="giraffe-skeleton-row">
-						<div className="flex min-w-0 items-center gap-2.5">
-							<Skeleton height={32} width={32} className="shrink-0 rounded-md" />
+						<div className="flex min-w-0 items-center gap-3">
+							<Skeleton height={32} width={32} className="shrink-0 rounded-basalt-md" />
 							<div className="min-w-0 flex-1 space-y-2">
 								<Skeleton height={12} width={`${37 + (i % 3) * 10}%`} />
 								<Skeleton height={10} width={`${60 + (i % 4) * 6}%`} />

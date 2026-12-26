@@ -82,9 +82,7 @@ export function SnapshotPage<T>({
 					actions={missingActions ?? <RepositoryScopeFilter />}
 				/>
 				{missingScopeEmpty ? <ScopeEmpty count={0} /> : null}
-				<LayerCard>
-					<LayerCard.Body>{missingBody ?? <SnapshotPending state={state} />}</LayerCard.Body>
-				</LayerCard>
+				<LayerCard padding="none">{missingBody ?? <SnapshotPending state={state} />}</LayerCard>
 			</div>
 		);
 	}

@@ -192,7 +192,7 @@ export function InsightsPage() {
 						<SectionRule title={<IconLabel icon={Layers3}>工作量</IconLabel>}>
 							<div className="space-y-3" data-testid="insight-metrics">
 								<p className="giraffe-stat-inline">
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-2">
 										<CircleDot
 											className="size-3.5 shrink-0 text-basalt-muted-foreground"
 											strokeWidth={1.5}
@@ -202,7 +202,7 @@ export function InsightsPage() {
 										<strong>{formatCount(charts.reposWithIssues + charts.reposWithBoth)}</strong>
 										个仓库
 									</span>
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-2">
 										<GitPullRequest
 											className="size-3.5 shrink-0 text-basalt-muted-foreground"
 											strokeWidth={1.5}
@@ -211,7 +211,7 @@ export function InsightsPage() {
 										<strong>{formatCount(charts.prCount)}</strong>个 open PR ·{" "}
 										<strong>{formatCount(charts.reposWithPrs + charts.reposWithBoth)}</strong>个仓库
 									</span>
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-2">
 										<Box
 											className="size-3.5 shrink-0 text-basalt-muted-foreground"
 											strokeWidth={1.5}
@@ -316,7 +316,7 @@ export function InsightsPage() {
 						<SectionRule title={<IconLabel icon={Activity}>健康与活跃</IconLabel>}>
 							<div className="space-y-3">
 								<p className="giraffe-stat-inline">
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-2">
 										<ShieldCheck
 											className="size-3.5 shrink-0 text-basalt-muted-foreground"
 											strokeWidth={1.5}
@@ -324,7 +324,7 @@ export function InsightsPage() {
 										/>
 										健康 <strong>{formatCount(charts.strongCount)}</strong>
 									</span>
-									<span className="inline-flex items-center gap-1.5">
+									<span className="inline-flex items-center gap-2">
 										<Eye
 											className="size-3.5 shrink-0 text-basalt-muted-foreground"
 											strokeWidth={1.5}

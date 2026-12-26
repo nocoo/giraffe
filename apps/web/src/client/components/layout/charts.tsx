@@ -497,13 +497,13 @@ export function SlotBarChart({
 		<div
 			role="img"
 			aria-label={ariaLabel}
-			className={`flex items-end gap-0.5 ${heightClass} ${className}`.trim()}
+			className={`flex items-end gap-1 ${heightClass} ${className}`.trim()}
 		>
 			{items.map((item, index) => (
 				<span
 					// biome-ignore lint/suspicious/noArrayIndexKey: static slot bars have no stable id
 					key={`${index}-${item.color}`}
-					className={`min-w-0 flex-1 rounded-xs ${item.color}`}
+					className={`min-w-0 flex-1 rounded-basalt-xs ${item.color}`}
 					style={{ height: `${Math.max(0, Math.min(1, item.height)) * 100}%` }}
 				/>
 			))}

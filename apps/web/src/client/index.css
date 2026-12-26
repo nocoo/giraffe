@@ -238,7 +238,7 @@ a.giraffe-health-tile:hover { background:color-mix(in srgb,var(--tile) 36%,trans
 .giraffe-ci-summary dd small { font-size:var(--text-xs);color:var(--color-basalt-muted-foreground); }
 .giraffe-ci-cards { display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr)); }
 .giraffe-ci-cards li { list-style:none; }
-.giraffe-ci-card { display:flex;flex-direction:column;gap:10px;height:100%;border-left:3px solid hsl(var(--basalt-accent-8)); }
+.giraffe-ci-card { display:flex;flex-direction:column;gap:12px;height:100%;padding-left:12px;border-left:3px solid hsl(var(--basalt-accent-8)); }
 .giraffe-ci-clear { padding:14px 16px;border-radius:8px;background:color-mix(in srgb,var(--color-basalt-chart-5) 18%,transparent);font-size:var(--text-sm); }
 /* Run strips read left to right: oldest first, the newest run full height and outlined. */
 .giraffe-run-strip { display:inline-flex;flex-direction:column;gap:3px;align-self:flex-start;width:max-content; }

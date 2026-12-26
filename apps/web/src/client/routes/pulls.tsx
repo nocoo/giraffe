@@ -299,96 +299,95 @@ export function PullsPage() {
 							title={<IconLabel icon={GitPullRequest}>Pull Requests</IconLabel>}
 							actions={<ResultCount count={rows.length} total={data.pull_requests.length} />}
 						>
-							<LayerCard>
-								<LayerCard.Body {...(rows.length === 0 ? {} : { className: "p-0" })}>
-									{rows.length === 0 ? (
-										<EmptyState
-											icon={<GitPullRequest />}
-											title={query.trim() ? "没有匹配结果" : "没有打开的 Pull Request"}
-											description={
-												query.trim()
-													? "试试其他关键词，或清除搜索查看全部内容。"
-													: "最近一次统一更新中没有相关内容。"
-											}
-											action={
-												query.trim() ? (
-													<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
-														清除搜索
-													</Button>
-												) : undefined
-											}
-										/>
-									) : (
-										<TableScroll label="Pull Request 列表">
-											<Table className="giraffe-data-table min-w-[760px]" data-testid="pr-list">
-												<TableHeader>
-													<TableRow>
-														<TableHead data-grow>
-															<SortButton
-																label="PR / 仓库"
-																active={sort === "repo"}
-																direction="asc"
-																onClick={() => setSort("repo")}
+							<LayerCard padding="none">
+								{rows.length === 0 ? (
+									<EmptyState
+										icon={<GitPullRequest />}
+										title={query.trim() ? "没有匹配结果" : "没有打开的 Pull Request"}
+										description={
+											query.trim()
+												? "试试其他关键词，或清除搜索查看全部内容。"
+												: "最近一次统一更新中没有相关内容。"
+										}
+										action={
+											query.trim() ? (
+												<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+													清除搜索
+												</Button>
+											) : undefined
+										}
+									/>
+								) : (
+									<TableScroll label="Pull Request 列表">
+										<Table className="giraffe-data-table min-w-190" data-testid="pr-list">
+											<TableHeader>
+												<TableRow>
+													<TableHead data-grow>
+														<SortButton
+															label="PR / 仓库"
+															active={sort === "repo"}
+															direction="asc"
+															onClick={() => setSort("repo")}
+														/>
+													</TableHead>
+													<TableHead>作者</TableHead>
+													<TableHead>状态</TableHead>
+													<TableHead className={NUM_HEAD}>变更</TableHead>
+													<TableHead className={NUM_HEAD}>
+														<SortButton
+															label="更新"
+															active={sort === "updated"}
+															align="end"
+															onClick={() => setSort("updated")}
+														/>
+													</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{rows.map((row) => (
+													<TableRow key={`${row.name_with_owner}#${row.number}`}>
+														<TableCell className="w-5/12 min-w-64">
+															<RecordTitleCell
+																icon={GitPullRequest}
+																href={row.url}
+																title={row.title}
+																meta={
+																	<>
+																		<span className="tabular-nums">#{row.number}</span>
+																		<span aria-hidden="true">·</span>
+																		<ProjectLink
+																			repo={row.name_with_owner}
+																			className="text-xs font-normal text-basalt-muted-foreground"
+																		/>
+																	</>
+																}
 															/>
-														</TableHead>
-														<TableHead>作者</TableHead>
-														<TableHead>状态</TableHead>
-														<TableHead className={NUM_HEAD}>变更</TableHead>
-														<TableHead className={NUM_HEAD}>
-															<SortButton
-																label="更新"
-																active={sort === "updated"}
-																onClick={() => setSort("updated")}
+														</TableCell>
+														<TableCell>
+															<PersonCell login={row.author_login} />
+														</TableCell>
+														<TableCell>
+															<PrStatusCell
+																draft={row.is_draft}
+																reviewDecision={row.review_decision}
 															/>
-														</TableHead>
+														</TableCell>
+														<TableCell>
+															<PrChurnCell
+																additions={row.additions}
+																deletions={row.deletions}
+																label={`${row.name_with_owner}#${row.number} diff`}
+															/>
+														</TableCell>
+														<TableCell className={DATE_CELL}>
+															<RelativeTime value={row.updated_at} withIcon />
+														</TableCell>
 													</TableRow>
-												</TableHeader>
-												<TableBody>
-													{rows.map((row) => (
-														<TableRow key={`${row.name_with_owner}#${row.number}`}>
-															<TableCell className="w-[42%] min-w-64">
-																<RecordTitleCell
-																	icon={GitPullRequest}
-																	href={row.url}
-																	title={row.title}
-																	meta={
-																		<>
-																			<span className="tabular-nums">#{row.number}</span>
-																			<span aria-hidden="true">·</span>
-																			<ProjectLink
-																				repo={row.name_with_owner}
-																				className="text-xs font-normal text-basalt-muted-foreground"
-																			/>
-																		</>
-																	}
-																/>
-															</TableCell>
-															<TableCell>
-																<PersonCell login={row.author_login} />
-															</TableCell>
-															<TableCell>
-																<PrStatusCell
-																	draft={row.is_draft}
-																	reviewDecision={row.review_decision}
-																/>
-															</TableCell>
-															<TableCell>
-																<PrChurnCell
-																	additions={row.additions}
-																	deletions={row.deletions}
-																	label={`${row.name_with_owner}#${row.number} diff`}
-																/>
-															</TableCell>
-															<TableCell className={DATE_CELL}>
-																<RelativeTime value={row.updated_at} withIcon />
-															</TableCell>
-														</TableRow>
-													))}
-												</TableBody>
-											</Table>
-										</TableScroll>
-									)}
-								</LayerCard.Body>
+												))}
+											</TableBody>
+										</Table>
+									</TableScroll>
+								)}
 							</LayerCard>
 						</SectionRule>
 					</>

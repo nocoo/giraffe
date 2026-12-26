@@ -81,7 +81,7 @@ export function ProjectName({
 	const name = short ? repo.split("/").at(-1) : repo;
 	return (
 		<span
-			className="inline-flex min-w-0 max-w-full items-center gap-2.5 align-middle"
+			className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle"
 			title={project ? `${project.title} · ${project.description}` : repo}
 		>
 			<ProjectMark project={project} size={size} />
@@ -144,7 +144,7 @@ export function ProjectLinks({
 	].filter((l) => l !== null);
 	return (
 		<span
-			className={`inline-flex items-center text-xs font-medium ${compact ? "shrink-0 gap-1" : "flex-wrap gap-x-3 gap-y-1.5"}`}
+			className={`inline-flex items-center text-xs font-medium ${compact ? "shrink-0 gap-1" : "flex-wrap gap-x-3 gap-y-2"}`}
 		>
 			{links.map(({ href, label, icon: Icon }) =>
 				compact ? (
@@ -175,7 +175,7 @@ export function ProjectLinks({
 				),
 			)}
 			{project?.archived && !compact ? (
-				<CandyBadge tone="gray" icon={Archive} className="h-7">
+				<CandyBadge tone="gray" icon={Archive}>
 					项目已归档
 				</CandyBadge>
 			) : null}

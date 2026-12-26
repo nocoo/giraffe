@@ -178,71 +178,69 @@ export function AlertsPage() {
 							title={<IconLabel icon={ShieldAlert}>待处理告警</IconLabel>}
 							actions={<ResultCount count={items.length} total={all.length} />}
 						>
-							<LayerCard>
-								<LayerCard.Body {...(items.length === 0 ? {} : { className: "p-0" })}>
-									{items.length === 0 ? (
-										<EmptyState
-											icon={<ShieldAlert />}
-											title={all.length ? "没有符合筛选的告警" : "暂无告警数据"}
-											description={
-												all.length
-													? "调整筛选条件或清除筛选，查看当前保存的告警。"
-													: "当前范围没有已保存的安全告警。"
-											}
-											action={
-												all.length ? (
-													<Button variant="secondary" size="sm" onClick={() => clear()}>
-														清除筛选
-													</Button>
-												) : undefined
-											}
-										/>
-									) : (
-										<TableScroll label="安全告警列表">
-											<Table className="giraffe-data-table min-w-[680px]" data-testid="alert-list">
-												<TableHeader>
-													<TableRow>
-														<TableHead data-grow>告警 / 仓库</TableHead>
-														<TableHead>来源</TableHead>
-														<TableHead>级别</TableHead>
+							<LayerCard padding="none">
+								{items.length === 0 ? (
+									<EmptyState
+										icon={<ShieldAlert />}
+										title={all.length ? "没有符合筛选的告警" : "暂无告警数据"}
+										description={
+											all.length
+												? "调整筛选条件或清除筛选，查看当前保存的告警。"
+												: "当前范围没有已保存的安全告警。"
+										}
+										action={
+											all.length ? (
+												<Button variant="secondary" size="sm" onClick={() => clear()}>
+													清除筛选
+												</Button>
+											) : undefined
+										}
+									/>
+								) : (
+									<TableScroll label="安全告警列表">
+										<Table className="giraffe-data-table min-w-170" data-testid="alert-list">
+											<TableHeader>
+												<TableRow>
+													<TableHead data-grow>告警 / 仓库</TableHead>
+													<TableHead>来源</TableHead>
+													<TableHead>级别</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{items.map((row) => (
+													<TableRow key={`${row.name_with_owner}:${row.url}`}>
+														<TableCell className="w-3/5 min-w-64">
+															<RecordTitleCell
+																icon={row.source === "dependabot" ? Bug : ShieldAlert}
+																href={row.url}
+																title={row.summary}
+																meta={
+																	<ProjectLink
+																		repo={row.name_with_owner}
+																		className="text-xs font-normal text-basalt-muted-foreground"
+																	/>
+																}
+															/>
+														</TableCell>
+														<TableCell>
+															<CandyBadge
+																tone={sourceBadgeVariant(row.source)}
+																icon={row.source === "dependabot" ? Bug : ShieldAlert}
+															>
+																{row.source}
+															</CandyBadge>
+														</TableCell>
+														<TableCell>
+															<CandyBadge tone={severityBadgeVariant(row.severity)}>
+																{row.severity}
+															</CandyBadge>
+														</TableCell>
 													</TableRow>
-												</TableHeader>
-												<TableBody>
-													{items.map((row) => (
-														<TableRow key={`${row.name_with_owner}:${row.url}`}>
-															<TableCell className="w-[60%] min-w-64">
-																<RecordTitleCell
-																	icon={row.source === "dependabot" ? Bug : ShieldAlert}
-																	href={row.url}
-																	title={row.summary}
-																	meta={
-																		<ProjectLink
-																			repo={row.name_with_owner}
-																			className="text-xs font-normal text-basalt-muted-foreground"
-																		/>
-																	}
-																/>
-															</TableCell>
-															<TableCell>
-																<CandyBadge
-																	tone={sourceBadgeVariant(row.source)}
-																	icon={row.source === "dependabot" ? Bug : ShieldAlert}
-																>
-																	{row.source}
-																</CandyBadge>
-															</TableCell>
-															<TableCell>
-																<CandyBadge tone={severityBadgeVariant(row.severity)}>
-																	{row.severity}
-																</CandyBadge>
-															</TableCell>
-														</TableRow>
-													))}
-												</TableBody>
-											</Table>
-										</TableScroll>
-									)}
-								</LayerCard.Body>
+												))}
+											</TableBody>
+										</Table>
+									</TableScroll>
+								)}
 							</LayerCard>
 						</SectionRule>
 					</>

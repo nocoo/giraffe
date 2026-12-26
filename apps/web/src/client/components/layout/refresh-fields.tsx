@@ -80,7 +80,7 @@ export function RefreshParamFields({
 }) {
 	const fieldClass = compact
 		? "flex flex-col gap-1 text-xs text-basalt-muted-foreground"
-		: "flex flex-col gap-1.5 text-xs text-basalt-muted-foreground";
+		: "flex flex-col gap-2 text-xs text-basalt-muted-foreground";
 	return (
 		<div className={compact ? "space-y-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
 			{showRepo ? (

@@ -186,104 +186,102 @@ export function SettingsPage() {
 				title={<IconLabel icon={Users}>已连接的账号</IconLabel>}
 				actions={<ResultCount count={accounts.length} />}
 			>
-				<LayerCard>
-					<LayerCard.Body className="p-0">
-						{accounts.length === 0 ? (
-							<EmptyState
-								className="[--giraffe-empty-min-height:16rem]"
-								icon={<KeyRound />}
-								title="还没有 GitHub 账号"
-								description="连接账号后即可查看保存的快照和仓库数据。"
-								action={
-									<Button size="sm" variant="secondary" asChild>
-										<Link href="#pat">填写 classic PAT</Link>
-									</Button>
-								}
-							/>
-						) : (
-							<TableScroll label="GitHub 账号列表">
-								<Table className="giraffe-data-table min-w-[680px]">
-									<TableHeader>
-										<TableRow>
-											<TableHead data-grow>账号</TableHead>
-											<TableHead>令牌</TableHead>
-											<TableHead>权限范围</TableHead>
-											<TableHead>状态</TableHead>
-											<TableHead className="text-right">操作</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{accounts.map((row) => (
-											<TableRow key={row.id}>
-												<TableCell>
-													<UserChip login={row.login} avatarUrl={row.avatar_url} size="md" />
-												</TableCell>
-												<TableCell className="whitespace-nowrap font-mono text-xs">
-													<span className="inline-flex items-center gap-1.5">
-														<KeyRound
-															className="size-3.5 shrink-0 text-basalt-muted-foreground"
-															strokeWidth={1.5}
-															aria-hidden="true"
-														/>
-														•••• {row.token_last4}
-													</span>
-												</TableCell>
-												<TableCell className="min-w-52 max-w-72 text-xs leading-5 text-basalt-muted-foreground">
-													<IconLabel
-														icon={ShieldCheck}
-														iconClassName="size-3.5"
-														className="giraffe-wrap max-w-full"
+				<LayerCard padding="none">
+					{accounts.length === 0 ? (
+						<EmptyState
+							className="[--giraffe-empty-min-height:16rem]"
+							icon={<KeyRound />}
+							title="还没有 GitHub 账号"
+							description="连接账号后即可查看保存的快照和仓库数据。"
+							action={
+								<Button size="sm" variant="secondary" asChild>
+									<Link href="#pat">填写 classic PAT</Link>
+								</Button>
+							}
+						/>
+					) : (
+						<TableScroll label="GitHub 账号列表">
+							<Table className="giraffe-data-table min-w-170">
+								<TableHeader>
+									<TableRow>
+										<TableHead data-grow>账号</TableHead>
+										<TableHead>令牌</TableHead>
+										<TableHead>权限范围</TableHead>
+										<TableHead>状态</TableHead>
+										<TableHead className="text-right">操作</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{accounts.map((row) => (
+										<TableRow key={row.id}>
+											<TableCell>
+												<UserChip login={row.login} avatarUrl={row.avatar_url} size="md" />
+											</TableCell>
+											<TableCell className="whitespace-nowrap font-mono text-xs">
+												<span className="inline-flex items-center gap-2">
+													<KeyRound
+														className="size-3.5 shrink-0 text-basalt-muted-foreground"
+														strokeWidth={1.5}
+														aria-hidden="true"
+													/>
+													•••• {row.token_last4}
+												</span>
+											</TableCell>
+											<TableCell className="min-w-52 max-w-72 text-xs leading-5 text-basalt-muted-foreground">
+												<IconLabel
+													icon={ShieldCheck}
+													iconClassName="size-3.5"
+													className="giraffe-wrap max-w-full"
+												>
+													{row.scopes}
+												</IconLabel>
+											</TableCell>
+											<TableCell>
+												{row.is_active ? (
+													<CandyBadge tone="green">当前</CandyBadge>
+												) : (
+													<CandyBadge tone="gray">待命</CandyBadge>
+												)}
+											</TableCell>
+											<TableCell>
+												<div className="flex justify-end gap-2">
+													<Button
+														size="sm"
+														type="button"
+														disabled={row.is_active || actingId === row.id}
+														loading={actingId === row.id}
+														onClick={() => {
+															setActingId(row.id);
+															void activateAccount(row.id)
+																.then(() => {
+																	toast.success("已激活");
+																	return reloadAccounts();
+																})
+																.catch(onLoadError)
+																.finally(() => {
+																	setActingId(null);
+																});
+														}}
 													>
-														{row.scopes}
-													</IconLabel>
-												</TableCell>
-												<TableCell>
-													{row.is_active ? (
-														<CandyBadge tone="green">当前</CandyBadge>
-													) : (
-														<CandyBadge tone="gray">待命</CandyBadge>
-													)}
-												</TableCell>
-												<TableCell>
-													<div className="flex justify-end gap-2">
-														<Button
-															size="sm"
-															type="button"
-															disabled={row.is_active || actingId === row.id}
-															loading={actingId === row.id}
-															onClick={() => {
-																setActingId(row.id);
-																void activateAccount(row.id)
-																	.then(() => {
-																		toast.success("已激活");
-																		return reloadAccounts();
-																	})
-																	.catch(onLoadError)
-																	.finally(() => {
-																		setActingId(null);
-																	});
-															}}
-														>
-															激活
-														</Button>
-														<Button
-															size="sm"
-															type="button"
-															variant="destructive"
-															icon={<Trash2 className="size-3.5" aria-hidden="true" />}
-															onClick={() => setPendingId(row.id)}
-														>
-															删除
-														</Button>
-													</div>
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</TableScroll>
-						)}
-					</LayerCard.Body>
+														激活
+													</Button>
+													<Button
+														size="sm"
+														type="button"
+														variant="destructive"
+														icon={<Trash2 className="size-3.5" aria-hidden="true" />}
+														onClick={() => setPendingId(row.id)}
+													>
+														删除
+													</Button>
+												</div>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						</TableScroll>
+					)}
 				</LayerCard>
 			</SectionRule>
 			<ApiTokens accounts={accounts} />

@@ -866,7 +866,11 @@ export function FactoryPage() {
 								</div>
 							</section>
 							<FactoryPanel title="仓库生产线 · 按窗口提交量排序" flush>
-								<div className="factory-table-scroll">
+								<div
+									className="factory-table-scroll"
+									data-basalt-table-container=""
+									data-edge="attached"
+								>
 									<Table>
 										<TableHeader>
 											<TableRow>
@@ -894,7 +898,7 @@ export function FactoryPage() {
 														>
 															<ProjectLabel repo={r.name} />
 														</Link>
-														<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-basalt-muted-foreground">
+														<div className="flex flex-wrap items-center gap-x-2 text-xs text-basalt-muted-foreground">
 															<LanguageLabel name={r.language} />
 															{r.private ? <span>· private</span> : null}
 															{hasFactoryMeasurement(r, "commits") ? (
@@ -1060,7 +1064,7 @@ function FlowRow({
 	return (
 		<div>
 			<h3>{label}</h3>
-			<StatGrid columns={3} className="[&>div]:p-3">
+			<StatGrid columns={3}>
 				{values.map((value, index) => {
 					const itemLabel = labels[index] ?? "";
 					return (

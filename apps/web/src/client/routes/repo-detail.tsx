@@ -309,10 +309,8 @@ function ExternalAction({ href, label }: { href: string; label: string }) {
 
 function TabWell({ children, flush = false }: { children: ReactNode; flush?: boolean }) {
 	return (
-		<LayerCard>
-			<LayerCard.Body {...(flush ? { className: "p-0" } : {})}>
-				{flush ? <TableScroll label="仓库数据">{children}</TableScroll> : children}
-			</LayerCard.Body>
+		<LayerCard padding="none">
+			{flush ? <TableScroll label="仓库数据">{children}</TableScroll> : children}
 		</LayerCard>
 	);
 }
@@ -543,11 +541,7 @@ export function RepoDetailPage() {
 				}
 				actions={
 					<>
-						{truncated ? (
-							<CandyBadge tone="amber" className="h-7">
-								已截断
-							</CandyBadge>
-						) : null}
+						{truncated ? <CandyBadge tone="amber">已截断</CandyBadge> : null}
 						<ProjectLinks project={identity} github={snap.url} />
 						<RefreshControl repo={fullRepo} />
 					</>
@@ -561,7 +555,7 @@ export function RepoDetailPage() {
 				>
 					<TabsList className="w-max min-w-full flex-nowrap" aria-label="仓库详情">
 						{TAB_ITEMS.map(({ value, label, icon: Icon }) => (
-							<TabsTrigger key={value} value={value} className="gap-1.5 whitespace-nowrap">
+							<TabsTrigger key={value} value={value} className="gap-2 whitespace-nowrap">
 								<Icon className="size-3.5" aria-hidden="true" />
 								{label}
 							</TabsTrigger>
@@ -741,7 +735,7 @@ export function RepoDetailPage() {
 									</ChartBrick>
 								) : null}
 								<TabWell flush>
-									<Table className="giraffe-data-table min-w-[680px]">
+									<Table className="giraffe-data-table min-w-170">
 										<TableHeader>
 											<TableRow>
 												<TableHead data-grow>工作流</TableHead>
@@ -761,13 +755,13 @@ export function RepoDetailPage() {
 														>
 															{run.name}
 														</Link>
-														<div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-basalt-muted-foreground">
+														<div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-basalt-muted-foreground">
 															<CandyBadge tone="indigo">{run.event}</CandyBadge>
 															<Code>{run.head_branch ?? "—"}</Code>
 														</div>
 													</TableCell>
 													<TableCell>
-														<div className="flex flex-wrap items-center gap-1.5">
+														<div className="flex flex-wrap items-center gap-2">
 															<CandyBadge tone={conclusionBadgeVariant(run.conclusion)}>
 																{formatConclusion(run.conclusion)}
 															</CandyBadge>
@@ -831,7 +825,7 @@ export function RepoDetailPage() {
 									</ChartBrick>
 								) : null}
 								<TabWell flush>
-									<Table className="giraffe-data-table min-w-[680px]">
+									<Table className="giraffe-data-table min-w-170">
 										<TableHeader>
 											<TableRow>
 												<TableHead data-grow>版本</TableHead>
@@ -930,7 +924,7 @@ export function RepoDetailPage() {
 					>
 						{(data) => (
 							<TabWell flush>
-								<Table className="giraffe-data-table min-w-[680px]">
+								<Table className="giraffe-data-table min-w-170">
 									<TableHeader>
 										<TableRow>
 											<TableHead data-grow>标题</TableHead>
@@ -993,7 +987,7 @@ export function RepoDetailPage() {
 					>
 						{(data) => (
 							<TabWell flush>
-								<Table className="giraffe-data-table min-w-[680px]">
+								<Table className="giraffe-data-table min-w-170">
 									<TableHeader>
 										<TableRow>
 											<TableHead data-grow>标题</TableHead>
@@ -1145,7 +1139,7 @@ export function RepoDetailPage() {
 					>
 						{(data) => (
 							<TabWell flush>
-								<Table className="min-w-[280px]" aria-label="贡献者">
+								<Table className="min-w-70" aria-label="贡献者">
 									<TableHeader>
 										<TableRow>
 											<TableHead>贡献者</TableHead>

@@ -379,7 +379,7 @@ export function RepoFactoryTab({
 					</span>
 					{coverage?.fetchedAt ? <span>获取于 {formatPreciseDate(coverage.fetchedAt)}</span> : null}
 					{coverage?.source ? (
-						<span className="max-w-[34rem] truncate" title={coverage.source}>
+						<span className="max-w-xl truncate" title={coverage.source}>
 							来源 {coverage.source}
 						</span>
 					) : null}
@@ -388,65 +388,69 @@ export function RepoFactoryTab({
 			{!loading && coverage?.reason ? (
 				<p className="factory-notice">{coverageReasonLabel(coverage.reason)}</p>
 			) : null}
-			<LayerCard>
-				<LayerCard.Body className="p-0">
-					{error ? (
-						<p role="alert" className="px-4 py-6 text-sm">
+			{loading ? (
+				<TableSkeleton label="加载工厂记录" columns={headers.length} rows={6} />
+			) : error ? (
+				<LayerCard>
+					<LayerCard.Body>
+						<p role="alert" className="text-sm">
 							{error}
 						</p>
-					) : loading ? (
-						<TableSkeleton label="加载工厂记录" columns={headers.length} rows={6} />
-					) : items.length === 0 ? (
-						<EmptyState
-							icon={<SearchX />}
-							title="没有符合筛选的记录"
-							{...(coverage?.status === "complete" ? {} : { description: "采集覆盖不完整。" })}
-							action={
-								<Button
-									size="sm"
-									variant="secondary"
-									onClick={() => {
-										setState(recordDefaultState(stream));
-										setDay("");
-										setPage(1);
-									}}
-								>
-									清除筛选
-								</Button>
-							}
-						/>
-					) : (
-						<TableScroll label={`${repo} 工厂记录`}>
-							<Table className="giraffe-data-table factory-record-table min-w-[760px]">
-								<TableHeader>
-									<TableRow>
+					</LayerCard.Body>
+				</LayerCard>
+			) : items.length === 0 ? (
+				<LayerCard padding="none">
+					<EmptyState
+						icon={<SearchX />}
+						title="没有符合筛选的记录"
+						{...(coverage?.status === "complete" ? {} : { description: "采集覆盖不完整。" })}
+						action={
+							<Button
+								size="sm"
+								variant="secondary"
+								onClick={() => {
+									setState(recordDefaultState(stream));
+									setDay("");
+									setPage(1);
+								}}
+							>
+								清除筛选
+							</Button>
+						}
+					/>
+				</LayerCard>
+			) : (
+				<LayerCard padding="none">
+					<TableScroll label={`${repo} 工厂记录`}>
+						<Table className="giraffe-data-table factory-record-table min-w-190">
+							<TableHeader>
+								<TableRow>
+									{headers.map((column) => (
+										<TableHead
+											key={column.head || "link"}
+											{...(column.head === "记录" ? { "data-grow": true } : {})}
+											{...(column.headClassName ? { className: column.headClassName } : {})}
+										>
+											{column.head}
+										</TableHead>
+									))}
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{items.map((event) => (
+									<TableRow key={event.id}>
 										{headers.map((column) => (
-											<TableHead
-												key={column.head || "link"}
-												{...(column.head === "记录" ? { "data-grow": true } : {})}
-												{...(column.headClassName ? { className: column.headClassName } : {})}
-											>
-												{column.head}
-											</TableHead>
+											<TableCell key={`${event.id}:${column.head || "link"}`}>
+												{column.cell(event)}
+											</TableCell>
 										))}
 									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{items.map((event) => (
-										<TableRow key={event.id}>
-											{headers.map((column) => (
-												<TableCell key={`${event.id}:${column.head || "link"}`}>
-													{column.cell(event)}
-												</TableCell>
-											))}
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						</TableScroll>
-					)}
-				</LayerCard.Body>
-			</LayerCard>
+								))}
+							</TableBody>
+						</Table>
+					</TableScroll>
+				</LayerCard>
+			)}
 			{pages > 1 ? (
 				<div className="flex items-center justify-end gap-2 text-xs text-basalt-muted-foreground">
 					<span>

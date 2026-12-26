@@ -12,6 +12,7 @@ export function ChartBrick({
 	as = "h3",
 	className = "h-full",
 	bodyClassName = "flex flex-1 flex-col",
+	flush = false,
 }: {
 	title: string;
 	description?: string;
@@ -19,10 +20,11 @@ export function ChartBrick({
 	as?: "h2" | "h3";
 	className?: string;
 	bodyClassName?: string;
+	flush?: boolean;
 }) {
 	return (
 		<LayerCard className={`min-w-0 ${className}`.trim()}>
-			<LayerCard.Header>
+			<LayerCard.Header divided={flush}>
 				<div className="flex items-center gap-2">
 					<Text as={as} variant="heading">
 						<IconLabel icon={ChartNoAxesCombined}>{title}</IconLabel>
@@ -30,7 +32,7 @@ export function ChartBrick({
 					{description ? <HelpTooltip label={`${title}说明`}>{description}</HelpTooltip> : null}
 				</div>
 			</LayerCard.Header>
-			<LayerCard.Body className={bodyClassName}>{children}</LayerCard.Body>
+			{flush ? children : <LayerCard.Body className={bodyClassName}>{children}</LayerCard.Body>}
 		</LayerCard>
 	);
 }

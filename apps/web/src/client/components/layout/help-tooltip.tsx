@@ -19,8 +19,8 @@ export function HelpTooltip({
 					<Button
 						type="button"
 						variant="ghost"
-						size="icon"
-						className={`size-basalt-control-sm shrink-0 align-middle text-basalt-muted-foreground hover:text-basalt-primary ${className}`}
+						size="icon-sm"
+						className={`shrink-0 align-middle text-basalt-muted-foreground hover:text-basalt-primary ${className}`}
 						aria-label={label}
 						onFocus={() => setOpen(true)}
 						onBlur={() => setOpen(false)}

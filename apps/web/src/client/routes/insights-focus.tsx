@@ -54,7 +54,7 @@ export function FocusSection({ ranked, findings }: { ranked: FocusRepo[]; findin
 						</ol>
 					</LayerCard>
 				) : (
-					<LayerCard>
+					<LayerCard padding="none">
 						<EmptyState
 							icon={<Target />}
 							title="暂无需要特别关注的仓库"

@@ -156,7 +156,6 @@ export function ReposPage() {
 				{source ? (
 					<Badge
 						tone="neutral"
-						className="text-xs"
 						role="note"
 						aria-label={`${repo.name_with_owner} 星标来源：${repo.star_source}`}
 					>
@@ -360,25 +359,23 @@ export function ReposPage() {
 							}
 						>
 							{rows.length === 0 ? (
-								<LayerCard>
-									<LayerCard.Body>
-										<EmptyState
-											icon={<Box />}
-											title={query.trim() ? "没有匹配结果" : "还没有仓库"}
-											description={
-												query.trim()
-													? "试试其他关键词，或清除搜索查看全部内容。"
-													: "最近一次统一更新中没有相关内容。"
-											}
-											action={
-												query.trim() ? (
-													<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
-														清除搜索
-													</Button>
-												) : undefined
-											}
-										/>
-									</LayerCard.Body>
+								<LayerCard padding="none">
+									<EmptyState
+										icon={<Box />}
+										title={query.trim() ? "没有匹配结果" : "还没有仓库"}
+										description={
+											query.trim()
+												? "试试其他关键词，或清除搜索查看全部内容。"
+												: "最近一次统一更新中没有相关内容。"
+										}
+										action={
+											query.trim() ? (
+												<Button variant="secondary" size="sm" onClick={() => setQuery("")}>
+													清除搜索
+												</Button>
+											) : undefined
+										}
+									/>
 								</LayerCard>
 							) : view === "grid" ? (
 								<div
@@ -388,14 +385,8 @@ export function ReposPage() {
 									{rows.map((row) => {
 										const status = health.get(row.name_with_owner);
 										return (
-											<div
-												key={row.name_with_owner}
-												className="min-w-0 rounded-basalt-lg text-basalt-foreground no-underline hover:no-underline"
-											>
-												<LayerCard
-													padding="md"
-													className="flex h-full min-w-0 flex-col transition-shadow hover:ring-1 hover:ring-basalt-border"
-												>
+											<div key={row.name_with_owner} className="min-w-0">
+												<LayerCard padding="md" className="flex h-full min-w-0 flex-col">
 													<div className="flex items-start justify-between gap-2">
 														{starButton(row)}
 														<ProjectSummary
@@ -424,7 +415,7 @@ export function ReposPage() {
 														{row.is_archived ? <CandyBadge tone="orange">归档</CandyBadge> : null}
 														{row.is_fork ? <CandyBadge tone="teal">Fork</CandyBadge> : null}
 													</div>
-													<p className="mt-3 flex items-center gap-1.5 text-xs tabular-nums text-basalt-muted-foreground">
+													<p className="mt-3 flex items-center gap-2 text-xs tabular-nums text-basalt-muted-foreground">
 														<Clock3
 															className="size-3.5 shrink-0"
 															strokeWidth={1.5}
@@ -438,118 +429,118 @@ export function ReposPage() {
 									})}
 								</div>
 							) : (
-								<LayerCard>
-									<LayerCard.Body className="p-0">
-										<TableScroll label="仓库列表">
-											<Table className="giraffe-data-table min-w-[760px]" data-testid="repo-list">
-												<TableHeader>
-													<TableRow>
-														<TableHead>星标</TableHead>
-														<TableHead data-grow>
-															<SortButton
-																label="仓库"
-																active={sort === "name"}
-																direction="asc"
-																onClick={() => setSort("name")}
-															/>
-														</TableHead>
-														<TableHead>语言</TableHead>
-														<TableHead className={NUM_HEAD}>
-															<SortButton
-																label="Stars"
-																active={sort === "stars"}
-																onClick={() => setSort("stars")}
-															/>
-														</TableHead>
-														<TableHead className={NUM_HEAD}>Issues</TableHead>
-														<TableHead className={NUM_HEAD}>
-															<SortButton
-																label="最近推送"
-																active={sort === "pushed"}
-																onClick={() => setSort("pushed")}
-															/>
-														</TableHead>
-														{health.size > 0 ? <TableHead>健康</TableHead> : null}
-													</TableRow>
-												</TableHeader>
-												<TableBody>
-													{rows.map((row) => {
-														const status = health.get(row.name_with_owner);
-														const pushedDays = daysBetween(data.fetched_at, row.pushed_at);
-														return (
-															<TableRow key={row.name_with_owner}>
-																<TableCell>{starButton(row)}</TableCell>
-																<TableCell className="w-full min-w-52 max-w-0">
-																	<ProjectSummary
-																		repo={row.name_with_owner}
-																		description={row.description}
-																		badges={
-																			<>
-																				<AgentStateBadge status={row.agent_state?.status} />
-																				<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
-																					{formatVisibility(row.visibility)}
-																				</CandyBadge>
-																				{row.is_archived ? (
-																					<CandyBadge tone="orange">已归档</CandyBadge>
-																				) : null}
-																				{row.is_fork ? (
-																					<CandyBadge tone="teal">Fork</CandyBadge>
-																				) : null}
-																			</>
-																		}
-																	/>
-																</TableCell>
-																<TableCell>
-																	<LanguageLabel name={row.primary_language} />
-																</TableCell>
-																<TableCell className={NUM_CELL}>
-																	<div>{formatCount(row.stargazer_count)}</div>
-																	{row.fork_count > 0 ? (
-																		<div className="text-xs text-basalt-muted-foreground">
-																			{formatCount(row.fork_count)} fork
-																		</div>
-																	) : null}
-																</TableCell>
-																<TableCell>
-																	<div className="flex items-center justify-end gap-2">
-																		<Meter
-																			filled={meterFilled(row.open_issue_count, peakIssues)}
-																			tone="bg-basalt-chart-1"
-																			label={`${row.name_with_owner} issues`}
-																		/>
-																		<span className={NUM_CELL}>
-																			{formatCount(row.open_issue_count)}
-																		</span>
-																	</div>
-																</TableCell>
-																<TableCell className={DATE_CELL}>
-																	<div className="flex items-center justify-end gap-2">
-																		<Meter
-																			filled={freshnessFilled(pushedDays)}
-																			tone={freshnessTone(pushedDays)}
-																			label={`${row.name_with_owner} activity`}
-																		/>
-																		<RelativeTime value={row.pushed_at} />
-																	</div>
-																</TableCell>
-																{health.size > 0 ? (
-																	<TableCell>
-																		{status ? (
-																			<CandyBadge tone={healthBadgeVariant(status)}>
-																				{formatHealth(status)}
+								<LayerCard padding="none">
+									<TableScroll label="仓库列表">
+										<Table className="giraffe-data-table min-w-190" data-testid="repo-list">
+											<TableHeader>
+												<TableRow>
+													<TableHead>星标</TableHead>
+													<TableHead data-grow>
+														<SortButton
+															label="仓库"
+															active={sort === "name"}
+															direction="asc"
+															onClick={() => setSort("name")}
+														/>
+													</TableHead>
+													<TableHead>语言</TableHead>
+													<TableHead className={NUM_HEAD}>
+														<SortButton
+															label="Stars"
+															active={sort === "stars"}
+															align="end"
+															onClick={() => setSort("stars")}
+														/>
+													</TableHead>
+													<TableHead className={NUM_HEAD}>Issues</TableHead>
+													<TableHead className={NUM_HEAD}>
+														<SortButton
+															label="最近推送"
+															active={sort === "pushed"}
+															align="end"
+															onClick={() => setSort("pushed")}
+														/>
+													</TableHead>
+													{health.size > 0 ? <TableHead>健康</TableHead> : null}
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{rows.map((row) => {
+													const status = health.get(row.name_with_owner);
+													const pushedDays = daysBetween(data.fetched_at, row.pushed_at);
+													return (
+														<TableRow key={row.name_with_owner}>
+															<TableCell>{starButton(row)}</TableCell>
+															<TableCell className="w-full min-w-52 max-w-0">
+																<ProjectSummary
+																	repo={row.name_with_owner}
+																	description={row.description}
+																	badges={
+																		<>
+																			<AgentStateBadge status={row.agent_state?.status} />
+																			<CandyBadge tone={visibilityBadgeVariant(row.visibility)}>
+																				{formatVisibility(row.visibility)}
 																			</CandyBadge>
-																		) : (
-																			"—"
-																		)}
-																	</TableCell>
+																			{row.is_archived ? (
+																				<CandyBadge tone="orange">已归档</CandyBadge>
+																			) : null}
+																			{row.is_fork ? (
+																				<CandyBadge tone="teal">Fork</CandyBadge>
+																			) : null}
+																		</>
+																	}
+																/>
+															</TableCell>
+															<TableCell>
+																<LanguageLabel name={row.primary_language} />
+															</TableCell>
+															<TableCell className={NUM_CELL}>
+																<div>{formatCount(row.stargazer_count)}</div>
+																{row.fork_count > 0 ? (
+																	<div className="text-xs text-basalt-muted-foreground">
+																		{formatCount(row.fork_count)} fork
+																	</div>
 																) : null}
-															</TableRow>
-														);
-													})}
-												</TableBody>
-											</Table>
-										</TableScroll>
-									</LayerCard.Body>
+															</TableCell>
+															<TableCell>
+																<div className="flex items-center justify-end gap-2">
+																	<Meter
+																		filled={meterFilled(row.open_issue_count, peakIssues)}
+																		tone="bg-basalt-chart-1"
+																		label={`${row.name_with_owner} issues`}
+																	/>
+																	<span className={NUM_CELL}>
+																		{formatCount(row.open_issue_count)}
+																	</span>
+																</div>
+															</TableCell>
+															<TableCell className={DATE_CELL}>
+																<div className="flex items-center justify-end gap-2">
+																	<Meter
+																		filled={freshnessFilled(pushedDays)}
+																		tone={freshnessTone(pushedDays)}
+																		label={`${row.name_with_owner} activity`}
+																	/>
+																	<RelativeTime value={row.pushed_at} />
+																</div>
+															</TableCell>
+															{health.size > 0 ? (
+																<TableCell>
+																	{status ? (
+																		<CandyBadge tone={healthBadgeVariant(status)}>
+																			{formatHealth(status)}
+																		</CandyBadge>
+																	) : (
+																		"—"
+																	)}
+																</TableCell>
+															) : null}
+														</TableRow>
+													);
+												})}
+											</TableBody>
+										</Table>
+									</TableScroll>
 								</LayerCard>
 							)}
 						</SectionRule>

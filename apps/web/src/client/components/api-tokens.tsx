@@ -220,7 +220,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 						{secret ? (
 							<div className="mt-basalt-layout rounded-basalt-md bg-basalt-control p-basalt-space-lg">
 								<p className="text-basalt-sm font-medium">请立即复制保存，关闭后无法再次查看。</p>
-								<InputGroup className="mt-basalt-space-md">
+								<InputGroup className="mt-2">
 									<InputGroup.Input
 										className="font-mono text-basalt-xs"
 										aria-label="新 API 令牌（仅显示一次）"
@@ -250,7 +250,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 										</InputGroup.Button>
 									</InputGroup.Addon>
 								</InputGroup>
-								<div className="mt-basalt-space-md flex flex-wrap items-center gap-basalt-space-lg">
+								<div className="mt-2 flex flex-wrap items-center gap-basalt-space-lg">
 									<Button
 										size="sm"
 										variant="secondary"
@@ -294,51 +294,53 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 							{listError ? "读取失败" : rows === null ? "读取中" : `共 ${rows.length} 个`}
 						</span>
 					</LayerCard.Header>
-					<LayerCard.Body className="min-w-0">
-						{listError ? (
-							<p role="alert" className="text-basalt-sm">
-								{listError}
-							</p>
-						) : rows === null ? (
-							<p role="status" className="text-basalt-sm text-basalt-muted-foreground">
-								加载 API 令牌…
-							</p>
-						) : rows.length === 0 ? (
-							<EmptyState
-								className="[--giraffe-empty-min-height:16rem]"
-								icon={<ListChecks />}
-								title="还没有 API 令牌"
-								description="在左侧创建后，可在这里调整标签、缩小权限或撤销。"
-								action={
-									accounts.length === 0 ? (
-										<Button size="sm" variant="secondary" asChild>
-											<Link href="#pat">连接 GitHub 账号</Link>
-										</Button>
-									) : undefined
-								}
-							/>
-						) : (
-							<ul className="divide-y divide-basalt-border">
-								{rows.map((row) => (
-									<TokenRow
-										key={row.id}
-										row={row}
-										busy={busy}
-										onSave={(label, scopes) =>
-											perform(async () => {
-												await updateToken(selected, row.id, label, scopes);
-											})
-										}
-										onRevoke={() =>
-											perform(async () => {
-												await revokeToken(selected, row.id);
-											})
-										}
-									/>
-								))}
-							</ul>
-						)}
-					</LayerCard.Body>
+					{!listError && rows !== null && rows.length === 0 ? (
+						<EmptyState
+							className="[--giraffe-empty-min-height:16rem]"
+							icon={<ListChecks />}
+							title="还没有 API 令牌"
+							description="在左侧创建后，可在这里调整标签、缩小权限或撤销。"
+							action={
+								accounts.length === 0 ? (
+									<Button size="sm" variant="secondary" asChild>
+										<Link href="#pat">连接 GitHub 账号</Link>
+									</Button>
+								) : undefined
+							}
+						/>
+					) : (
+						<LayerCard.Body className="min-w-0">
+							{listError ? (
+								<p role="alert" className="text-basalt-sm">
+									{listError}
+								</p>
+							) : rows === null ? (
+								<p role="status" className="text-basalt-sm text-basalt-muted-foreground">
+									加载 API 令牌…
+								</p>
+							) : (
+								<ul className="divide-y divide-basalt-border">
+									{rows.map((row) => (
+										<TokenRow
+											key={row.id}
+											row={row}
+											busy={busy}
+											onSave={(label, scopes) =>
+												perform(async () => {
+													await updateToken(selected, row.id, label, scopes);
+												})
+											}
+											onRevoke={() =>
+												perform(async () => {
+													await revokeToken(selected, row.id);
+												})
+											}
+										/>
+									))}
+								</ul>
+							)}
+						</LayerCard.Body>
+					)}
 				</LayerCard>
 			</div>
 		</SectionRule>
@@ -398,7 +400,7 @@ function TokenRow({
 						</TooltipContent>
 					</Tooltip>
 				)}
-				<div className="ml-auto flex flex-wrap items-center gap-basalt-space-md">
+				<div className="ml-auto flex flex-wrap items-center gap-2">
 					<Button
 						size="sm"
 						variant="secondary"

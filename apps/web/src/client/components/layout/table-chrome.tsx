@@ -1,5 +1,6 @@
-import { Button, Link } from "@nocoo/basalt";
-import { ArrowDown, ArrowUp, ArrowUpDown, Clock3, type LucideIcon } from "@nocoo/basalt/icons";
+import { Link } from "@nocoo/basalt";
+import { TableSortableHeader } from "@nocoo/basalt/components/table";
+import { Clock3, type LucideIcon } from "@nocoo/basalt/icons";
 import type { ReactNode } from "react";
 import { categoryColor } from "../../lib/chart-theme";
 import {
@@ -19,9 +20,9 @@ import { SlotBarChart } from "./charts";
 export function LanguageLabel({ name }: { name: string | null | undefined }) {
 	if (!name) return <span className="text-basalt-muted-foreground">—</span>;
 	return (
-		<span className="inline-flex items-center gap-1.5">
+		<span className="inline-flex items-center gap-2">
 			<span
-				className="size-2 shrink-0 rounded-full"
+				className="size-2 shrink-0 rounded-basalt-full"
 				style={{ backgroundColor: categoryColor(name) }}
 				aria-hidden="true"
 			/>
@@ -46,7 +47,7 @@ export function RelativeTime({
 	const relative = formatTimeAgo(value, now ?? Date.now(), true);
 	const full = formatPreciseDate(value);
 	return (
-		<span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap tabular-nums">
+		<span className="inline-flex items-center justify-end gap-2 whitespace-nowrap tabular-nums">
 			{withIcon ? (
 				<Clock3
 					className="size-3.5 shrink-0 text-basalt-muted-foreground"
@@ -66,28 +67,23 @@ export function SortButton({
 	active,
 	onClick,
 	direction = "desc",
+	align = "start",
 }: {
 	label: string;
 	active: boolean;
 	onClick: () => void;
 	direction?: "asc" | "desc";
+	align?: "start" | "end";
 }) {
-	const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
 	return (
-		<Button
-			type="button"
-			variant="ghost"
-			size="sm"
-			className="-mx-2 h-7 gap-1.5 px-2"
+		<TableSortableHeader
+			{...(active ? { sorted: direction } : {})}
+			textAlign={align}
 			aria-pressed={active}
 			onClick={onClick}
 		>
 			{label}
-			<Icon
-				className={`size-3.5 ${active ? "text-basalt-foreground" : "text-basalt-muted-foreground/40"}`}
-				aria-hidden="true"
-			/>
-		</Button>
+		</TableSortableHeader>
 	);
 }
 
@@ -113,7 +109,7 @@ export function LabelChips({
 				<CandyBadge
 					tone="gray"
 					key={name}
-					className="max-w-44 truncate border-transparent px-2 py-0.5 text-xs"
+					className="max-w-44 truncate"
 					title={name}
 					style={{
 						color: "var(--color-basalt-foreground)",
@@ -173,7 +169,7 @@ export function RecordTitleCell({
 	return (
 		<div className="flex min-w-0 items-start gap-2">
 			<Icon
-				className={`mt-0.5 size-4 shrink-0 ${iconClassName}`}
+				className={`mt-1 size-4 shrink-0 ${iconClassName}`}
 				strokeWidth={1.5}
 				aria-hidden="true"
 			/>

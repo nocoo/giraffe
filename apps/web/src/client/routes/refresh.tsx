@@ -187,8 +187,8 @@ function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
 					}
 				/>
 				{current && currentActive ? (
-					<div className="flex flex-wrap items-center gap-3 rounded-md border border-basalt-border bg-basalt-secondary/60 px-3.5 py-2 text-xs">
-						<div className="flex items-center gap-1.5 text-basalt-foreground" role="status">
+					<div className="flex flex-wrap items-center gap-3 rounded-basalt-md border border-basalt-border bg-basalt-secondary/60 px-4 py-2 text-xs">
+						<div className="flex items-center gap-2 text-basalt-foreground" role="status">
 							<Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
 							<span>{refreshCurrentStep(current)}</span>
 						</div>
@@ -293,77 +293,73 @@ function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
 						)}
 						{state.runs.length ? (
 							<LayerCard aria-label="刷新记录">
-								<LayerCard.Header>
+								<LayerCard.Header divided>
 									<h3 className="text-base font-semibold">运行记录</h3>
 									<span className="text-xs text-basalt-muted-foreground">最近 50 次</span>
 								</LayerCard.Header>
-								<LayerCard.Body className="p-0">
-									<TableScroll label="刷新记录">
-										<Table>
-											<TableHeader>
-												<TableRow>
-													<TableHead>时间</TableHead>
-													<TableHead>状态</TableHead>
-													<TableHead>范围</TableHead>
-													<TableHead className={NUM_HEAD}>耗时</TableHead>
-													<TableHead className={NUM_HEAD}>请求</TableHead>
-													<TableHead>问题仓库</TableHead>
-													<TableHead />
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{historyRows.map((row, index) => {
-													const run = state.runs[index];
-													if (!run) return null;
-													const viewing = selected?.id === row.id;
-													return (
-														<TableRow
-															key={row.id}
-															aria-current={viewing ? "true" : undefined}
-															{...(viewing ? { className: "bg-basalt-primary/10" } : {})}
-														>
-															<TableCell className="whitespace-nowrap">{row.at}</TableCell>
-															<TableCell>
-																<CandyBadge tone={refreshStatusTone(run.status)}>
-																	{row.status}
-																</CandyBadge>
-															</TableCell>
-															<TableCell>
-																<span className="block">{row.scope}</span>
-																<span className="block text-xs text-basalt-muted-foreground">
-																	{run.trigger === "scheduled" ? "每日自动" : "手动"} ·{" "}
-																	{run.completedRepos} / {run.repos.length} 仓库
-																</span>
-															</TableCell>
-															<TableCell className={NUM_CELL}>{row.duration}</TableCell>
-															<TableCell className={NUM_CELL}>{row.requests}</TableCell>
-															<TableCell>
-																<span
-																	className="block max-w-56 truncate text-xs"
-																	title={row.problems}
-																>
-																	{row.problems}
-																</span>
-															</TableCell>
-															<TableCell className="text-right">
-																<Button
-																	size="sm"
-																	variant="ghost"
-																	aria-label={`查看 ${row.at} 的运行详情`}
-																	onClick={() =>
-																		setSelectedId(row.id === current?.id ? "" : row.id)
-																	}
-																>
-																	{viewing ? "查看中" : "查看"}
-																</Button>
-															</TableCell>
-														</TableRow>
-													);
-												})}
-											</TableBody>
-										</Table>
-									</TableScroll>
-								</LayerCard.Body>
+								<TableScroll label="刷新记录">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>时间</TableHead>
+												<TableHead>状态</TableHead>
+												<TableHead>范围</TableHead>
+												<TableHead className={NUM_HEAD}>耗时</TableHead>
+												<TableHead className={NUM_HEAD}>请求</TableHead>
+												<TableHead>问题仓库</TableHead>
+												<TableHead />
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{historyRows.map((row, index) => {
+												const run = state.runs[index];
+												if (!run) return null;
+												const viewing = selected?.id === row.id;
+												return (
+													<TableRow
+														key={row.id}
+														aria-current={viewing ? "true" : undefined}
+														variant={viewing ? "selected" : "default"}
+													>
+														<TableCell className="whitespace-nowrap">{row.at}</TableCell>
+														<TableCell>
+															<CandyBadge tone={refreshStatusTone(run.status)}>
+																{row.status}
+															</CandyBadge>
+														</TableCell>
+														<TableCell>
+															<span className="block">{row.scope}</span>
+															<span className="block text-xs text-basalt-muted-foreground">
+																{run.trigger === "scheduled" ? "每日自动" : "手动"} ·{" "}
+																{run.completedRepos} / {run.repos.length} 仓库
+															</span>
+														</TableCell>
+														<TableCell className={NUM_CELL}>{row.duration}</TableCell>
+														<TableCell className={NUM_CELL}>{row.requests}</TableCell>
+														<TableCell>
+															<span
+																className="block max-w-56 truncate text-xs"
+																title={row.problems}
+															>
+																{row.problems}
+															</span>
+														</TableCell>
+														<TableCell className="text-right">
+															<Button
+																size="sm"
+																variant="ghost"
+																aria-label={`查看 ${row.at} 的运行详情`}
+																onClick={() => setSelectedId(row.id === current?.id ? "" : row.id)}
+															>
+																{viewing ? "查看中" : "查看"}
+															</Button>
+														</TableCell>
+													</TableRow>
+												);
+											})}
+										</TableBody>
+									</Table>
+								</TableScroll>
 							</LayerCard>
 						) : null}
 					</TabsContent>
@@ -381,13 +377,13 @@ function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
 									</CandyBadge>
 								</div>
 								<div className="grid gap-3 md:grid-cols-2">
-									<div className="rounded-md border border-basalt-border p-3">
+									<div className="rounded-basalt-md border border-basalt-border p-3">
 										<h4 className="text-sm font-medium">每日 03:00 Asia/Shanghai</h4>
 										<p className="mt-1 text-xs text-basalt-muted-foreground">
 											同账号当日自动去重；已有任务进行时排队执行。
 										</p>
 									</div>
-									<div className="rounded-md border border-basalt-border p-3">
+									<div className="rounded-basalt-md border border-basalt-border p-3">
 										<h4 className="text-sm font-medium">默认范围</h4>
 										<p className="mt-1 text-xs text-basalt-muted-foreground">
 											星标仓库及上海当日未观测的新建非 fork 仓库，不自动加星。
@@ -395,7 +391,7 @@ function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
 									</div>
 								</div>
 								<p className="text-xs text-basalt-muted-foreground">
-									<Info className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" />
+									<Info className="mr-1 inline size-3.5 align-text-bottom" aria-hidden="true" />
 									计划时间固定，临时补采请使用「发起刷新」。
 								</p>
 							</LayerCard.Body>

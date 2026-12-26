@@ -38,7 +38,7 @@ export function RankBars({
 				const body = (
 					<>
 						<span
-							className="giraffe-rank-name inline-flex min-w-0 items-center gap-1.5"
+							className="giraffe-rank-name inline-flex min-w-0 items-center gap-2"
 							title={row.label ?? row.name}
 						>
 							{userAvatars && row.name !== "其他" ? (

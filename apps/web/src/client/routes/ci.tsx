@@ -194,7 +194,7 @@ export function CiPage() {
 							aria-label="CI 判定汇总"
 							data-testid="ci-summary"
 						>
-							<div className="flex flex-wrap items-center gap-basalt-space-md">
+							<div className="flex flex-wrap items-center gap-2">
 								<h2 className="flex items-center gap-2 text-basalt-sm font-medium">
 									<Workflow
 										className="size-4 shrink-0 text-basalt-muted-foreground"
@@ -340,10 +340,25 @@ export function CiPage() {
 								</FilterBar>
 							}
 						>
-							<LayerCard>
-								<LayerCard.Body className="p-0">
+							<LayerCard padding="none">
+								{streams.length === 0 ? (
+									<EmptyState
+										icon={<Workflow />}
+										title="没有符合筛选的工作流"
+										description="调整筛选条件或清除搜索，查看当前保存的工作流。"
+										action={
+											<Button
+												variant="secondary"
+												size="sm"
+												onClick={() => setFilters({ verdict: "", repo: "", query: "" })}
+											>
+												清除筛选
+											</Button>
+										}
+									/>
+								) : (
 									<TableScroll label="工作流列表">
-										<Table className="giraffe-data-table min-w-[860px]" data-testid="ci-list">
+										<Table className="giraffe-data-table min-w-215" data-testid="ci-list">
 											<TableHeader>
 												<TableRow>
 													<TableHead data-grow>仓库 / 工作流</TableHead>
@@ -359,7 +374,7 @@ export function CiPage() {
 														<TableCell>
 															<div className="flex min-w-0 items-start gap-2">
 																<Workflow
-																	className="mt-0.5 size-4 shrink-0 text-basalt-muted-foreground"
+																	className="mt-1 size-4 shrink-0 text-basalt-muted-foreground"
 																	strokeWidth={1.5}
 																	aria-hidden="true"
 																/>
@@ -368,7 +383,7 @@ export function CiPage() {
 																		repo={s.repo}
 																		className="font-medium text-basalt-foreground"
 																	/>
-																	<div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-basalt-muted-foreground">
+																	<div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-basalt-muted-foreground">
 																		<GitBranch
 																			className="size-3.5 shrink-0"
 																			strokeWidth={1.5}
@@ -398,8 +413,8 @@ export function CiPage() {
 															{s.rate === null ? "—" : `${Math.round(s.rate * 100)}%`}
 														</TableCell>
 														<TableCell className={DATE_CELL}>
-															<div className="flex flex-col items-end gap-0.5">
-																<span className="inline-flex items-center justify-end gap-1.5">
+															<div className="flex flex-col items-end gap-1">
+																<span className="inline-flex items-center justify-end gap-2">
 																	<Clock3
 																		className="size-3.5 shrink-0"
 																		strokeWidth={1.5}
@@ -427,23 +442,7 @@ export function CiPage() {
 											</TableBody>
 										</Table>
 									</TableScroll>
-									{streams.length ? null : (
-										<EmptyState
-											icon={<Workflow />}
-											title="没有符合筛选的工作流"
-											description="调整筛选条件或清除搜索，查看当前保存的工作流。"
-											action={
-												<Button
-													variant="secondary"
-													size="sm"
-													onClick={() => setFilters({ verdict: "", repo: "", query: "" })}
-												>
-													清除筛选
-												</Button>
-											}
-										/>
-									)}
-								</LayerCard.Body>
+								)}
 							</LayerCard>
 						</SectionRule>
 
@@ -458,65 +457,63 @@ export function CiPage() {
 								</IconLabel>
 							}
 						>
-							<LayerCard>
-								<LayerCard.Body className="p-0">
-									<TableScroll label="发布列表">
-										<Table className="giraffe-data-table min-w-[720px]" data-testid="release-list">
-											<TableHeader>
-												<TableRow>
-													<TableHead data-grow>仓库</TableHead>
-													<TableHead>最新版本</TableHead>
-													<TableHead>发布流水线</TableHead>
-													<TableHead className={NUM_HEAD}>距今</TableHead>
-													<TableHead className={NUM_HEAD}>间隔中位</TableHead>
-													<TableHead className={NUM_HEAD}>30 天发布</TableHead>
-												</TableRow>
-											</TableHeader>
-											<TableBody>
-												{releases.map((r) => (
-													<TableRow key={r.repo}>
-														<TableCell>
-															<ProjectLink
-																repo={r.repo}
-																className="font-medium text-basalt-foreground"
+							<LayerCard padding="none">
+								<TableScroll label="发布列表">
+									<Table className="giraffe-data-table min-w-180" data-testid="release-list">
+										<TableHeader>
+											<TableRow>
+												<TableHead data-grow>仓库</TableHead>
+												<TableHead>最新版本</TableHead>
+												<TableHead>发布流水线</TableHead>
+												<TableHead className={NUM_HEAD}>距今</TableHead>
+												<TableHead className={NUM_HEAD}>间隔中位</TableHead>
+												<TableHead className={NUM_HEAD}>30 天发布</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{releases.map((r) => (
+												<TableRow key={r.repo}>
+													<TableCell>
+														<ProjectLink
+															repo={r.repo}
+															className="font-medium text-basalt-foreground"
+														/>
+													</TableCell>
+													<TableCell>
+														<span className="inline-flex items-center gap-2">
+															<Tag
+																className="size-3.5 shrink-0 text-basalt-muted-foreground"
+																strokeWidth={1.5}
+																aria-hidden="true"
 															/>
-														</TableCell>
-														<TableCell>
-															<span className="inline-flex items-center gap-1.5">
-																<Tag
-																	className="size-3.5 shrink-0 text-basalt-muted-foreground"
-																	strokeWidth={1.5}
-																	aria-hidden="true"
-																/>
-																{r.latest ?? (
-																	<span className="text-basalt-muted-foreground">从未发布</span>
-																)}
-															</span>
-														</TableCell>
-														<TableCell>
-															{r.pipeline === "none" ? (
-																<span className="text-basalt-muted-foreground">无发布工作流</span>
-															) : (
-																<CandyBadge tone={VERDICT[r.pipeline].tone}>
-																	{VERDICT[r.pipeline].label}
-																	{r.pipelineStreak > 1 ? ` · ${r.pipelineStreak} 次` : ""}
-																</CandyBadge>
+															{r.latest ?? (
+																<span className="text-basalt-muted-foreground">从未发布</span>
 															)}
-														</TableCell>
-														<TableCell className={NUM_CELL}>
-															{r.ageDays === null ? "—" : `${r.ageDays} 天`}
-															{r.stale ? <span className="giraffe-ci-stale">久未发布</span> : null}
-														</TableCell>
-														<TableCell className={NUM_CELL}>
-															{r.cadenceDays === null ? "—" : `${r.cadenceDays} 天`}
-														</TableCell>
-														<TableCell className={NUM_CELL}>{formatCount(r.recent30)}</TableCell>
-													</TableRow>
-												))}
-											</TableBody>
-										</Table>
-									</TableScroll>
-								</LayerCard.Body>
+														</span>
+													</TableCell>
+													<TableCell>
+														{r.pipeline === "none" ? (
+															<span className="text-basalt-muted-foreground">无发布工作流</span>
+														) : (
+															<CandyBadge tone={VERDICT[r.pipeline].tone}>
+																{VERDICT[r.pipeline].label}
+																{r.pipelineStreak > 1 ? ` · ${r.pipelineStreak} 次` : ""}
+															</CandyBadge>
+														)}
+													</TableCell>
+													<TableCell className={NUM_CELL}>
+														{r.ageDays === null ? "—" : `${r.ageDays} 天`}
+														{r.stale ? <span className="giraffe-ci-stale">久未发布</span> : null}
+													</TableCell>
+													<TableCell className={NUM_CELL}>
+														{r.cadenceDays === null ? "—" : `${r.cadenceDays} 天`}
+													</TableCell>
+													<TableCell className={NUM_CELL}>{formatCount(r.recent30)}</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</TableScroll>
 							</LayerCard>
 						</SectionRule>
 					</>
@@ -588,41 +585,43 @@ function RunStrip({ s, axis = false }: { s: CiStream; axis?: boolean }) {
 function StreamCard({ s, now }: { s: CiStream; now: string }) {
 	return (
 		<li>
-			<LayerCard padding="md" className="giraffe-ci-card">
-				<div className="flex items-start justify-between gap-3">
-					<div className="min-w-0">
-						<ProjectLink repo={s.repo} className="font-semibold text-basalt-foreground" />
-						<p className="text-xs text-basalt-muted-foreground">
-							{s.workflow} · {s.branch}
-						</p>
+			<LayerCard padding="md" className="h-full">
+				<div className="giraffe-ci-card">
+					<div className="flex items-start justify-between gap-3">
+						<div className="min-w-0">
+							<ProjectLink repo={s.repo} className="font-semibold text-basalt-foreground" />
+							<p className="text-xs text-basalt-muted-foreground">
+								{s.workflow} · {s.branch}
+							</p>
+						</div>
+						<CandyBadge tone="red">
+							{s.brokenBy === "streak" ? `连续 ${s.streak} 次` : `${s.failures}/${s.decided} 失败`}
+						</CandyBadge>
 					</div>
-					<CandyBadge tone="red">
-						{s.brokenBy === "streak" ? `连续 ${s.streak} 次` : `${s.failures}/${s.decided} 失败`}
-					</CandyBadge>
+					<RunStrip s={s} axis />
+					<p className="giraffe-stat-inline">
+						{s.brokenBy === "streak" ? (
+							<span>
+								失败始于 <strong>{ago(s.failingSince, now)}</strong>
+							</span>
+						) : (
+							<span>
+								成功率 <strong>{s.rate === null ? "—" : `${Math.round(s.rate * 100)}%`}</strong>
+							</span>
+						)}
+						<span>
+							最后成功 <strong>{ago(s.lastSuccess, now)}</strong>
+						</span>
+					</p>
+					<Link
+						href={`https://github.com/${s.repo}/actions?query=${encodeURIComponent(`workflow:"${s.workflow}"`)}`}
+						target="_blank"
+						rel="noreferrer"
+						className="inline-flex items-center gap-1 text-xs"
+					>
+						在 GitHub 查看运行 <ArrowUpRight className="size-3" aria-hidden="true" />
+					</Link>
 				</div>
-				<RunStrip s={s} axis />
-				<p className="giraffe-stat-inline">
-					{s.brokenBy === "streak" ? (
-						<span>
-							失败始于 <strong>{ago(s.failingSince, now)}</strong>
-						</span>
-					) : (
-						<span>
-							成功率 <strong>{s.rate === null ? "—" : `${Math.round(s.rate * 100)}%`}</strong>
-						</span>
-					)}
-					<span>
-						最后成功 <strong>{ago(s.lastSuccess, now)}</strong>
-					</span>
-				</p>
-				<Link
-					href={`https://github.com/${s.repo}/actions?query=${encodeURIComponent(`workflow:"${s.workflow}"`)}`}
-					target="_blank"
-					rel="noreferrer"
-					className="inline-flex items-center gap-1 text-xs"
-				>
-					在 GitHub 查看运行 <ArrowUpRight className="size-3" aria-hidden="true" />
-				</Link>
 			</LayerCard>
 		</li>
 	);

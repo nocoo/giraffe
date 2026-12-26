@@ -192,119 +192,111 @@ export function InboxPage() {
 								</>
 							}
 						>
-							<LayerCard>
-								<LayerCard.Body {...(rows.length === 0 ? {} : { className: "p-0" })}>
-									{rows.length === 0 ? (
-										<EmptyState
-											icon={<Inbox />}
-											title={data.notifications.length ? "没有符合筛选的通知" : "收件箱为空"}
-											action={
-												data.notifications.length ? (
-													<Button variant="secondary" size="sm" onClick={() => clear()}>
-														清除筛选
-													</Button>
-												) : undefined
-											}
-										/>
-									) : (
-										<>
-											<TableScroll label="通知列表">
-												<Table
-													className="giraffe-data-table min-w-[760px]"
-													data-testid="inbox-list"
-												>
-													<TableHeader>
-														<TableRow>
-															<TableHead>状态</TableHead>
-															<TableHead data-grow>通知 / 仓库</TableHead>
-															<TableHead>原因</TableHead>
-															<TableHead className={NUM_HEAD}>时间</TableHead>
-															<TableHead className="text-right">操作</TableHead>
-														</TableRow>
-													</TableHeader>
-													<TableBody>
-														{rows.map((row) => (
-															<TableRow
-																key={row.id}
-																{...(row.unread ? { variant: "selected" } : {})}
-															>
-																<TableCell>
-																	{row.unread ? (
-																		<CandyBadge tone="sky" dot>
-																			未读
-																		</CandyBadge>
-																	) : (
-																		<span className="text-basalt-muted-foreground">已读</span>
-																	)}
-																</TableCell>
-																<TableCell className="w-[48%] min-w-64">
-																	<RecordTitleCell
-																		icon={row.unread ? Bell : MailOpen}
-																		iconClassName={
-																			row.unread
-																				? "text-basalt-primary"
-																				: "text-basalt-muted-foreground"
-																		}
-																		href={row.url}
-																		title={row.title}
-																		titleClassName={row.unread ? "font-semibold" : "font-medium"}
-																		meta={
-																			<ProjectLink
-																				repo={row.name_with_owner}
-																				className="text-xs font-normal text-basalt-muted-foreground"
-																			/>
-																		}
-																	/>
-																</TableCell>
-																<TableCell>
-																	<CandyBadge tone={reasonBadgeVariant(row.reason)}>
-																		{row.reason}
+							<LayerCard padding="none">
+								{rows.length === 0 ? (
+									<EmptyState
+										icon={<Inbox />}
+										title={data.notifications.length ? "没有符合筛选的通知" : "收件箱为空"}
+										action={
+											data.notifications.length ? (
+												<Button variant="secondary" size="sm" onClick={() => clear()}>
+													清除筛选
+												</Button>
+											) : undefined
+										}
+									/>
+								) : (
+									<>
+										<TableScroll label="通知列表">
+											<Table className="giraffe-data-table min-w-190" data-testid="inbox-list">
+												<TableHeader>
+													<TableRow>
+														<TableHead>状态</TableHead>
+														<TableHead data-grow>通知 / 仓库</TableHead>
+														<TableHead>原因</TableHead>
+														<TableHead className={NUM_HEAD}>时间</TableHead>
+														<TableHead className="text-right">操作</TableHead>
+													</TableRow>
+												</TableHeader>
+												<TableBody>
+													{rows.map((row) => (
+														<TableRow key={row.id} {...(row.unread ? { variant: "selected" } : {})}>
+															<TableCell>
+																{row.unread ? (
+																	<CandyBadge tone="sky" dot>
+																		未读
 																	</CandyBadge>
-																</TableCell>
-																<TableCell className={DATE_CELL}>
-																	<RelativeTime value={row.updated_at} withIcon />
-																</TableCell>
-																<TableCell className="text-right">
-																	{row.unread ? (
-																		<Button
-																			type="button"
-																			variant="secondary"
-																			size="sm"
-																			icon={<MailCheck className="size-3.5" aria-hidden="true" />}
-																			loading={marking === row.id}
-																			disabled={marking !== null}
-																			onClick={() => {
-																				setMarking(row.id);
-																				void markRead(row.id, data.account_id, scope)
-																					.then((next) => {
-																						toast.success("已标为已读");
-																						setSnap(next);
-																					})
-																					.catch(onLoadError)
-																					.finally(() => setMarking(null));
-																			}}
-																		>
-																			标为已读
-																		</Button>
-																	) : null}
-																</TableCell>
-															</TableRow>
-														))}
-													</TableBody>
-												</Table>
-											</TableScroll>
-											{pages > 1 ? (
-												<TablePager
-													className="px-4 py-3"
-													page={current}
-													pageSize={PAGE_SIZE}
-													totalCount={board.rows.length}
-													onPageChange={setPage}
-												/>
-											) : null}
-										</>
-									)}
-								</LayerCard.Body>
+																) : (
+																	<span className="text-basalt-muted-foreground">已读</span>
+																)}
+															</TableCell>
+															<TableCell className="w-1/2 min-w-64">
+																<RecordTitleCell
+																	icon={row.unread ? Bell : MailOpen}
+																	iconClassName={
+																		row.unread
+																			? "text-basalt-primary"
+																			: "text-basalt-muted-foreground"
+																	}
+																	href={row.url}
+																	title={row.title}
+																	titleClassName={row.unread ? "font-semibold" : "font-medium"}
+																	meta={
+																		<ProjectLink
+																			repo={row.name_with_owner}
+																			className="text-xs font-normal text-basalt-muted-foreground"
+																		/>
+																	}
+																/>
+															</TableCell>
+															<TableCell>
+																<CandyBadge tone={reasonBadgeVariant(row.reason)}>
+																	{row.reason}
+																</CandyBadge>
+															</TableCell>
+															<TableCell className={DATE_CELL}>
+																<RelativeTime value={row.updated_at} withIcon />
+															</TableCell>
+															<TableCell className="text-right">
+																{row.unread ? (
+																	<Button
+																		type="button"
+																		variant="secondary"
+																		size="sm"
+																		icon={<MailCheck className="size-3.5" aria-hidden="true" />}
+																		loading={marking === row.id}
+																		disabled={marking !== null}
+																		onClick={() => {
+																			setMarking(row.id);
+																			void markRead(row.id, data.account_id, scope)
+																				.then((next) => {
+																					toast.success("已标为已读");
+																					setSnap(next);
+																				})
+																				.catch(onLoadError)
+																				.finally(() => setMarking(null));
+																		}}
+																	>
+																		标为已读
+																	</Button>
+																) : null}
+															</TableCell>
+														</TableRow>
+													))}
+												</TableBody>
+											</Table>
+										</TableScroll>
+										{pages > 1 ? (
+											<TablePager
+												className="border-t border-basalt-border px-basalt-card py-basalt-card-sm"
+												page={current}
+												pageSize={PAGE_SIZE}
+												totalCount={board.rows.length}
+												onPageChange={setPage}
+											/>
+										) : null}
+									</>
+								)}
 							</LayerCard>
 						</SectionRule>
 					</>

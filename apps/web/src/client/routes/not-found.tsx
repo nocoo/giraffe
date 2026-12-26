@@ -8,18 +8,16 @@ export function NotFoundPage() {
 	return (
 		<div className="space-y-8">
 			<PageHeader title="未找到" />
-			<LayerCard>
-				<LayerCard.Body>
-					<EmptyState
-						icon={<FileQuestion />}
-						title="页面不存在"
-						action={
-							<Button size="sm" asChild>
-								<Link href="/repos">返回仓库</Link>
-							</Button>
-						}
-					/>
-				</LayerCard.Body>
+			<LayerCard padding="none">
+				<EmptyState
+					icon={<FileQuestion />}
+					title="页面不存在"
+					action={
+						<Button size="sm" asChild>
+							<Link href="/repos">返回仓库</Link>
+						</Button>
+					}
+				/>
 			</LayerCard>
 		</div>
 	);

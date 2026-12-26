@@ -136,7 +136,7 @@ function ReasonList({ reasons, repo }: { reasons: RefreshReason[]; repo?: string
 				<li
 					key={`${reason.dimension ?? "run"}:${reason.code}`}
 					data-info={reason.informational || reason.dimension === null}
-					className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-basalt-border pl-2.5"
+					className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-basalt-border pl-3"
 				>
 					<strong className="font-medium text-basalt-foreground">{reason.label}</strong>
 					{reason.failures.map((failure) => (
@@ -169,7 +169,7 @@ function RepoRow({ row }: { row: RefreshRepoRow }) {
 			data-status={row.status}
 			open={row.status === "running"}
 		>
-			<summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-2.5 text-sm hover:bg-basalt-secondary/60">
+			<summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-sm hover:bg-basalt-secondary/60">
 				<ChevronRight
 					className="size-4 shrink-0 text-basalt-muted-foreground transition-transform group-open:rotate-90"
 					aria-hidden="true"
@@ -194,7 +194,7 @@ function RepoRow({ row }: { row: RefreshRepoRow }) {
 							key={dimension.dimension}
 							data-state={dimension.state}
 							title={dimension.label}
-							className={`rounded px-1.5 py-0.5 text-xs ${DIM_PILL_CLASS[dimension.state]}`}
+							className={`rounded-basalt-xs px-2 py-1 text-xs ${DIM_PILL_CLASS[dimension.state]}`}
 						>
 							{DIMENSION_SHORT[dimension.dimension]}
 						</span>
@@ -206,12 +206,12 @@ function RepoRow({ row }: { row: RefreshRepoRow }) {
 				</span>
 			</summary>
 			<div className="space-y-2 border-t border-basalt-border/60 bg-basalt-secondary/30 px-4 py-3 text-xs">
-				<ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+				<ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 					{row.dimensions.map((dimension) => (
 						<li
 							key={dimension.dimension}
 							data-state={dimension.state}
-							className="flex flex-wrap items-baseline gap-1.5 rounded-md border border-basalt-border/60 bg-basalt-card px-2.5 py-1.5"
+							className="flex flex-wrap items-baseline gap-2 rounded-basalt-md border border-basalt-border/60 bg-basalt-card px-3 py-2"
 						>
 							<strong className="font-medium text-basalt-foreground">
 								{REFRESH_LABELS[dimension.dimension]}
@@ -321,7 +321,7 @@ export function RefreshRunDetails({
 								{refreshStatus(run)} · {refreshWindowLabel(run)}
 							</h3>
 						</div>
-						<div className="flex items-baseline gap-1.5 tabular-nums">
+						<div className="flex items-baseline gap-2 tabular-nums">
 							<strong className="text-2xl font-semibold text-basalt-foreground">
 								{progress.processed}
 								<span className="text-sm font-normal text-basalt-muted-foreground">
@@ -350,9 +350,9 @@ export function RefreshRunDetails({
 						{run.cancelRequested ? " · 已请求取消，当前步骤结束后停止。" : ""}
 					</p>
 					<ol className="grid gap-3 md:grid-cols-2" aria-label="刷新阶段">
-						<li className="flex items-start gap-2.5 rounded-md border border-basalt-border p-3">
+						<li className="flex items-start gap-3 rounded-basalt-md border border-basalt-border p-3">
 							<span
-								className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs ${phaseBadgeClass(account.status === "complete", account.status === "partial" || account.status === "failed", account.status === "skipped")}`}
+								className={`mt-1 flex size-6 shrink-0 items-center justify-center rounded-basalt-full text-xs ${phaseBadgeClass(account.status === "complete", account.status === "partial" || account.status === "failed", account.status === "skipped")}`}
 							>
 								{stepIcon(account.status)}
 							</span>
@@ -370,9 +370,9 @@ export function RefreshRunDetails({
 								</small>
 							</div>
 						</li>
-						<li className="flex items-start gap-2.5 rounded-md border border-basalt-border p-3">
+						<li className="flex items-start gap-3 rounded-basalt-md border border-basalt-border p-3">
 							<span
-								className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs ${phaseBadgeClass(bStatus === "complete", bPartial > 0 || bStatus === "failed", rows.length > 0 && bProcessed === 0)}`}
+								className={`mt-1 flex size-6 shrink-0 items-center justify-center rounded-basalt-full text-xs ${phaseBadgeClass(bStatus === "complete", bPartial > 0 || bStatus === "failed", rows.length > 0 && bProcessed === 0)}`}
 							>
 								{rows.length ? stepIcon(bStatus) : "2"}
 							</span>
@@ -472,7 +472,7 @@ export function RefreshRunDetails({
 							{groups.map((group, index) => (
 								<details
 									key={group.key}
-									className="group rounded-md border border-basalt-border"
+									className="group rounded-basalt-md border border-basalt-border"
 									open={index === 0}
 								>
 									<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm">
@@ -489,7 +489,7 @@ export function RefreshRunDetails({
 											aria-hidden="true"
 										/>
 									</summary>
-									<div className="border-t border-basalt-border px-3 py-2.5">
+									<div className="border-t border-basalt-border px-3 py-3">
 										<ReasonList
 											reasons={group.reasons}
 											{...(group.key === "account" || group.key === "error"
@@ -510,23 +510,25 @@ export function RefreshRunDetails({
 			</LayerCard>
 			<section className="lg:col-span-2" aria-label="逐仓库刷新进度">
 				<LayerCard>
-					<LayerCard.Header>
+					<LayerCard.Header divided={rows.length > 0}>
 						<h3 className="text-base font-semibold">仓库进度 · A 之后的串行 B</h3>
 					</LayerCard.Header>
-					<LayerCard.Body className="p-0">
-						{rows.length ? (
-							rows.map((row) => <RepoRow key={row.repo} row={row} />)
-						) : (
-							<EmptyState
-								icon={<Circle aria-hidden="true" />}
-								title="还没有仓库进入 B"
-								description="A 完成后，默认范围中的星标仓库与当日新仓库会逐个串行刷新。"
-							/>
-						)}
-					</LayerCard.Body>
+					{rows.length ? (
+						<div>
+							{rows.map((row) => (
+								<RepoRow key={row.repo} row={row} />
+							))}
+						</div>
+					) : (
+						<EmptyState
+							icon={<Circle aria-hidden="true" />}
+							title="还没有仓库进入 B"
+							description="A 完成后，默认范围中的星标仓库与当日新仓库会逐个串行刷新。"
+						/>
+					)}
 				</LayerCard>
 			</section>
-			<details className="rounded-md border border-basalt-border px-3.5 py-2.5 text-xs text-basalt-muted-foreground lg:col-span-2">
+			<details className="rounded-basalt-md border border-basalt-border px-4 py-3 text-xs text-basalt-muted-foreground lg:col-span-2">
 				<summary className="cursor-pointer font-medium text-basalt-foreground">运行信息</summary>
 				<div className="mt-2 space-y-1">
 					<p>

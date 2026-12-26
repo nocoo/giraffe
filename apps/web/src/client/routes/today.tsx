@@ -51,7 +51,7 @@ function ActivityReadState({
 	);
 	if (snapshot && "missing" in snapshot)
 		return (
-			<LayerCard>
+			<LayerCard padding="none">
 				<SnapshotPending state={snapshot} />
 			</LayerCard>
 		);

@@ -48,7 +48,7 @@ function RefreshPanel({
 			<PopoverTrigger asChild>
 				<Button
 					size="sm"
-					variant="secondary"
+					variant={repo ? "secondary" : "ghost"}
 					className="shrink-0 whitespace-nowrap"
 					aria-label={repo ? "刷新此仓库" : "刷新数据"}
 				>

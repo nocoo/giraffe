@@ -1,14 +1,13 @@
 import { Button } from "@nocoo/basalt";
 import {
 	Dialog,
-	DialogClose,
 	DialogContent,
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
 } from "@nocoo/basalt/components/dialog";
-import { Clock3, X } from "@nocoo/basalt/icons";
+import { Clock3 } from "@nocoo/basalt/icons";
 import { useEffect, useState } from "react";
 import type { FactoryRepo } from "../../lib/factory-types";
 import { ProjectLabel } from "../components/layout/project-identity";
@@ -28,17 +27,10 @@ export function FactoryRepoTimes({ repo }: { repo: FactoryRepo }) {
 					数据时间
 				</Button>
 			</DialogTrigger>
-			<DialogContent size="lg" className="space-y-5">
+			<DialogContent size="lg" closeLabel="关闭数据时间">
 				<DialogHeader>
-					<div className="flex items-center justify-between gap-3">
-						<DialogTitle className="text-xl">数据时间</DialogTitle>
-						<DialogClose asChild>
-							<Button size="icon" variant="ghost" aria-label="关闭数据时间">
-								<X className="size-4" aria-hidden="true" />
-							</Button>
-						</DialogClose>
-					</div>
-					<DialogDescription className="break-all text-sm">
+					<DialogTitle>数据时间</DialogTitle>
+					<DialogDescription className="break-all">
 						<ProjectLabel repo={repo.name} />
 					</DialogDescription>
 				</DialogHeader>

@@ -89,7 +89,7 @@ export function FactoryEmpty() {
 				</div>
 			</section>
 			<FactoryPanel title="仓库生产线 · 按窗口提交量排序" flush>
-				<div className="factory-table-scroll">
+				<div className="factory-table-scroll" data-basalt-table-container="" data-edge="attached">
 					<Table aria-label="仓库生产线">
 						<TableHeader>
 							<TableRow>

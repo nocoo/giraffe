@@ -15,7 +15,7 @@ export function CandyBadge({
 >) {
 	return (
 		<Badge
-			className={`${candyClass(tone)} shrink-0 gap-1.5 whitespace-nowrap ${className ?? ""}`}
+			className={`${candyClass(tone)} shrink-0 gap-1 whitespace-nowrap ${className ?? ""}`}
 			{...props}
 		>
 			{Icon ? <Icon className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" /> : null}
