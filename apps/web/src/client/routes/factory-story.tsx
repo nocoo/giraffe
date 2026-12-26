@@ -1,4 +1,4 @@
-import { SegmentControl } from "@nocoo/basalt";
+import { Button, SegmentControl } from "@nocoo/basalt";
 import {
 	ANIMATION_PROPS,
 	BAR_RADIUS,
@@ -8,6 +8,15 @@ import {
 	chartTooltipProps,
 	GRID_PROPS,
 } from "@nocoo/basalt/components/chart";
+import {
+	Table,
+	TableBody,
+	TableCaption,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@nocoo/basalt/components/table";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "@nocoo/basalt/icons";
 import type { ReactNode } from "react";
 import {
@@ -482,43 +491,44 @@ export function RepoPeriodMatrix({
 	const heat = (value: number, p: Period) =>
 		value ? Math.min(4, Math.ceil((value / max[p]) * 4)) : 0;
 	return (
-		<div className="factory-matrix-scroll">
-			<table className="factory-matrix">
-				<caption className="sr-only">
+		<div className="factory-matrix-scroll" data-basalt-table-container="" data-edge="attached">
+			<Table density="compact" className="factory-matrix">
+				<TableCaption className="sr-only">
 					各仓库最近 1、7、30 个完整统计日的提交、PR 与 Issue 变化，以及当前积压
-				</caption>
-				<thead>
-					<tr>
-						<th scope="col">仓库</th>
-						<th scope="colgroup" colSpan={3}>
+				</TableCaption>
+				<TableHeader>
+					<TableRow>
+						<TableHead scope="col">仓库</TableHead>
+						<TableHead scope="colgroup" colSpan={3}>
 							提交 · 1 / 7 / 30 天
-						</th>
-						<th scope="col">周环比</th>
-						<th scope="col">PR 合并 / 新开</th>
-						<th scope="col">Issue 关 / 开</th>
-						<th scope="col">积压 Issue · PR</th>
-						<th scope="col">最后提交</th>
-					</tr>
-				</thead>
-				<tbody>
+						</TableHead>
+						<TableHead scope="col">周环比</TableHead>
+						<TableHead scope="col">PR 合并 / 新开</TableHead>
+						<TableHead scope="col">Issue 关 / 开</TableHead>
+						<TableHead scope="col">积压 Issue · PR</TableHead>
+						<TableHead scope="col">最后提交</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
 					{rows.map((r) => {
 						const flow = r.periods[period];
 						const stock = r.openIssues + r.openPrs;
 						const aged = (r.agedIssues ?? 0) + (r.agedPrs ?? 0);
 						return (
-							<tr key={r.name}>
-								<th scope="row">
-									<button
+							<TableRow key={r.name}>
+								<TableHead scope="row">
+									<Button
 										type="button"
+										variant="ghost"
 										className="factory-matrix-repo"
 										onClick={() => onSelect(r.name)}
 									>
 										<strong>{r.name.split("/")[1]}</strong>
 										<LanguageLabel name={r.language} />
-									</button>
-								</th>
+									</Button>
+								</TableHead>
 								{([1, 7, 30] as const).map((p) => (
-									<td
+									<TableCell
 										key={p}
 										className="factory-heat"
 										data-level={r.known.commits ? heat(r.periods[p].commits, p) : "unknown"}
@@ -526,19 +536,19 @@ export function RepoPeriodMatrix({
 										title={`${p} 天 ${r.known.commits ? n(r.periods[p].commits) : "未采集"} 次提交`}
 									>
 										{r.known.commits ? n(r.periods[p].commits) : "—"}
-									</td>
+									</TableCell>
 								))}
-								<td>
+								<TableCell>
 									{r.known.commits ? (
 										<Change current={r.periods[7].commits} previous={r.previous7} known />
 									) : (
 										"—"
 									)}
-								</td>
-								<td className="factory-matrix-num">
+								</TableCell>
+								<TableCell className="factory-matrix-num">
 									{r.known.prs ? `${n(flow.prMerged)} / ${n(flow.prOpened)}` : "—"}
-								</td>
-								<td className="factory-matrix-num">
+								</TableCell>
+								<TableCell className="factory-matrix-num">
 									{r.known.issues ? (
 										<span data-net={flow.issueOpened > flow.issueClosed ? "up" : undefined}>
 											{n(flow.issueClosed)} / {n(flow.issueOpened)}
@@ -546,8 +556,8 @@ export function RepoPeriodMatrix({
 									) : (
 										"—"
 									)}
-								</td>
-								<td>
+								</TableCell>
+								<TableCell>
 									<div
 										className="factory-stock"
 										title={`Open issue ${r.openIssues} · Open PR ${r.openPrs} · 长龄 ${aged}`}
@@ -564,20 +574,20 @@ export function RepoPeriodMatrix({
 											{aged ? <em>{aged} 长龄</em> : null}
 										</span>
 									</div>
-								</td>
-								<td
+								</TableCell>
+								<TableCell
 									className="factory-matrix-age"
 									data-stale={
 										!r.last || r.last < until(r.name).slice(0, 10).replace(/\d\d$/, "") || undefined
 									}
 								>
 									{r.known.commits ? activityAge(r.last, until(r.name)) : "未采集"}
-								</td>
-							</tr>
+								</TableCell>
+							</TableRow>
 						);
 					})}
-				</tbody>
-			</table>
+				</TableBody>
+			</Table>
 		</div>
 	);
 }
@@ -613,8 +623,10 @@ export function BacklogPanel({
 				<ol className="factory-backlog">
 					{backlog.rows.slice(0, 12).map((r) => (
 						<li key={r.name}>
-							<button
+							<Button
 								type="button"
+								variant="ghost"
+								className="factory-backlog-row"
 								onClick={() => onSelect(r.name, r.openIssues >= r.openPrs ? "issues" : "prs")}
 							>
 								<span className="factory-backlog-name">{r.name.split("/")[1]}</span>
@@ -639,7 +651,7 @@ export function BacklogPanel({
 								<span className="factory-backlog-done" title="最近 30 天关闭 Issue + 合并 PR">
 									30 天完成 {n(r.done30)}
 								</span>
-							</button>
+							</Button>
 						</li>
 					))}
 				</ol>
@@ -781,14 +793,15 @@ export function ActivityQuadrant({
 				<p className="factory-quadrant-note">
 					<span>积压高、推进少：</span>
 					{q.stalled.slice(0, 5).map((p) => (
-						<button
+						<Button
 							key={p.name}
 							type="button"
+							variant="ghost"
 							className="factory-link"
 							onClick={() => onSelect(p.name)}
 						>
 							{p.name.split("/")[1]}
-						</button>
+						</Button>
 					))}
 				</p>
 			) : null}

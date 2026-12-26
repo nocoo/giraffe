@@ -1,4 +1,5 @@
 import { Checkbox, Input } from "@nocoo/basalt";
+import { Progress } from "@nocoo/basalt/components/progress";
 import {
 	REFRESH_DIMENSIONS,
 	type RefreshParams,
@@ -38,16 +39,29 @@ export function RefreshProgressBar({
 	const keys = includeUnknown
 		? (["complete", "partial", "unknown", "pending", "skipped"] as const)
 		: (["complete", "partial", "pending", "skipped"] as const);
+	const multiSegment = progress.partial > 0 || (includeUnknown && progress.unknown > 0);
+	if (!multiSegment) {
+		return (
+			<div className="min-w-0 flex-1">
+				<Progress
+					value={progress.processed}
+					max={progress.total}
+					tone={run.status === "failed" ? "danger" : "default"}
+					aria-label={label}
+				/>
+			</div>
+		);
+	}
 	return (
 		<div className="min-w-0 flex-1">
-			<progress
+			<Progress
 				className="sr-only"
 				max={progress.total}
 				value={progress.processed}
 				aria-label={label}
 			/>
 			<div
-				className="flex h-2 w-full overflow-hidden rounded-full bg-basalt-border/60"
+				className="flex h-2 w-full overflow-hidden rounded-basalt-full bg-basalt-well shadow-basalt-well"
 				aria-hidden="true"
 			>
 				{keys.map((key) => (
