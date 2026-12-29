@@ -76,6 +76,9 @@ export function createApp(): App {
 			await next();
 			return;
 		}
+		if (c.req.path === "/api/live" && c.req.raw.method === "GET") {
+			return liveResponse(c.env, c.env.DB ? createDb(c.env.DB) : undefined);
+		}
 		const timing =
 			c.req.method === "GET" &&
 			/^\/api\/(?:repos(?:\/|$)|issues$|prs$|ci$|factory(?:\/|$))/.test(c.req.path)
@@ -83,15 +86,12 @@ export function createApp(): App {
 				: undefined;
 		c.set("sourceTiming", timing);
 		c.set("db", createDb(c.env.DB, timing?.recordD1.bind(timing)));
-		const liveGet = c.req.path === "/api/live" && c.req.raw.method === "GET";
-		if (!liveGet) {
-			const authenticate = () => resolveIdentity(c.req.raw, c.env);
-			c.set(
-				"identity",
-				timing ? await timing.measureAsync("auth", authenticate) : await authenticate(),
-			);
-			assertOrigin(c.req.raw, envMode(c.env.ENVIRONMENT), accessBypass(c.env));
-		}
+		const authenticate = () => resolveIdentity(c.req.raw, c.env);
+		c.set(
+			"identity",
+			timing ? await timing.measureAsync("auth", authenticate) : await authenticate(),
+		);
+		assertOrigin(c.req.raw, envMode(c.env.ENVIRONMENT), accessBypass(c.env));
 		if (timing) await timing.measureAsync("build", next);
 		else await next();
 		if (timing && (c.res.status === 200 || c.res.status === 304))
@@ -106,7 +106,7 @@ export function createApp(): App {
 	app.on(["GET", "POST"], "/api/tokens", browserTokens);
 	allow(app, "/api/tokens/:id", ["PATCH", "DELETE"]);
 	app.on(["PATCH", "DELETE"], "/api/tokens/:id", browserTokens);
-	getOnly(app, "/api/live", (c) => liveResponse(c.env, c.get("db")));
+	allow(app, "/api/live", ["GET"]);
 	getOnly(app, "/api/me", async (c) => {
 		const identity = c.get("identity");
 		const profile = await fetchAuthorProfile(identity.email);

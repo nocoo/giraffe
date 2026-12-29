@@ -24,7 +24,7 @@ Docs: [README](README.md) · [Docs Index](docs/README.md) · [Unified Refresh](d
 - **Backfill & blackout**: `lookbackDays` covers closed Shanghai days for starred repos only; operational blackout 00:50 Shanghai until daily refresh ends.
 - **Machine API**: `/api/v1/*` enforces hash-only, fixed-account, scoped <=90d bearer tokens (raw once at mint); Access bypass is `/api/v1/*` only.
 - **Machine writes**: Token UI writes need same-origin; agent records/reports/jobs are revisioned, observations read-only ([spec](docs/11-agent-api.md)).
-- **Release & migrations**: `main` push CD owns prod deploy (`giraffe-db` + Worker + `/api/live`); no laptop deploy ([ops](docs/16-release-operations.md)).
+- **Release & migrations**: `main` push CD owns prod deploy (`giraffe-db` + Worker + `/api/live`); no laptop deploy ([ops](docs/16-release-operations.md)). For `/api/live` and monitoring setup, use `system1-live`.
 - **Additive D1 migrations**: Apply additive migrations before dependent code; verify factory migrations on backup copy (`scripts/verify-factory-migration.ts`).
 
 ## Quality Exceptions
