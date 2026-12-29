@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.30.4 - 2026-12-29
+
+### Changed
+
+- Harden `/api/live` per `system1-live` (B2): early-return `GET /api/live` before `createDb`/auth middleware, probe `SELECT 1 AS ok` with a shared 2,000 ms `withDeadline` timeout and explicit `!DB` guard, return HTTP `503` `status: "down"` with `checks: { db }` and `console.error`, and set `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `X-Content-Type-Options: nosniff`.
+- Upgrade `@nocoo/basalt` to `^3.10.0` and migrate bare HTML controls and LayerCard styling to Basalt primitives.
+
 ## v0.30.3 - 2026-12-20
 
 ### Fixed
