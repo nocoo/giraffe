@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.30.5 - 2027-01-02
+
+### Changed
+
+- Upgrade `@nocoo/basalt` to `^3.10.5`, switch `AppShell` to the CSS-first desktop rail (`hidden shrink-0 md:flex`) with persistent `SidebarDrawer`, `AppHeaderMenuButton` (`md:hidden`), `titleAs="span"`, and direct `ContentIsland` child without manual outer margin wrappers.
+- Harden mobile Safari root metadata and CSS (`viewport-fit=cover`, light/dark `theme-color` `#f2f2f2`/`#131313`, `html` L0 background, `min-height: 100%`), add explicit `grid-cols-1` + `min-w-0` across responsive grids, harden custom CSS multi-column grids for narrow viewports (`< 768px` / `320px`) while preserving `>= 768px` desktop layouts, and remove redundant control utility overrides.
+- Bump `@vitejs/plugin-react` to `6.4.0`, `vite` to `8.4.6`, `graphql` to `17.2.0`, and `ws` override to `^8.23.4`.
+
 ## v0.30.4 - 2026-12-29
 
 ### Changed
