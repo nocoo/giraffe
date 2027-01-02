@@ -206,7 +206,7 @@ function RepoRow({ row }: { row: RefreshRepoRow }) {
 				</span>
 			</summary>
 			<div className="space-y-2 border-t border-basalt-border/60 bg-basalt-secondary/30 px-4 py-3 text-xs">
-				<ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+				<ul className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
 					{row.dimensions.map((dimension) => (
 						<li
 							key={dimension.dimension}
@@ -309,7 +309,7 @@ export function RefreshRunDetails({
 		{ key: "skipped", icon: Minus, label: `未完成 ${progress.skipped}`, color: "" },
 	];
 	return (
-		<div className="grid gap-basalt-layout lg:grid-cols-2">
+		<div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
 			<LayerCard className="lg:col-span-2" aria-label="本次刷新进度">
 				<LayerCard.Body className="space-y-4">
 					<div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -349,7 +349,7 @@ export function RefreshRunDetails({
 						{refreshCurrentStep(run)}
 						{run.cancelRequested ? " · 已请求取消，当前步骤结束后停止。" : ""}
 					</p>
-					<ol className="grid gap-3 md:grid-cols-2" aria-label="刷新阶段">
+					<ol className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2" aria-label="刷新阶段">
 						<li className="flex items-start gap-3 rounded-basalt-md border border-basalt-border p-3">
 							<span
 								className={`mt-1 flex size-6 shrink-0 items-center justify-center rounded-basalt-full text-xs ${phaseBadgeClass(account.status === "complete", account.status === "partial" || account.status === "failed", account.status === "skipped")}`}

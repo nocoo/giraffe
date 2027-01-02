@@ -49,7 +49,6 @@ function RefreshPanel({
 				<Button
 					size="sm"
 					variant={repo ? "secondary" : "ghost"}
-					className="shrink-0 whitespace-nowrap"
 					aria-label={repo ? "刷新此仓库" : "刷新数据"}
 				>
 					<RefreshCw className="size-4" aria-hidden="true" />

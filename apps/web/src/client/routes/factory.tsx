@@ -256,10 +256,11 @@ export function FactoryPage() {
 						: "账号过去一年的 GitHub 贡献（UTC），不受仓库筛选影响。"
 				}
 			>
-				<div className="mb-3 flex items-center justify-between gap-2">
+				<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
 					<SegmentControl
 						aria-label="日历来源"
 						appearance="surface"
+						className="max-w-full"
 						value={calendar}
 						options={[
 							{ value: "commits", label: "仓库提交" },
@@ -453,6 +454,7 @@ export function FactoryPage() {
 											actions={
 												<SegmentControl
 													aria-label="图表窗口"
+													className="max-w-full"
 													value={String(range)}
 													options={FACTORY_RANGES.map((days) => ({
 														value: String(days),
@@ -465,7 +467,7 @@ export function FactoryPage() {
 												/>
 											}
 										/>
-										<div className="factory-chart-grid grid gap-3 xl:grid-cols-2">
+										<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
 											<FactoryPanel title="提交产出与覆盖面">
 												{board.observed.commits ? (
 													<CommitBreadthChart days={board.days} />
@@ -484,7 +486,7 @@ export function FactoryPage() {
 												)}
 											</FactoryPanel>
 										</div>
-										<div className="factory-chart-grid grid gap-3 xl:grid-cols-2">
+										<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
 											<FactoryPanel
 												title="PR 流量与存量"
 												hint="日终 open 存量由当前值按每日事件倒推。"
@@ -640,11 +642,11 @@ export function FactoryPage() {
 										/>
 									</Kpi>
 								</KpiRow>
-								<div className="factory-chart-grid grid gap-3 xl:grid-cols-[1.15fr_1fr]">
+								<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
 									{calendarPanel}
 									<BacklogPanel activity={board.repoActivity} onSelect={drill} />
 								</div>
-								<div className="factory-chart-grid grid gap-3 xl:grid-cols-3">
+								<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-3">
 									<FactoryPanel
 										title="仓库规模地图"
 										hint="面积按 GitHub 语言字节数分配，非代码行数。"
@@ -717,7 +719,7 @@ export function FactoryPage() {
 										</div>
 									</FactoryPanel>
 								</div>
-								<div className="grid gap-3 xl:grid-cols-[1.3fr_1fr]">
+								<div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
 									<FactoryPanel
 										title="需要检查的信号"
 										hint="触发规则：PR ≥7 天、Issue ≥14 天未关闭，或 CI 运行 ≥10 次且失败率 ≥20%。"

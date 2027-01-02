@@ -182,7 +182,7 @@ function GiraffeSidebarBody({
 				/>
 			</SidebarHeader>
 			<SidebarNav aria-label="主导航">
-				<SidebarSearch registerShortcut shortcut="⌘K" onClick={openSearch}>
+				<SidebarSearch registerShortcut={variant !== "mobile"} shortcut="⌘K" onClick={openSearch}>
 					搜索
 				</SidebarSearch>
 				{NAV_GROUPS.map((group) => (

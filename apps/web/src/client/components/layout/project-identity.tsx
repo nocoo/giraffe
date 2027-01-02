@@ -160,13 +160,7 @@ export function ProjectLinks({
 						<Icon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
 					</Link>
 				) : (
-					<Button
-						key={label}
-						asChild
-						size="sm"
-						variant="secondary"
-						className="shrink-0 whitespace-nowrap"
-					>
+					<Button key={label} asChild size="sm" variant="secondary">
 						<Link href={href} target="_blank" rel="noreferrer">
 							<Icon aria-hidden="true" className="size-3.5" strokeWidth={1.5} />
 							{label}

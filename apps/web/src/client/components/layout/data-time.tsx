@@ -77,7 +77,7 @@ export function DataTimeControl() {
 				<Button
 					variant="ghost"
 					size="sm"
-					className="shrink-0 whitespace-nowrap tabular-nums"
+					className="tabular-nums"
 					aria-label={`数据更新时间：${summary.label}`}
 				>
 					<Clock3 className="size-4" aria-hidden="true" />

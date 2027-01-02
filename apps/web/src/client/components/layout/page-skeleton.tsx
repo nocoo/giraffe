@@ -57,7 +57,7 @@ export function PageSkeleton({
 	return (
 		<div role="status" aria-label={label} className="space-y-4">
 			{cards > 0 ? (
-				<div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+				<div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
 					{keys(cards, "card").map((id) => (
 						<LayerCard key={id} padding="md" className="space-y-3">
 							<Skeleton height={10} width="35%" />

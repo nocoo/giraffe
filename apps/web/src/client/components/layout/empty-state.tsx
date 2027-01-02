@@ -26,7 +26,7 @@ export function EmptyState({
 	};
 	return (
 		<LayerCard.Empty
-			className={`h-full min-h-[var(--giraffe-empty-min-height,70vh)] justify-center${className ? ` ${className}` : ""}`}
+			className={`h-full min-h-[var(--giraffe-empty-min-height,70dvh)] justify-center${className ? ` ${className}` : ""}`}
 			{...props}
 			{...emptyProps}
 		/>

@@ -376,7 +376,7 @@ function RefreshCenterBody({ model }: { model: RefreshViewModel }) {
 										每日 03:00
 									</CandyBadge>
 								</div>
-								<div className="grid gap-3 md:grid-cols-2">
+								<div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
 									<div className="rounded-basalt-md border border-basalt-border p-3">
 										<h4 className="text-sm font-medium">每日 03:00 Asia/Shanghai</h4>
 										<p className="mt-1 text-xs text-basalt-muted-foreground">

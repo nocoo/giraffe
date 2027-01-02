@@ -69,10 +69,6 @@ export function AppShell() {
 		setMobileOpen(false);
 	}, [location.pathname]);
 
-	useEffect(() => {
-		if (!isMobile) setMobileOpen(false);
-	}, [isMobile]);
-
 	const scope = useRepositoryScope();
 	const navigate = useNavigate();
 	const [accessDenied, setAccessDenied] = useState(false);
@@ -109,41 +105,40 @@ export function AppShell() {
 	return (
 		<Shell>
 			<AppSkipLink>跳到主内容</AppSkipLink>
-			{!isMobile ? (
+			<div className="hidden shrink-0 md:flex">
 				<SidebarProvider storageKey="giraffe:sidebar-collapsed">
 					<AppSidebar ariaLabel="主导航" />
 				</SidebarProvider>
-			) : (
-				<SidebarDrawer
-					id={drawerId}
-					open={mobileOpen}
-					onOpenChange={setMobileOpen}
-					returnFocusRef={menuButton}
-					title="导航菜单"
-					description="浏览 Giraffe 的主要页面"
-				>
-					<AppSidebar
-						ariaLabel="主导航抽屉"
-						variant="mobile"
-						onNavigate={() => setMobileOpen(false)}
-						onDismiss={() => setMobileOpen(false)}
-					/>
-				</SidebarDrawer>
-			)}
+			</div>
+			<SidebarDrawer
+				id={drawerId}
+				open={mobileOpen}
+				onOpenChange={setMobileOpen}
+				returnFocusRef={menuButton}
+				title="导航菜单"
+				description="浏览 Giraffe 的主要页面"
+			>
+				<AppSidebar
+					ariaLabel="主导航抽屉"
+					variant="mobile"
+					onNavigate={() => setMobileOpen(false)}
+					onDismiss={() => setMobileOpen(false)}
+				/>
+			</SidebarDrawer>
 			<DataTimeProvider scope={`${location.pathname}:${scope}`}>
 				<AppMain tabIndex={-1}>
 					<AppHeader
+						titleAs="span"
 						leading={
-							isMobile ? (
-								<AppHeaderMenuButton
-									ref={menuButton}
-									label="打开导航"
-									aria-expanded={mobileOpen}
-									aria-haspopup="dialog"
-									aria-controls={drawerId}
-									onClick={() => setMobileOpen(true)}
-								/>
-							) : null
+							<AppHeaderMenuButton
+								ref={menuButton}
+								className="md:hidden"
+								label="打开导航"
+								aria-expanded={mobileOpen}
+								aria-haspopup="dialog"
+								aria-controls={drawerId}
+								onClick={() => setMobileOpen(true)}
+							/>
 						}
 						breadcrumbs={breadcrumbs}
 						breadcrumbsLabel="面包屑导航"
@@ -171,38 +166,36 @@ export function AppShell() {
 							</>
 						}
 					/>
-					<div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-						<ContentIsland>
-							{accessDenied ? (
-								<div className="space-y-8">
-									<PageHeader title="未通过 Access" />
-									<LayerCard padding="none">
-										<EmptyState
-											icon={<ShieldAlert />}
-											title="需要 Cloudflare Access 身份"
-											description="请通过部署的 Cloudflare Access 验证后访问。"
-										/>
-									</LayerCard>
-								</div>
-							) : (
-								<>
-									{accountMissing ? (
-										<Banner
-											className="mb-4"
-											tone="warning"
-											title="没有活跃账号"
-											action={
-												<Banner.Action type="button" onClick={() => navigate("/settings")}>
-													去设置
-												</Banner.Action>
-											}
-										/>
-									) : null}
-									<Outlet key={location.pathname} />
-								</>
-							)}
-						</ContentIsland>
-					</div>
+					<ContentIsland>
+						{accessDenied ? (
+							<div className="space-y-8">
+								<PageHeader title="未通过 Access" />
+								<LayerCard padding="none">
+									<EmptyState
+										icon={<ShieldAlert />}
+										title="需要 Cloudflare Access 身份"
+										description="请通过部署的 Cloudflare Access 验证后访问。"
+									/>
+								</LayerCard>
+							</div>
+						) : (
+							<>
+								{accountMissing ? (
+									<Banner
+										className="mb-4"
+										tone="warning"
+										title="没有活跃账号"
+										action={
+											<Banner.Action type="button" onClick={() => navigate("/settings")}>
+												去设置
+											</Banner.Action>
+										}
+									/>
+								) : null}
+								<Outlet key={location.pathname} />
+							</>
+						)}
+					</ContentIsland>
 				</AppMain>
 			</DataTimeProvider>
 		</Shell>

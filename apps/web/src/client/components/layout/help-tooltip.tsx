@@ -20,7 +20,7 @@ export function HelpTooltip({
 						type="button"
 						variant="ghost"
 						size="icon-sm"
-						className={`shrink-0 align-middle text-basalt-muted-foreground hover:text-basalt-primary ${className}`}
+						className={`align-middle text-basalt-muted-foreground hover:text-basalt-link ${className}`.trim()}
 						aria-label={label}
 						onFocus={() => setOpen(true)}
 						onBlur={() => setOpen(false)}

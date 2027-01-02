@@ -150,7 +150,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 				) : null
 			}
 		>
-			<div className="grid min-w-0 gap-basalt-layout xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:items-start">
+			<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:items-start">
 				<LayerCard className="min-w-0">
 					<LayerCard.Header>
 						<span className="flex min-w-0 items-center gap-2 text-basalt-sm font-medium">
@@ -174,7 +174,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 								});
 							}}
 						>
-							<div className="grid gap-basalt-layout sm:grid-cols-[minmax(0,14rem)_auto] sm:items-end">
+							<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-[minmax(0,14rem)_auto] sm:items-end">
 								<Field label="标签" htmlFor="new-token-label" className="min-w-0">
 									<Input
 										id="new-token-label"
@@ -309,7 +309,7 @@ export function ApiTokens({ accounts }: { accounts: PublicAccount[] }) {
 							}
 						/>
 					) : (
-						<LayerCard.Body className="min-w-0">
+						<LayerCard.Body>
 							{listError ? (
 								<p role="alert" className="text-basalt-sm">
 									{listError}

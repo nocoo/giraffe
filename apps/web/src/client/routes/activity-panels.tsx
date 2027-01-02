@@ -384,7 +384,7 @@ export function ActivityContent({
 				)}
 			</LayerCard>
 			{compact ? (
-				<div className="grid grid-cols-2 gap-basalt-layout md:grid-cols-3 xl:grid-cols-6">
+				<div className="grid min-w-0 grid-cols-2 gap-basalt-layout md:grid-cols-3 xl:grid-cols-6">
 					<StatCard label="合并 PR" value={totals.merged} />
 					<StatCard label="依赖 PR" value={totals.dependency} />
 					<StatCard label="其他 PR" value={totals.other} />
@@ -410,7 +410,7 @@ export function ActivityContent({
 				</p>
 			) : null}
 			{compact ? (
-				<div className="grid min-w-0 gap-basalt-layout-sm sm:grid-cols-2 xl:grid-cols-3">
+				<div className="grid min-w-0 grid-cols-1 gap-basalt-layout-sm sm:grid-cols-2 xl:grid-cols-3">
 					{sections.map((section) => (
 						<LayerCard
 							key={section.key}
@@ -431,7 +431,7 @@ export function ActivityContent({
 					))}
 				</div>
 			) : (
-				<div className="grid min-w-0 gap-basalt-layout xl:grid-cols-2">
+				<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-2">
 					{sections.map((section) => (
 						<SectionRule
 							key={section.key}
@@ -462,7 +462,7 @@ export function ActivityContent({
 					data-testid="activity-contributions"
 				>
 					{snapshot.contributions ? (
-						<div className="grid min-w-0 gap-basalt-layout-sm sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout-sm sm:grid-cols-2">
 							{snapshot.contributions.days.map((day) => (
 								<LayerCard key={day.date}>
 									<div className="flex flex-wrap items-center justify-between gap-basalt-space-lg">
@@ -489,7 +489,7 @@ export function ActivityContent({
 											贡献来源不完整或未知。
 										</p>
 									) : null}
-									<dl className="mt-basalt-layout-sm grid grid-cols-2 gap-basalt-space-lg text-xs">
+									<dl className="mt-basalt-layout-sm grid min-w-0 grid-cols-2 gap-basalt-space-lg text-xs">
 										{CONTRIBUTION_TYPES.map(({ key, label, icon }) => (
 											<div key={key} className="flex items-center justify-between gap-2">
 												<dt className="text-basalt-muted-foreground">

@@ -325,6 +325,7 @@ export function CiPage() {
 									/>
 									<SegmentControl
 										aria-label="判定"
+										className="max-w-full"
 										value={filters.verdict || "all"}
 										onValueChange={(v) =>
 											setFilters((f) => ({ ...f, verdict: v === "all" ? "" : v }))
