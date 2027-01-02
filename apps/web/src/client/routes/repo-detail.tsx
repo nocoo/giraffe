@@ -574,7 +574,7 @@ export function RepoDetailPage() {
 				</TabsContent>
 				<TabsContent value="details">
 					<div className="flex flex-col gap-4">
-						<div className="grid gap-basalt-layout xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 							{days.length ? (
 								<ChartBrick title={`${days.length} 天活动`}>
 									<DataTimeSource
@@ -645,7 +645,7 @@ export function RepoDetailPage() {
 								}
 							/>
 						</KpiRow>
-						<div className="grid gap-basalt-layout xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
 							<div className="flex min-w-0 flex-col gap-basalt-layout">
 								<RepoCurrentActivity repository={fullRepo} compact />
 							</div>

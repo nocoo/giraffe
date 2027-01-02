@@ -333,6 +333,7 @@ export function RepoFactoryTab({
 			<div className="factory-toolbar">
 				<SegmentControl
 					aria-label="记录类型"
+					className="max-w-full"
 					value={stream}
 					onValueChange={(value) => onStream(value as FactoryStreamName)}
 					options={(Object.keys(STREAM_LABELS) as FactoryStreamName[]).map((value) => ({

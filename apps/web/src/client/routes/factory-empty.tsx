@@ -42,7 +42,10 @@ export function FactoryEmpty() {
 					["提交产出与覆盖面", "交付吞吐"],
 					["PR 流量与存量", "Issue 流量与存量"],
 				].map((titles) => (
-					<div key={titles[0]} className="factory-chart-grid grid gap-3 xl:grid-cols-2">
+					<div
+						key={titles[0]}
+						className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2"
+					>
 						{titles.map((title) => (
 							<FactoryPanel key={title} title={title}>
 								<p className="factory-chart-empty">暂无已保存数据</p>
@@ -66,21 +69,21 @@ export function FactoryEmpty() {
 						),
 					)}
 				</KpiRow>
-				<div className="factory-chart-grid grid gap-3 xl:grid-cols-[1.15fr_1fr]">
+				<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
 					{["提交日历", "积压任务"].map((title) => (
 						<FactoryPanel key={title} title={title}>
 							<p className="factory-chart-empty">暂无已保存数据</p>
 						</FactoryPanel>
 					))}
 				</div>
-				<div className="factory-chart-grid grid gap-3 xl:grid-cols-3">
+				<div className="factory-chart-grid grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-3">
 					{["仓库规模地图", "提交与待办", "工作流量账"].map((title) => (
 						<FactoryPanel key={title} title={title}>
 							<p className="factory-chart-empty">暂无已保存数据</p>
 						</FactoryPanel>
 					))}
 				</div>
-				<div className="grid gap-3 xl:grid-cols-[1.3fr_1fr]">
+				<div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
 					{["需要检查的信号", "依赖与维护"].map((title) => (
 						<FactoryPanel key={title} title={title}>
 							<p className="py-4 text-sm text-basalt-muted-foreground">暂无已保存数据</p>

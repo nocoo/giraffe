@@ -95,7 +95,7 @@ export function SettingsPage() {
 		<div className="space-y-basalt-layout-lg">
 			<PageHeader title="设置" description={PAGE_DESCRIPTIONS["/settings"]} />
 			<SectionRule title={<IconLabel icon={KeyRound}>账号连接</IconLabel>}>
-				<div className="grid gap-basalt-layout lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+				<div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
 					<LayerCard>
 						<LayerCard.Header>
 							<Text as="h2" variant="heading" className="flex items-center gap-2">

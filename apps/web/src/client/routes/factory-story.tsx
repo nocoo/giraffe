@@ -191,6 +191,7 @@ export function PeriodStrip({
 			<header>
 				<SegmentControl
 					aria-label="统计区间"
+					className="max-w-full"
 					value={String(period)}
 					options={PERIOD_OPTIONS}
 					onValueChange={(value) => onPeriod(Number(value) as Period)}

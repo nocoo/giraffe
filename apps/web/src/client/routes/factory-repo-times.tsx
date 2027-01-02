@@ -17,12 +17,7 @@ export function FactoryRepoTimes({ repo }: { repo: FactoryRepo }) {
 	return (
 		<Dialog>
 			<DialogTrigger asChild>
-				<Button
-					size="sm"
-					variant="ghost"
-					className="whitespace-nowrap"
-					aria-label={`查看 ${repo.name} 的数据时间`}
-				>
+				<Button size="sm" variant="ghost" aria-label={`查看 ${repo.name} 的数据时间`}>
 					<Clock3 className="size-4" aria-hidden="true" />
 					数据时间
 				</Button>
@@ -93,7 +88,7 @@ function RepoTimeDetails({ repo }: { repo: FactoryRepo }) {
 					<dt className="text-base font-semibold">统计范围</dt>
 					<dd className="space-y-3">
 						{repo.observation ? (
-							<div className="grid gap-3 text-sm sm:grid-cols-2">
+							<div className="grid min-w-0 grid-cols-1 gap-3 text-sm sm:grid-cols-2">
 								{[
 									["从", repo.observation.window.since],
 									["到（不含）", repo.observation.window.until],

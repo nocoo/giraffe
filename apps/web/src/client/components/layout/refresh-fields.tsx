@@ -96,7 +96,11 @@ export function RefreshParamFields({
 		? "flex flex-col gap-1 text-xs text-basalt-muted-foreground"
 		: "flex flex-col gap-2 text-xs text-basalt-muted-foreground";
 	return (
-		<div className={compact ? "space-y-3" : "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
+		<div
+			className={
+				compact ? "space-y-3" : "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+			}
+		>
 			{showRepo ? (
 				<label className={`${fieldClass} sm:col-span-2 lg:col-span-3`} htmlFor={`${idPrefix}-repo`}>
 					指定仓库（可选）
@@ -113,7 +117,7 @@ export function RefreshParamFields({
 					/>
 				</label>
 			) : null}
-			<div className={compact ? "grid grid-cols-2 gap-3" : "contents"}>
+			<div className={compact ? "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2" : "contents"}>
 				<label className={fieldClass} htmlFor={`${idPrefix}-since`}>
 					开始日期
 					<Input
@@ -151,7 +155,7 @@ export function RefreshParamFields({
 				aria-label="刷新维度"
 				className={
 					compact
-						? "grid grid-cols-2 gap-2"
+						? "grid min-w-0 grid-cols-2 gap-2"
 						: "flex flex-wrap gap-x-4 gap-y-2 sm:col-span-2 lg:col-span-3"
 				}
 			>

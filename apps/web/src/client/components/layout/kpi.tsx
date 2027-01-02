@@ -23,7 +23,7 @@ export function Kpi({
 			value={value}
 			{...(subtitle ? { subtitle } : {})}
 			{...(Icon ? { icon: <Icon /> } : {})}
-			iconColor="text-basalt-primary"
+			iconColor="text-basalt-link"
 		>
 			{children}
 		</StatCard>
@@ -32,7 +32,7 @@ export function Kpi({
 
 export function KpiRow({ children }: { children: ReactNode }) {
 	return (
-		<div className="grid grid-cols-2 gap-4 max-lg:[&>:last-child:nth-child(odd)]:col-span-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
+		<div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:max-lg:[&>:last-child:nth-child(odd)]:col-span-2 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
 			{children}
 		</div>
 	);

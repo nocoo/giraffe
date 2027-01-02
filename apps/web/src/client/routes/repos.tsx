@@ -223,6 +223,7 @@ export function ReposPage() {
 					/>
 					<SegmentControl
 						aria-label="排序"
+						className="max-w-full"
 						value={sort}
 						onValueChange={(value) => setSort(value as SortKey)}
 						options={[
